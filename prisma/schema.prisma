@@ -1,0 +1,172 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Peran {
+  ADMIN
+  OPERATOR
+  PENGURUS
+  PEMBINA
+}
+
+enum JenisMaterial {
+  bahan
+  kemasan
+  label
+  perlengkapan
+}
+
+model MasterBahan {
+  kode_bahan String @id
+  nama_bahan String
+  satuan String
+  stok_minimum Decimal @db.Decimal(12, 2)
+  masuk BahanMasuk[]
+}
+
+model BahanMasuk {
+  id Int @id @default(autoincrement())
+  tanggal DateTime @db.Date
+  kode_bahan String
+  jumlah Decimal @db.Decimal(12, 2)
+  sumber String
+  no_lot String?
+  tgl_sangrai DateTime? @db.Date
+  tgl_kedaluwarsa DateTime? @db.Date
+  catatan String?
+  dicatat_oleh Int
+  masterbahan MasterBahan @relation(fields: [kode_bahan], references: [kode_bahan])
+}
+
+model MasterKemasan {
+  kode_kemasan String @id
+  nama_ukuran String
+  satuan String
+  stok_minimum Decimal @db.Decimal(12, 2)
+  masuk KemasanMasuk[]
+}
+
+model KemasanMasuk {
+  id Int @id @default(autoincrement())
+  tanggal DateTime @db.Date
+  kode_kemasan String
+  jumlah Decimal @db.Decimal(12, 2)
+  catatan String?
+  dicatat_oleh Int
+  masterkemasan MasterKemasan @relation(fields: [kode_kemasan], references: [kode_kemasan])
+}
+
+model MasterLabel {
+  kode_label String @id
+  nama_varian String
+  ukuran String
+  stok_minimum Decimal @db.Decimal(12, 2)
+  masuk LabelMasuk[]
+}
+
+model LabelMasuk {
+  id Int @id @default(autoincrement())
+  tanggal DateTime @db.Date
+  kode_label String
+  jumlah Decimal @db.Decimal(12, 2)
+  catatan String?
+  dicatat_oleh Int
+  masterlabel MasterLabel @relation(fields: [kode_label], references: [kode_label])
+}
+
+model MasterPerlengkapan {
+  kode_perlengkapan String @id
+  nama_perlengkapan String
+  kategori String
+  satuan String
+  stok_minimum Decimal @db.Decimal(12, 2)
+  masuk PerlengkapanMasuk[]
+}
+
+model PerlengkapanMasuk {
+  id Int @id @default(autoincrement())
+  tanggal DateTime @db.Date
+  kode_perlengkapan String
+  jumlah Decimal @db.Decimal(12, 2)
+  catatan String?
+  dicatat_oleh Int
+  masterperlengkapan MasterPerlengkapan @relation(fields: [kode_perlengkapan], references: [kode_perlengkapan])
+}
+
+model MasterProduk {
+  kode_produk String @id
+  nama_produk String
+  masa_simpan_hari Int
+  batch BatchProduksi[]
+}
+
+model BatchProduksi {
+  kode_batch String @id
+  tanggal_produksi DateTime @db.Date
+  kode_produk String
+  jumlah_diproduksi Int
+  jumlah_reject Int @default(0)
+  tanggal_expired DateTime @db.Date
+  status String
+  pelaksana String
+  catatan String?
+  produk MasterProduk @relation(fields: [kode_produk], references: [kode_produk])
+  material PemakaianMaterialBatch[]
+  keluar ProdukKeluar[]
+}
+
+model PemakaianMaterialBatch {
+  id Int @id @default(autoincrement())
+  kode_batch String
+  jenis JenisMaterial
+  kode_material String
+  jumlah_terpakai Decimal @db.Decimal(12, 2)
+  jumlah_rusak Decimal @db.Decimal(12, 2)
+  batch BatchProduksi @relation(fields: [kode_batch], references: [kode_batch])
+}
+
+model ProdukKeluar {
+  id Int @id @default(autoincrement())
+  tanggal DateTime @db.Date
+  kode_batch String
+  jumlah Int
+  tujuan String
+  keterangan String?
+  dicatat_oleh Int
+  batch BatchProduksi @relation(fields: [kode_batch], references: [kode_batch])
+}
+
+model PenyesuaianStok {
+  id Int @id @default(autoincrement())
+  tanggal DateTime @db.Date
+  jenis_item JenisMaterial
+  kode_item String
+  selisih Decimal @db.Decimal(12, 2)
+  alasan String
+  dicatat_oleh Int
+}
+
+model Pengguna {
+  id Int @id @default(autoincrement())
+  nama String
+  username String @unique
+  // tidak ada di Excel, dibutuhkan untuk login
+  password_hash String
+  peran Peran
+  status_aktif Boolean @default(true)
+}
+
+model LogAktivitas {
+  id Int @id @default(autoincrement())
+  waktu DateTime @default(now())
+  pengguna Int
+  aksi String
+  data_lama Json?
+  data_baru Json?
+}
+
