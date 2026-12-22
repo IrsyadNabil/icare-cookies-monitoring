@@ -125,6 +125,7 @@ model PemakaianMaterialBatch {
   kode_batch String
   jenis JenisMaterial
   kode_material String
+  id_bahan_masuk Int? // opsional untuk ketertelusuran lot bahan masuk (D-09)
   jumlah_terpakai Decimal @db.Decimal(12, 2)
   jumlah_rusak Decimal @db.Decimal(12, 2)
   batch BatchProduksi @relation(fields: [kode_batch], references: [kode_batch])
