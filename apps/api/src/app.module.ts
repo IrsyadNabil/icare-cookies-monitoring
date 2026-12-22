@@ -4,9 +4,11 @@ import { AppService } from './app.service';
 import { PrismaModule } from './prisma/prisma.module';
 import { PerlengkapanModule } from './perlengkapan/perlengkapan.module';
 import { DashboardModule } from './dashboard/dashboard.module';
+import { OutflowsModule } from './outflows/outflows.module';
+import { ReportsModule } from './reports/reports.module';
 
 @Module({
-  imports: [PrismaModule, PerlengkapanModule, DashboardModule],
+  imports: [PrismaModule, PerlengkapanModule, DashboardModule, OutflowsModule, ReportsModule],
   controllers: [AppController],
   providers: [AppService],
 })

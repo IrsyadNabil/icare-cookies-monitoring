@@ -295,3 +295,70 @@ export function formatDateId(isoDate: string): string {
     year: 'numeric',
   }).format(d);
 }
+
+// --- Produk keluar, laporan, ketertelusuran (Nabil) ---
+export const TUJUAN_KELUAR = ['penjualan', 'sampel', 'hibah', 'rusak'] as const;
+
+export interface BatchSisaRow {
+  kode_batch: string;
+  nama_produk: string;
+  jumlah_diproduksi: number;
+  jumlah_keluar: number;
+  sisa: number;
+  tanggal_expired: string;
+  sisa_hari: number;
+  status: BatchStatus;
+}
+export interface ProdukKeluarRow {
+  id: number;
+  tanggal: string;
+  kode_batch: string;
+  jumlah: number;
+  tujuan: string;
+  keterangan?: string | null;
+}
+export interface ReportData {
+  jenis: string;
+  judul: string;
+  kolom: { key: string; label: string }[];
+  baris: Record<string, string | number>[];
+}
+export interface JejakData {
+  batch: Record<string, string | number>;
+  material: { jenis: string; kode_material: string; nama: string; jumlah_terpakai: number; jumlah_rusak: number }[];
+  keluar: { tanggal: string; tujuan: string; jumlah: number; keterangan: string | null }[];
+}
+
+async function getJson<T>(path: string): Promise<T> {
+  const res = await fetch(`${API_BASE}${path}`, { cache: 'no-store' });
+  const body = await res.json().catch(() => null);
+  if (!res.ok) throw new Error(body?.message ?? 'Terjadi kesalahan. Coba lagi.');
+  return body as T;
+}
+
+export const fetchBatchSisa = () => getJson<BatchSisaRow[]>('/outflows/batches');
+export const fetchProdukKeluar = () => getJson<ProdukKeluarRow[]>('/outflows');
+export const fetchJejak = (kode: string) => getJson<JejakData>(`/reports/jejak/${encodeURIComponent(kode)}`);
+export const reportQuery = (params: Record<string, string>) =>
+  new URLSearchParams(Object.entries(params).filter(([, v]) => v)).toString();
+export const fetchReport = (jenis: string, params: Record<string, string>) =>
+  getJson<ReportData>(`/reports/${jenis}?${reportQuery(params)}`);
+export const reportDownloadUrl = (jenis: string, params: Record<string, string>, format: 'xlsx' | 'pdf') =>
+  `${API_BASE}/reports/${jenis}?${reportQuery({ ...params, format })}`;
+
+export async function createProdukKeluar(dto: {
+  tanggal: string;
+  kode_batch: string;
+  jumlah: number;
+  tujuan: string;
+  keterangan?: string;
+}): Promise<ProdukKeluarRow> {
+  const res = await fetch(`${API_BASE}/outflows`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(dto),
+  });
+  const body = await res.json().catch(() => null);
+  if (!res.ok) throw new Error(body?.message ?? 'Gagal menyimpan produk keluar.');
+  return body as ProdukKeluarRow;
+}

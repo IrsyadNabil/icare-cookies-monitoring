@@ -70,6 +70,16 @@ export interface DemoPenyesuaianStok {
   dicatat_oleh: number;
 }
 
+export interface DemoProdukKeluar {
+  id: number;
+  tanggal: string;
+  kode_batch: string;
+  jumlah: number;
+  tujuan: string;
+  keterangan?: string | null;
+  dicatat_oleh: number;
+}
+
 export interface DemoBatch {
   kode_batch: string;
   tanggal_produksi: string;
@@ -176,6 +186,18 @@ export class DemoStore {
     { kode_batch: 'CKJ-261120-01', tanggal_produksi: '2026-11-20', kode_produk: 'CKJ-500', nama_produk: 'Cookies jagung 500 g', jumlah_diproduksi: 45, jumlah_reject: 0, jumlah_keluar: 45, tanggal_expired: '2026-12-20', pelaksana: 'KWT Dahlia Indah', catatan: 'Data awal contoh (keluar 45, sisa 0 per 2026-11-23)' },
   ];
 
+  // Rincian tujuan hanya diketahui Excel untuk CKJ-261101-01 (penjualan 50, sampel 10);
+  // rincian batch lain adalah asumsi agar totalnya sama dengan Contoh Data.
+  produkKeluar: DemoProdukKeluar[] = [
+    { id: 1, tanggal: '2026-10-20', kode_batch: 'CKJ-261015-01', jumlah: 80, tujuan: 'penjualan', keterangan: null, dicatat_oleh: 2 },
+    { id: 2, tanggal: '2026-10-25', kode_batch: 'CKJ-261015-01', jumlah: 10, tujuan: 'sampel', keterangan: null, dicatat_oleh: 2 },
+    { id: 3, tanggal: '2026-11-05', kode_batch: 'CKJ-261015-01', jumlah: 5, tujuan: 'hibah', keterangan: null, dicatat_oleh: 2 },
+    { id: 4, tanggal: '2026-11-10', kode_batch: 'CKJ-261101-01', jumlah: 50, tujuan: 'penjualan', keterangan: null, dicatat_oleh: 2 },
+    { id: 5, tanggal: '2026-11-12', kode_batch: 'CKJ-261101-01', jumlah: 10, tujuan: 'sampel', keterangan: null, dicatat_oleh: 2 },
+    { id: 6, tanggal: '2026-11-22', kode_batch: 'CKJ-261120-01', jumlah: 45, tujuan: 'penjualan', keterangan: null, dicatat_oleh: 2 },
+  ];
+
+  nextKeluarId = 7;
   nextMasukId = 5;
   nextPenyesuaianId = 1;
 }
