@@ -1,7 +1,7 @@
 'use client';
 
 import { FormEvent, useEffect, useState } from 'react';
-import { AppNav } from '@/components/AppNav';
+import { AppShell } from '@/components/AppShell';
 import {
   loadLocalProduk,
   type MasterProduk,
@@ -87,10 +87,8 @@ export default function MasterProdukPage() {
   }
 
   return (
-    <div className="min-h-screen bg-[#F5F7F5]">
-      <AppNav />
-
-      <main className="mx-auto max-w-4xl space-y-6 px-4 py-6 sm:px-6 sm:py-8">
+    <AppShell>
+      <div className="mx-auto max-w-4xl space-y-6">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-zinc-900 sm:text-3xl">
             Master Produk
@@ -249,7 +247,7 @@ export default function MasterProdukPage() {
             ))}
           </ul>
         </section>
-      </main>
-    </div>
+      </div>
+    </AppShell>
   );
 }

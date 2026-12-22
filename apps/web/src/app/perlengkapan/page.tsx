@@ -293,21 +293,21 @@ export default function PerlengkapanPage() {
             <button
               type="button"
               onClick={() => openMasukModal()}
-              className="inline-flex min-h-[44px] items-center justify-center rounded-lg bg-[#1D1D1F] px-6 text-[16px] font-semibold text-white hover:bg-black"
+              className="inline-flex min-h-[44px] items-center justify-center rounded-lg bg-[#155E3E] px-6 text-[16px] font-semibold text-white hover:bg-[#104A31]"
             >
               Catat Barang Masuk
             </button>
             <button
               type="button"
               onClick={() => openPenyesuaianModal()}
-              className="inline-flex min-h-[44px] items-center justify-center rounded-lg border border-[#E5E5E7] bg-white px-4 text-[16px] font-medium text-[#1D1D1F] hover:bg-[#F5F5F7]"
+              className="inline-flex min-h-[44px] items-center justify-center rounded-lg border border-zinc-200/80 bg-white px-4 text-[16px] font-medium text-[#1D1D1F] hover:bg-emerald-50"
             >
               Opname
             </button>
             <button
               type="button"
               onClick={() => openMasterModal()}
-              className="inline-flex min-h-[44px] items-center justify-center rounded-lg border border-[#E5E5E7] bg-white px-4 text-[16px] font-medium text-[#1D1D1F] hover:bg-[#F5F5F7]"
+              className="inline-flex min-h-[44px] items-center justify-center rounded-lg border border-zinc-200/80 bg-white px-4 text-[16px] font-medium text-[#1D1D1F] hover:bg-emerald-50"
             >
               Tambah Master
             </button>
@@ -317,14 +317,14 @@ export default function PerlengkapanPage() {
         {feedback && (
           <div
             role="status"
-            className="flex items-center justify-between gap-4 rounded-lg border border-[#E5E5E7] px-4 py-3 text-[#1D1D1F]"
+            className="flex items-center justify-between gap-4 rounded-lg border border-zinc-200/80 px-4 py-3 text-[#1D1D1F]"
           >
             <span className="text-[16px]">{feedback}</span>
             <button
               type="button"
               onClick={() => setFeedback(null)}
               aria-label="Tutup pesan"
-              className="inline-flex h-11 w-11 items-center justify-center rounded-lg text-[#6E6E73] hover:bg-[#F5F5F7]"
+              className="inline-flex h-11 w-11 items-center justify-center rounded-lg text-[#6E6E73] hover:bg-emerald-50"
             >
               <X className="h-5 w-5" aria-hidden="true" />
             </button>
@@ -332,7 +332,7 @@ export default function PerlengkapanPage() {
         )}
 
         {/* Baris ringkasan tipis + Filter */}
-        <section className="flex flex-col gap-4 border-y border-[#E5E5E7] py-4 sm:flex-row sm:items-center sm:justify-between">
+        <section className="flex flex-col gap-4 border-y border-zinc-200/80 py-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-[14px]">
             <div>
               <span className="text-[#6E6E73]">Total jenis </span>
@@ -369,7 +369,7 @@ export default function PerlengkapanPage() {
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Cari perlengkapan..."
-                className="min-h-[44px] w-full rounded-lg border border-[#E5E5E7] bg-white pl-10 pr-4 text-[16px] text-[#1D1D1F] placeholder:text-[#6E6E73] sm:w-56"
+                className="min-h-[44px] w-full rounded-lg border border-zinc-200/80 bg-white pl-10 pr-4 text-[16px] text-[#1D1D1F] placeholder:text-[#6E6E73] sm:w-56"
               />
             </div>
 
@@ -380,7 +380,7 @@ export default function PerlengkapanPage() {
               id="filter-kategori"
               value={kategori}
               onChange={(e) => setKategori(e.target.value)}
-              className="min-h-[44px] rounded-lg border border-[#E5E5E7] bg-white px-4 text-[16px] text-[#1D1D1F]"
+              className="min-h-[44px] rounded-lg border border-zinc-200/80 bg-white px-4 text-[16px] text-[#1D1D1F]"
             >
               <option value="semua">Semua kategori</option>
               <option value="APD/higiene">APD/higiene</option>
@@ -392,7 +392,7 @@ export default function PerlengkapanPage() {
         {error && (
           <section
             role="alert"
-            className="rounded-lg border border-[#E5E5E7] p-6"
+            className="rounded-lg border border-zinc-200/80 p-6"
           >
             <p className="text-[16px] font-semibold text-[#B91C1C]">
               Gagal memuat data perlengkapan
@@ -401,7 +401,7 @@ export default function PerlengkapanPage() {
             <button
               type="button"
               onClick={() => void loadAll()}
-              className="mt-4 inline-flex min-h-[44px] items-center rounded-lg border border-[#E5E5E7] bg-white px-4 text-[16px] font-semibold text-[#1D1D1F] hover:bg-[#F5F5F7]"
+              className="mt-4 inline-flex min-h-[44px] items-center rounded-lg border border-zinc-200/80 bg-white px-4 text-[16px] font-semibold text-[#1D1D1F] hover:bg-emerald-50"
             >
               Coba lagi
             </button>
@@ -422,13 +422,13 @@ export default function PerlengkapanPage() {
               Memuat stok perlengkapan...
             </p>
           ) : allItems.length === 0 ? (
-            <p className="rounded-lg border border-[#E5E5E7] p-4 text-[16px] text-[#6E6E73]">
+            <p className="rounded-lg border border-zinc-200/80 p-4 text-[16px] text-[#6E6E73]">
               Tidak ada perlengkapan yang sesuai dengan pencarian.
             </p>
           ) : (
             <>
               {/* Mobile list (375px) */}
-              <ul className="divide-y divide-[#E5E5E7] border-y border-[#E5E5E7] md:hidden">
+              <ul className="divide-y divide-zinc-100 border-y border-zinc-200/80 md:hidden">
                 {allItems.map((item) => (
                   <li key={item.kode_perlengkapan} className="py-4">
                     <div className="flex items-baseline justify-between gap-2">
@@ -458,7 +458,7 @@ export default function PerlengkapanPage() {
                       <button
                         type="button"
                         onClick={() => openMasukModal(item.kode_perlengkapan)}
-                        className="min-h-[44px] flex-1 rounded-lg border border-[#E5E5E7] bg-white px-4 text-[14px] font-semibold text-[#1D1D1F] hover:bg-[#F5F5F7]"
+                        className="min-h-[44px] flex-1 rounded-lg border border-zinc-200/80 bg-white px-4 text-[14px] font-semibold text-[#1D1D1F] hover:bg-emerald-50"
                       >
                         Masuk
                       </button>
@@ -467,14 +467,14 @@ export default function PerlengkapanPage() {
                         onClick={() =>
                           openPenyesuaianModal(item.kode_perlengkapan)
                         }
-                        className="min-h-[44px] flex-1 rounded-lg border border-[#E5E5E7] bg-white px-4 text-[14px] font-medium text-[#1D1D1F] hover:bg-[#F5F5F7]"
+                        className="min-h-[44px] flex-1 rounded-lg border border-zinc-200/80 bg-white px-4 text-[14px] font-medium text-[#1D1D1F] hover:bg-emerald-50"
                       >
                         Opname
                       </button>
                       <button
                         type="button"
                         onClick={() => openMasterModal(item)}
-                        className="min-h-[44px] rounded-lg border border-[#E5E5E7] bg-white px-4 text-[14px] font-medium text-[#6E6E73] hover:bg-[#F5F5F7] hover:text-[#1D1D1F]"
+                        className="min-h-[44px] rounded-lg border border-zinc-200/80 bg-white px-4 text-[14px] font-medium text-[#6E6E73] hover:bg-emerald-50 hover:text-[#1D1D1F]"
                       >
                         Ubah
                       </button>
@@ -487,7 +487,7 @@ export default function PerlengkapanPage() {
               <div className="hidden md:block">
                 <table className="w-full border-collapse text-left">
                   <thead>
-                    <tr className="border-b border-[#E5E5E7] text-[14px] font-medium text-[#6E6E73]">
+                    <tr className="border-b border-zinc-200/80 text-[14px] font-medium text-[#6E6E73]">
                       <th className="py-3 pr-6">Perlengkapan</th>
                       <th className="py-3 px-3 text-right whitespace-nowrap">
                         Masuk
@@ -513,11 +513,11 @@ export default function PerlengkapanPage() {
                       </th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-[#E5E5E7] text-[16px]">
+                  <tbody className="divide-y divide-zinc-100 text-[16px]">
                     {allItems.map((item) => (
                       <tr
                         key={item.kode_perlengkapan}
-                        className="align-middle hover:bg-[#FAFAFB]"
+                        className="align-middle hover:bg-emerald-50/35"
                       >
                         <td className="py-4 pr-6">
                           <div className="font-medium text-[#1D1D1F]">
@@ -555,7 +555,7 @@ export default function PerlengkapanPage() {
                               onClick={() =>
                                 openMasukModal(item.kode_perlengkapan)
                               }
-                              className="min-h-[44px] rounded-lg border border-[#E5E5E7] bg-white px-3 text-[14px] font-semibold text-[#1D1D1F] hover:bg-[#F5F5F7]"
+                              className="min-h-[44px] rounded-lg border border-zinc-200/80 bg-white px-3 text-[14px] font-semibold text-[#1D1D1F] hover:bg-emerald-50"
                             >
                               Masuk
                             </button>
@@ -564,7 +564,7 @@ export default function PerlengkapanPage() {
                               onClick={() =>
                                 openPenyesuaianModal(item.kode_perlengkapan)
                               }
-                              className="min-h-[44px] rounded-lg border border-[#E5E5E7] bg-white px-3 text-[14px] font-medium text-[#1D1D1F] hover:bg-[#F5F5F7]"
+                              className="min-h-[44px] rounded-lg border border-zinc-200/80 bg-white px-3 text-[14px] font-medium text-[#1D1D1F] hover:bg-emerald-50"
                             >
                               Opname
                             </button>
@@ -624,8 +624,8 @@ export default function PerlengkapanPage() {
                     onClick={() => setHistoryTab(tab.key)}
                     className={`min-h-[44px] rounded-lg px-4 text-[14px] font-semibold ${
                       active
-                        ? 'border border-[#1D1D1F] bg-[#F5F5F7] text-[#1D1D1F]'
-                        : 'border border-[#E5E5E7] bg-white text-[#6E6E73] hover:text-[#1D1D1F]'
+                        ? 'border border-[#155E3E] bg-[#155E3E] text-white'
+                        : 'border border-zinc-200/80 bg-white text-[#6E6E73] hover:text-[#1D1D1F]'
                     }`}
                   >
                     {tab.label}
@@ -637,12 +637,12 @@ export default function PerlengkapanPage() {
 
           {historyTab === 'masuk' &&
             (riwayatMasuk.length === 0 ? (
-              <p className="rounded-lg border border-[#E5E5E7] p-4 text-[16px] text-[#6E6E73]">
+              <p className="rounded-lg border border-zinc-200/80 p-4 text-[16px] text-[#6E6E73]">
                 Belum ada riwayat barang masuk.
               </p>
             ) : (
               <>
-                <ul className="divide-y divide-[#E5E5E7] border-y border-[#E5E5E7] md:hidden">
+                <ul className="divide-y divide-zinc-100 border-y border-zinc-200/80 md:hidden">
                   {riwayatMasuk.map((row) => (
                     <li key={row.id} className="py-4">
                       <div className="flex items-baseline justify-between gap-2">
@@ -664,7 +664,7 @@ export default function PerlengkapanPage() {
                 <div className="hidden md:block">
                   <table className="w-full border-collapse text-left">
                     <thead>
-                      <tr className="border-b border-[#E5E5E7] text-[14px] font-medium text-[#6E6E73]">
+                      <tr className="border-b border-zinc-200/80 text-[14px] font-medium text-[#6E6E73]">
                         <th className="w-[150px] py-3 pr-6 whitespace-nowrap">
                           Tanggal
                         </th>
@@ -675,9 +675,9 @@ export default function PerlengkapanPage() {
                         <th className="py-3">Catatan</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-[#E5E5E7] text-[16px]">
+                    <tbody className="divide-y divide-zinc-100 text-[16px]">
                       {riwayatMasuk.map((row) => (
-                        <tr key={row.id} className="hover:bg-[#FAFAFB]">
+                        <tr key={row.id} className="hover:bg-emerald-50/35">
                           <td className="py-4 pr-6 tabular-nums text-[#6E6E73] whitespace-nowrap">
                             {formatDateId(row.tanggal)}
                           </td>
@@ -700,12 +700,12 @@ export default function PerlengkapanPage() {
 
           {historyTab === 'pemakaian' &&
             (riwayatPemakaian.length === 0 ? (
-              <p className="rounded-lg border border-[#E5E5E7] p-4 text-[16px] text-[#6E6E73]">
+              <p className="rounded-lg border border-zinc-200/80 p-4 text-[16px] text-[#6E6E73]">
                 Belum ada riwayat pemakaian dari batch produksi.
               </p>
             ) : (
               <>
-                <ul className="divide-y divide-[#E5E5E7] border-y border-[#E5E5E7] md:hidden">
+                <ul className="divide-y divide-zinc-100 border-y border-zinc-200/80 md:hidden">
                   {riwayatPemakaian.map((row) => (
                     <li key={row.id} className="py-4">
                       <div className="flex items-baseline justify-between gap-2">
@@ -729,7 +729,7 @@ export default function PerlengkapanPage() {
                 <div className="hidden md:block">
                   <table className="w-full border-collapse text-left">
                     <thead>
-                      <tr className="border-b border-[#E5E5E7] text-[14px] font-medium text-[#6E6E73]">
+                      <tr className="border-b border-zinc-200/80 text-[14px] font-medium text-[#6E6E73]">
                         <th className="w-[170px] py-3 pr-6 whitespace-nowrap">
                           Batch
                         </th>
@@ -745,9 +745,9 @@ export default function PerlengkapanPage() {
                         </th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-[#E5E5E7] text-[16px]">
+                    <tbody className="divide-y divide-zinc-100 text-[16px]">
                       {riwayatPemakaian.map((row) => (
-                        <tr key={row.id} className="hover:bg-[#FAFAFB]">
+                        <tr key={row.id} className="hover:bg-emerald-50/35">
                           <td className="py-4 pr-6 font-medium text-[#1D1D1F] whitespace-nowrap">
                             {row.kode_batch}
                           </td>
@@ -773,12 +773,12 @@ export default function PerlengkapanPage() {
 
           {historyTab === 'penyesuaian' &&
             (riwayatPenyesuaian.length === 0 ? (
-              <p className="rounded-lg border border-[#E5E5E7] p-4 text-[16px] text-[#6E6E73]">
+              <p className="rounded-lg border border-zinc-200/80 p-4 text-[16px] text-[#6E6E73]">
                 Belum ada riwayat opname.
               </p>
             ) : (
               <>
-                <ul className="divide-y divide-[#E5E5E7] border-y border-[#E5E5E7] md:hidden">
+                <ul className="divide-y divide-zinc-100 border-y border-zinc-200/80 md:hidden">
                   {riwayatPenyesuaian.map((row) => (
                     <li key={row.id} className="py-4">
                       <div className="flex items-baseline justify-between gap-2">
@@ -800,7 +800,7 @@ export default function PerlengkapanPage() {
                 <div className="hidden md:block">
                   <table className="w-full border-collapse text-left">
                     <thead>
-                      <tr className="border-b border-[#E5E5E7] text-[14px] font-medium text-[#6E6E73]">
+                      <tr className="border-b border-zinc-200/80 text-[14px] font-medium text-[#6E6E73]">
                         <th className="w-[150px] py-3 pr-6 whitespace-nowrap">
                           Tanggal
                         </th>
@@ -811,9 +811,9 @@ export default function PerlengkapanPage() {
                         <th className="py-3">Alasan</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-[#E5E5E7] text-[16px]">
+                    <tbody className="divide-y divide-zinc-100 text-[16px]">
                       {riwayatPenyesuaian.map((row) => (
-                        <tr key={row.id} className="hover:bg-[#FAFAFB]">
+                        <tr key={row.id} className="hover:bg-emerald-50/35">
                           <td className="py-4 pr-6 tabular-nums text-[#6E6E73] whitespace-nowrap">
                             {formatDateId(row.tanggal)}
                           </td>
@@ -845,8 +845,8 @@ export default function PerlengkapanPage() {
             if (e.target === e.currentTarget) setModal(null);
           }}
         >
-          <div className="w-full max-w-lg rounded-lg border border-[#E5E5E7] bg-white p-6">
-            <div className="mb-4 flex items-center justify-between gap-2 border-b border-[#E5E5E7] pb-4">
+          <div className="w-full max-w-lg rounded-lg border border-zinc-200/80 bg-white p-6">
+            <div className="mb-4 flex items-center justify-between gap-2 border-b border-zinc-200/80 pb-4">
               <h2 className="text-[20px] font-semibold text-[#1D1D1F]">
                 {modal.type === 'masuk' && 'Catat Barang Masuk'}
                 {modal.type === 'penyesuaian' && 'Penyesuaian Stok (Opname)'}
@@ -859,7 +859,7 @@ export default function PerlengkapanPage() {
                 type="button"
                 onClick={() => setModal(null)}
                 aria-label="Tutup form"
-                className="inline-flex h-11 w-11 items-center justify-center rounded-lg text-[#6E6E73] hover:bg-[#F5F5F7]"
+                className="inline-flex h-11 w-11 items-center justify-center rounded-lg text-[#6E6E73] hover:bg-emerald-50"
               >
                 <X className="h-5 w-5" aria-hidden="true" />
               </button>
@@ -887,7 +887,7 @@ export default function PerlengkapanPage() {
                     id="masuk-kode"
                     value={masukKode}
                     onChange={(e) => setMasukKode(e.target.value)}
-                    className="min-h-[44px] w-full rounded-lg border border-[#E5E5E7] bg-white px-4 text-[16px] text-[#1D1D1F]"
+                    className="min-h-[44px] w-full rounded-lg border border-zinc-200/80 bg-white px-4 text-[16px] text-[#1D1D1F]"
                   >
                     {allItems.map((item) => (
                       <option
@@ -914,7 +914,7 @@ export default function PerlengkapanPage() {
                       required
                       value={masukTanggal}
                       onChange={(e) => setMasukTanggal(e.target.value)}
-                      className="min-h-[44px] w-full rounded-lg border border-[#E5E5E7] px-4 text-[16px] text-[#1D1D1F]"
+                      className="min-h-[44px] w-full rounded-lg border border-zinc-200/80 px-4 text-[16px] text-[#1D1D1F]"
                     />
                   </div>
                   <div>
@@ -933,7 +933,7 @@ export default function PerlengkapanPage() {
                       value={masukJumlah}
                       onChange={(e) => setMasukJumlah(e.target.value)}
                       placeholder="Contoh: 50"
-                      className="min-h-[44px] w-full rounded-lg border border-[#E5E5E7] px-4 text-[16px] text-[#1D1D1F]"
+                      className="min-h-[44px] w-full rounded-lg border border-zinc-200/80 px-4 text-[16px] text-[#1D1D1F]"
                     />
                   </div>
                 </div>
@@ -951,7 +951,7 @@ export default function PerlengkapanPage() {
                     value={masukCatatan}
                     onChange={(e) => setMasukCatatan(e.target.value)}
                     placeholder="Contoh: Pembelian toko alat dapur"
-                    className="min-h-[44px] w-full rounded-lg border border-[#E5E5E7] px-4 text-[16px] text-[#1D1D1F]"
+                    className="min-h-[44px] w-full rounded-lg border border-zinc-200/80 px-4 text-[16px] text-[#1D1D1F]"
                   />
                 </div>
 
@@ -959,14 +959,14 @@ export default function PerlengkapanPage() {
                   <button
                     type="button"
                     onClick={() => setModal(null)}
-                    className="min-h-[44px] rounded-lg border border-[#E5E5E7] px-4 text-[16px] font-medium text-[#1D1D1F] hover:bg-[#F5F5F7]"
+                    className="min-h-[44px] rounded-lg border border-zinc-200/80 px-4 text-[16px] font-medium text-[#1D1D1F] hover:bg-emerald-50"
                   >
                     Batal
                   </button>
                   <button
                     type="submit"
                     disabled={submitting}
-                    className="min-h-[44px] rounded-lg bg-[#1D1D1F] px-6 text-[16px] font-semibold text-white hover:bg-black disabled:opacity-60"
+                    className="min-h-[44px] rounded-lg bg-[#155E3E] px-6 text-[16px] font-semibold text-white hover:bg-[#104A31] disabled:opacity-60"
                   >
                     {submitting ? 'Menyimpan...' : 'Simpan'}
                   </button>
@@ -987,7 +987,7 @@ export default function PerlengkapanPage() {
                     id="opname-kode"
                     value={opnameKode}
                     onChange={(e) => setOpnameKode(e.target.value)}
-                    className="min-h-[44px] w-full rounded-lg border border-[#E5E5E7] bg-white px-4 text-[16px] text-[#1D1D1F]"
+                    className="min-h-[44px] w-full rounded-lg border border-zinc-200/80 bg-white px-4 text-[16px] text-[#1D1D1F]"
                   >
                     {allItems.map((item) => (
                       <option
@@ -1015,7 +1015,7 @@ export default function PerlengkapanPage() {
                       required
                       value={opnameTanggal}
                       onChange={(e) => setOpnameTanggal(e.target.value)}
-                      className="min-h-[44px] w-full rounded-lg border border-[#E5E5E7] px-4 text-[16px] text-[#1D1D1F]"
+                      className="min-h-[44px] w-full rounded-lg border border-zinc-200/80 px-4 text-[16px] text-[#1D1D1F]"
                     />
                   </div>
                   <div>
@@ -1033,7 +1033,7 @@ export default function PerlengkapanPage() {
                       value={opnameSelisih}
                       onChange={(e) => setOpnameSelisih(e.target.value)}
                       placeholder="Contoh: -5 atau 10"
-                      className="min-h-[44px] w-full rounded-lg border border-[#E5E5E7] px-4 text-[16px] text-[#1D1D1F]"
+                      className="min-h-[44px] w-full rounded-lg border border-zinc-200/80 px-4 text-[16px] text-[#1D1D1F]"
                     />
                   </div>
                 </div>
@@ -1052,7 +1052,7 @@ export default function PerlengkapanPage() {
                     value={opnameAlasan}
                     onChange={(e) => setOpnameAlasan(e.target.value)}
                     placeholder="Contoh: Hasil hitung fisik gudang"
-                    className="min-h-[44px] w-full rounded-lg border border-[#E5E5E7] px-4 text-[16px] text-[#1D1D1F]"
+                    className="min-h-[44px] w-full rounded-lg border border-zinc-200/80 px-4 text-[16px] text-[#1D1D1F]"
                   />
                 </div>
 
@@ -1060,14 +1060,14 @@ export default function PerlengkapanPage() {
                   <button
                     type="button"
                     onClick={() => setModal(null)}
-                    className="min-h-[44px] rounded-lg border border-[#E5E5E7] px-4 text-[16px] font-medium text-[#1D1D1F] hover:bg-[#F5F5F7]"
+                    className="min-h-[44px] rounded-lg border border-zinc-200/80 px-4 text-[16px] font-medium text-[#1D1D1F] hover:bg-emerald-50"
                   >
                     Batal
                   </button>
                   <button
                     type="submit"
                     disabled={submitting}
-                    className="min-h-[44px] rounded-lg bg-[#1D1D1F] px-6 text-[16px] font-semibold text-white hover:bg-black disabled:opacity-60"
+                    className="min-h-[44px] rounded-lg bg-[#155E3E] px-6 text-[16px] font-semibold text-white hover:bg-[#104A31] disabled:opacity-60"
                   >
                     {submitting ? 'Menyimpan...' : 'Simpan Opname'}
                   </button>
@@ -1093,7 +1093,7 @@ export default function PerlengkapanPage() {
                       value={masterKode}
                       onChange={(e) => setMasterKode(e.target.value)}
                       placeholder="Contoh: APR-01"
-                      className="min-h-[44px] w-full rounded-lg border border-[#E5E5E7] px-4 text-[16px] text-[#1D1D1F] disabled:bg-[#F5F5F7]"
+                      className="min-h-[44px] w-full rounded-lg border border-zinc-200/80 px-4 text-[16px] text-[#1D1D1F] disabled:bg-[#F5F5F7]"
                     />
                   </div>
                   <div>
@@ -1110,7 +1110,7 @@ export default function PerlengkapanPage() {
                       value={masterNama}
                       onChange={(e) => setMasterNama(e.target.value)}
                       placeholder="Contoh: Apron sekali pakai"
-                      className="min-h-[44px] w-full rounded-lg border border-[#E5E5E7] px-4 text-[16px] text-[#1D1D1F]"
+                      className="min-h-[44px] w-full rounded-lg border border-zinc-200/80 px-4 text-[16px] text-[#1D1D1F]"
                     />
                   </div>
                 </div>
@@ -1127,7 +1127,7 @@ export default function PerlengkapanPage() {
                       id="master-kategori"
                       value={masterKategori}
                       onChange={(e) => setMasterKategori(e.target.value)}
-                      className="min-h-[44px] w-full rounded-lg border border-[#E5E5E7] bg-white px-3 text-[16px] text-[#1D1D1F]"
+                      className="min-h-[44px] w-full rounded-lg border border-zinc-200/80 bg-white px-3 text-[16px] text-[#1D1D1F]"
                     >
                       <option value="APD/higiene">APD/higiene</option>
                       <option value="pendukung produksi">
@@ -1149,7 +1149,7 @@ export default function PerlengkapanPage() {
                       value={masterSatuan}
                       onChange={(e) => setMasterSatuan(e.target.value)}
                       placeholder="pcs / meter"
-                      className="min-h-[44px] w-full rounded-lg border border-[#E5E5E7] px-4 text-[16px] text-[#1D1D1F]"
+                      className="min-h-[44px] w-full rounded-lg border border-zinc-200/80 px-4 text-[16px] text-[#1D1D1F]"
                     />
                   </div>
                   <div>
@@ -1167,7 +1167,7 @@ export default function PerlengkapanPage() {
                       required
                       value={masterMin}
                       onChange={(e) => setMasterMin(e.target.value)}
-                      className="min-h-[44px] w-full rounded-lg border border-[#E5E5E7] px-4 text-[16px] text-[#1D1D1F]"
+                      className="min-h-[44px] w-full rounded-lg border border-zinc-200/80 px-4 text-[16px] text-[#1D1D1F]"
                     />
                   </div>
                 </div>
@@ -1176,14 +1176,14 @@ export default function PerlengkapanPage() {
                   <button
                     type="button"
                     onClick={() => setModal(null)}
-                    className="min-h-[44px] rounded-lg border border-[#E5E5E7] px-4 text-[16px] font-medium text-[#1D1D1F] hover:bg-[#F5F5F7]"
+                    className="min-h-[44px] rounded-lg border border-zinc-200/80 px-4 text-[16px] font-medium text-[#1D1D1F] hover:bg-emerald-50"
                   >
                     Batal
                   </button>
                   <button
                     type="submit"
                     disabled={submitting}
-                    className="min-h-[44px] rounded-lg bg-[#1D1D1F] px-6 text-[16px] font-semibold text-white hover:bg-black disabled:opacity-60"
+                    className="min-h-[44px] rounded-lg bg-[#155E3E] px-6 text-[16px] font-semibold text-white hover:bg-[#104A31] disabled:opacity-60"
                   >
                     {submitting ? 'Menyimpan...' : 'Simpan'}
                   </button>

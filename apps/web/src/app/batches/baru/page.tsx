@@ -3,7 +3,7 @@
 import { FormEvent, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { AppNav } from '@/components/AppNav';
+import { AppShell } from '@/components/AppShell';
 import {
   addDaysIso,
   createBatch,
@@ -165,10 +165,8 @@ export default function NewBatchPage() {
   }
 
   return (
-    <div className="min-h-screen bg-[#F5F7F5]">
-      <AppNav />
-
-      <main className="mx-auto max-w-3xl space-y-6 px-4 py-6 sm:px-6 sm:py-8">
+    <AppShell>
+      <div className="mx-auto max-w-3xl space-y-6">
         <div>
           <Link
             href="/batches"
@@ -525,7 +523,7 @@ export default function NewBatchPage() {
             </button>
           </div>
         </form>
-      </main>
-    </div>
+      </div>
+    </AppShell>
   );
 }
