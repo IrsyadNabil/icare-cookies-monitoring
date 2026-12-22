@@ -1,9 +1,18 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import Image from 'next/image';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
-import { Bell, X } from 'lucide-react';
+import { usePathname, useRouter } from 'next/navigation';
+import { PERAN_LABELS } from '@cookies/shared';
+import { Bell, LogOut, X } from 'lucide-react';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import {
+  AuthGuard,
+  useLogoutMutation,
+  useSessionQuery,
+} from '@/features/auth';
 import { fetchNotifications, type InAppNotification } from '@/lib/api';
 
 const NAV_ITEMS = [
@@ -29,7 +38,24 @@ export function AppShell({
   children: React.ReactNode;
   modeBadge?: 'demo' | 'database';
 }) {
+  return (
+    <AuthGuard>
+      <AppShellContent modeBadge={modeBadge}>{children}</AppShellContent>
+    </AuthGuard>
+  );
+}
+
+function AppShellContent({
+  children,
+  modeBadge,
+}: {
+  children: React.ReactNode;
+  modeBadge?: 'demo' | 'database';
+}) {
   const pathname = usePathname();
+  const router = useRouter();
+  const { data: user } = useSessionQuery();
+  const logoutMutation = useLogoutMutation();
   const [notifOpen, setNotifOpen] = useState(false);
   const [notifications, setNotifications] = useState<InAppNotification[]>([]);
   const [notifLoading, setNotifLoading] = useState(false);
@@ -78,13 +104,22 @@ export function AppShell({
       <header className="sticky top-0 z-30 border-b border-[#E5E5E7] bg-white">
         <div className="mx-auto flex max-w-5xl items-center justify-between gap-4 px-4 py-2 sm:px-6">
           <div className="flex items-center gap-8 min-w-0">
-            <Link href="/" className="min-w-0 py-2">
-              <p className="truncate text-[16px] font-semibold tracking-tight text-[#1D1D1F]">
-                Cookies Jagung
-              </p>
-              <p className="truncate text-[14px] text-[#6E6E73]">
-                KWT Dahlia Indah
-              </p>
+            <Link href="/" className="flex items-center gap-3 min-w-0 py-1.5">
+              <Image
+                src="/images/logo-kementan.svg"
+                alt="Logo Kementerian Pertanian Republik Indonesia"
+                width={36}
+                height={36}
+                className="h-9 w-9 shrink-0 object-contain"
+              />
+              <div className="min-w-0">
+                <p className="truncate text-[16px] font-bold tracking-tight text-[#1D1D1F]">
+                  iCare BRMP
+                </p>
+                <p className="truncate text-[14px] text-[#6E6E73]">
+                  Kementerian Pertanian RI
+                </p>
+              </div>
             </Link>
 
             <nav
@@ -111,11 +146,20 @@ export function AppShell({
             </nav>
           </div>
 
-          <div className="flex items-center gap-4">
+          <div className="flex items-center gap-2 sm:gap-3">
             {modeBadge === 'demo' && (
               <span className="hidden text-[14px] text-[#6E6E73] sm:inline-block">
                 Data contoh
               </span>
+            )}
+
+            {user && (
+              <div className="hidden items-center gap-2 lg:flex">
+                <span className="max-w-[140px] truncate text-[15px] font-medium text-[#1D1D1F]">
+                  {user.nama}
+                </span>
+                <Badge>{PERAN_LABELS[user.peran]}</Badge>
+              </div>
             )}
 
             <div className="relative" ref={popoverRef}>
@@ -218,6 +262,25 @@ export function AppShell({
                 </div>
               )}
             </div>
+
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              disabled={logoutMutation.isPending}
+              onClick={() => {
+                logoutMutation.mutate(undefined, {
+                  onSettled: () => {
+                    router.replace('/login');
+                  },
+                });
+              }}
+              aria-label="Keluar dari akun"
+              className="px-3 sm:px-4"
+            >
+              <LogOut className="h-4 w-4" aria-hidden="true" />
+              <span className="hidden sm:inline">Keluar</span>
+            </Button>
           </div>
         </div>
       </header>

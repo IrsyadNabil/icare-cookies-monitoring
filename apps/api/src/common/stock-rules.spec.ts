@@ -13,10 +13,42 @@ describe('Business Rules (R-01 s.d. R-08) & Contoh Data Verification', () => {
 
   it('R-01 & R-05: Perlengkapan balances and statuses match Contoh Data', () => {
     const cases = [
-      { name: 'Masker', masuk: 100, terpakai: 60, rusak: 0, min: 20, expectedSisa: 40, expectedStatus: 'Aman' },
-      { name: 'Baking paper', masuk: 200, terpakai: 120, rusak: 5, min: 50, expectedSisa: 75, expectedStatus: 'Aman' },
-      { name: 'Handglove', masuk: 100, terpakai: 85, rusak: 0, min: 20, expectedSisa: 15, expectedStatus: 'Stok menipis' },
-      { name: 'Headcap', masuk: 100, terpakai: 60, rusak: 0, min: 20, expectedSisa: 40, expectedStatus: 'Aman' },
+      {
+        name: 'Masker',
+        masuk: 100,
+        terpakai: 60,
+        rusak: 0,
+        min: 20,
+        expectedSisa: 40,
+        expectedStatus: 'Aman',
+      },
+      {
+        name: 'Baking paper',
+        masuk: 200,
+        terpakai: 120,
+        rusak: 5,
+        min: 50,
+        expectedSisa: 75,
+        expectedStatus: 'Aman',
+      },
+      {
+        name: 'Handglove',
+        masuk: 100,
+        terpakai: 85,
+        rusak: 0,
+        min: 20,
+        expectedSisa: 15,
+        expectedStatus: 'Stok menipis',
+      },
+      {
+        name: 'Headcap',
+        masuk: 100,
+        terpakai: 60,
+        rusak: 0,
+        min: 20,
+        expectedSisa: 40,
+        expectedStatus: 'Aman',
+      },
     ];
 
     for (const c of cases) {
@@ -65,17 +97,32 @@ describe('Business Rules (R-01 s.d. R-08) & Contoh Data Verification', () => {
   });
 
   it('R-04: Batch statuses match Contoh Data (23 Nov 2026, warning 10 days)', () => {
-    const expired = calculateBatchStatus(25, '2026-11-14', warningDays, refDate);
+    const expired = calculateBatchStatus(
+      25,
+      '2026-11-14',
+      warningDays,
+      refDate,
+    );
     expect(expired).toEqual({ status: 'Expired', sisaHari: -9 });
 
-    const nearExpiry = calculateBatchStatus(90, '2026-12-01', warningDays, refDate);
+    const nearExpiry = calculateBatchStatus(
+      90,
+      '2026-12-01',
+      warningDays,
+      refDate,
+    );
     expect(nearExpiry).toEqual({ status: 'Mendekati expired', sisaHari: 8 });
 
     const safe = calculateBatchStatus(100, '2026-12-16', warningDays, refDate);
     expect(safe).toEqual({ status: 'Aman', sisaHari: 23 });
 
     // Even if expired date has passed, sisa = 0 must be "Habis"
-    const emptyPastExpiry = calculateBatchStatus(0, '2026-11-10', warningDays, refDate);
+    const emptyPastExpiry = calculateBatchStatus(
+      0,
+      '2026-11-10',
+      warningDays,
+      refDate,
+    );
     expect(emptyPastExpiry.status).toBe('Habis');
 
     const empty = calculateBatchStatus(0, '2026-12-20', warningDays, refDate);

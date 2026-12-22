@@ -108,17 +108,23 @@ export class DashboardService {
   async getDashboard(query?: DashboardQuery) {
     const { warningDays, referenceDate } = this.resolveParams(query);
 
-    const [bahanBaku, kemasan, label, perlengkapanRes, allBatches, bahanExpiryWarnings] =
-      await Promise.all([
-        this.getBahanSummary(),
-        this.getKemasanSummary(),
-        this.getLabelSummary(),
-        this.perlengkapanService.getMonitoring({
-          kategori: query?.kategoriPerlengkapan,
-        }),
-        this.getBatchSummary(warningDays, referenceDate),
-        this.getBahanExpiryWarnings(warningDays, referenceDate),
-      ]);
+    const [
+      bahanBaku,
+      kemasan,
+      label,
+      perlengkapanRes,
+      allBatches,
+      bahanExpiryWarnings,
+    ] = await Promise.all([
+      this.getBahanSummary(),
+      this.getKemasanSummary(),
+      this.getLabelSummary(),
+      this.perlengkapanService.getMonitoring({
+        kategori: query?.kategoriPerlengkapan,
+      }),
+      this.getBatchSummary(warningDays, referenceDate),
+      this.getBahanExpiryWarnings(warningDays, referenceDate),
+    ]);
 
     // Filter V-04 by status & produk if requested
     const produkBatch = allBatches.filter((b) => {
@@ -140,7 +146,8 @@ export class DashboardService {
     });
 
     // Collect V-05 warnings from all modules
-    const allPerlengkapan = (await this.perlengkapanService.getMonitoring()).items;
+    const allPerlengkapan = (await this.perlengkapanService.getMonitoring())
+      .items;
     const stokMenipis = [
       ...bahanBaku
         .filter((i) => i.status === 'Stok menipis')
@@ -273,7 +280,8 @@ export class DashboardService {
         kategori: 'stok_menipis',
         judul: `Stok ${item.nama} menipis`,
         pesan: `${item.jenis}: sisa ${item.sisa} ${item.satuan} (batas minimum ${item.stok_minimum} ${item.satuan}).`,
-        targetPath: item.jenis === 'Perlengkapan' ? '/perlengkapan' : '/#stok-material',
+        targetPath:
+          item.jenis === 'Perlengkapan' ? '/perlengkapan' : '/#stok-material',
       });
     }
 
@@ -307,7 +315,9 @@ export class DashboardService {
         const terpakai = pemakaian.reduce((a, b) => a + b.jumlah_terpakai, 0);
         const rusak = pemakaian.reduce((a, b) => a + b.jumlah_rusak, 0);
         const penyesuaian = this.demo.penyesuaianStok
-          .filter((s) => s.jenis_item === 'bahan' && s.kode_item === m.kode_bahan)
+          .filter(
+            (s) => s.jenis_item === 'bahan' && s.kode_item === m.kode_bahan,
+          )
           .reduce((a, b) => a + b.selisih, 0);
         const sisa = calculateStockBalance({
           totalMasuk: masuk,
@@ -330,22 +340,28 @@ export class DashboardService {
       });
     }
 
-    const [masters, masukRows, pemakaianRows, penyesuaianRows] = await Promise.all([
-      this.prisma.masterBahan.findMany({ orderBy: { kode_bahan: 'asc' } }),
-      this.prisma.bahanMasuk.groupBy({ by: ['kode_bahan'], _sum: { jumlah: true } }),
-      this.prisma.pemakaianMaterialBatch.groupBy({
-        by: ['kode_material'],
-        where: { jenis: JenisMaterial.bahan },
-        _sum: { jumlah_terpakai: true, jumlah_rusak: true },
-      }),
-      this.prisma.penyesuaianStok.groupBy({
-        by: ['kode_item'],
-        where: { jenis_item: JenisMaterial.bahan },
-        _sum: { selisih: true },
-      }),
-    ]);
+    const [masters, masukRows, pemakaianRows, penyesuaianRows] =
+      await Promise.all([
+        this.prisma.masterBahan.findMany({ orderBy: { kode_bahan: 'asc' } }),
+        this.prisma.bahanMasuk.groupBy({
+          by: ['kode_bahan'],
+          _sum: { jumlah: true },
+        }),
+        this.prisma.pemakaianMaterialBatch.groupBy({
+          by: ['kode_material'],
+          where: { jenis: JenisMaterial.bahan },
+          _sum: { jumlah_terpakai: true, jumlah_rusak: true },
+        }),
+        this.prisma.penyesuaianStok.groupBy({
+          by: ['kode_item'],
+          where: { jenis_item: JenisMaterial.bahan },
+          _sum: { selisih: true },
+        }),
+      ]);
 
-    const masukMap = new Map(masukRows.map((r) => [r.kode_bahan, Number(r._sum.jumlah ?? 0)]));
+    const masukMap = new Map(
+      masukRows.map((r) => [r.kode_bahan, Number(r._sum.jumlah ?? 0)]),
+    );
     const pemakaianMap = new Map(
       pemakaianRows.map((r) => [
         r.kode_material,
@@ -397,7 +413,9 @@ export class DashboardService {
         const terpakai = pemakaian.reduce((a, b) => a + b.jumlah_terpakai, 0);
         const rusak = pemakaian.reduce((a, b) => a + b.jumlah_rusak, 0);
         const penyesuaian = this.demo.penyesuaianStok
-          .filter((s) => s.jenis_item === 'kemasan' && s.kode_item === m.kode_kemasan)
+          .filter(
+            (s) => s.jenis_item === 'kemasan' && s.kode_item === m.kode_kemasan,
+          )
           .reduce((a, b) => a + b.selisih, 0);
         const sisa = calculateStockBalance({
           totalMasuk: masuk,
@@ -420,22 +438,30 @@ export class DashboardService {
       });
     }
 
-    const [masters, masukRows, pemakaianRows, penyesuaianRows] = await Promise.all([
-      this.prisma.masterKemasan.findMany({ orderBy: { kode_kemasan: 'asc' } }),
-      this.prisma.kemasanMasuk.groupBy({ by: ['kode_kemasan'], _sum: { jumlah: true } }),
-      this.prisma.pemakaianMaterialBatch.groupBy({
-        by: ['kode_material'],
-        where: { jenis: JenisMaterial.kemasan },
-        _sum: { jumlah_terpakai: true, jumlah_rusak: true },
-      }),
-      this.prisma.penyesuaianStok.groupBy({
-        by: ['kode_item'],
-        where: { jenis_item: JenisMaterial.kemasan },
-        _sum: { selisih: true },
-      }),
-    ]);
+    const [masters, masukRows, pemakaianRows, penyesuaianRows] =
+      await Promise.all([
+        this.prisma.masterKemasan.findMany({
+          orderBy: { kode_kemasan: 'asc' },
+        }),
+        this.prisma.kemasanMasuk.groupBy({
+          by: ['kode_kemasan'],
+          _sum: { jumlah: true },
+        }),
+        this.prisma.pemakaianMaterialBatch.groupBy({
+          by: ['kode_material'],
+          where: { jenis: JenisMaterial.kemasan },
+          _sum: { jumlah_terpakai: true, jumlah_rusak: true },
+        }),
+        this.prisma.penyesuaianStok.groupBy({
+          by: ['kode_item'],
+          where: { jenis_item: JenisMaterial.kemasan },
+          _sum: { selisih: true },
+        }),
+      ]);
 
-    const masukMap = new Map(masukRows.map((r) => [r.kode_kemasan, Number(r._sum.jumlah ?? 0)]));
+    const masukMap = new Map(
+      masukRows.map((r) => [r.kode_kemasan, Number(r._sum.jumlah ?? 0)]),
+    );
     const pemakaianMap = new Map(
       pemakaianRows.map((r) => [
         r.kode_material,
@@ -451,7 +477,10 @@ export class DashboardService {
 
     return masters.map((m) => {
       const masuk = masukMap.get(m.kode_kemasan) ?? 0;
-      const usage = pemakaianMap.get(m.kode_kemasan) ?? { terpakai: 0, rusak: 0 };
+      const usage = pemakaianMap.get(m.kode_kemasan) ?? {
+        terpakai: 0,
+        rusak: 0,
+      };
       const penyesuaian = penyesuaianMap.get(m.kode_kemasan) ?? 0;
       const stokMin = Number(m.stok_minimum);
       const sisa = calculateStockBalance({
@@ -487,7 +516,9 @@ export class DashboardService {
         const terpakai = pemakaian.reduce((a, b) => a + b.jumlah_terpakai, 0);
         const rusak = pemakaian.reduce((a, b) => a + b.jumlah_rusak, 0);
         const penyesuaian = this.demo.penyesuaianStok
-          .filter((s) => s.jenis_item === 'label' && s.kode_item === m.kode_label)
+          .filter(
+            (s) => s.jenis_item === 'label' && s.kode_item === m.kode_label,
+          )
           .reduce((a, b) => a + b.selisih, 0);
         const sisa = calculateStockBalance({
           totalMasuk: masuk,
@@ -511,22 +542,28 @@ export class DashboardService {
       });
     }
 
-    const [masters, masukRows, pemakaianRows, penyesuaianRows] = await Promise.all([
-      this.prisma.masterLabel.findMany({ orderBy: { kode_label: 'asc' } }),
-      this.prisma.labelMasuk.groupBy({ by: ['kode_label'], _sum: { jumlah: true } }),
-      this.prisma.pemakaianMaterialBatch.groupBy({
-        by: ['kode_material'],
-        where: { jenis: JenisMaterial.label },
-        _sum: { jumlah_terpakai: true, jumlah_rusak: true },
-      }),
-      this.prisma.penyesuaianStok.groupBy({
-        by: ['kode_item'],
-        where: { jenis_item: JenisMaterial.label },
-        _sum: { selisih: true },
-      }),
-    ]);
+    const [masters, masukRows, pemakaianRows, penyesuaianRows] =
+      await Promise.all([
+        this.prisma.masterLabel.findMany({ orderBy: { kode_label: 'asc' } }),
+        this.prisma.labelMasuk.groupBy({
+          by: ['kode_label'],
+          _sum: { jumlah: true },
+        }),
+        this.prisma.pemakaianMaterialBatch.groupBy({
+          by: ['kode_material'],
+          where: { jenis: JenisMaterial.label },
+          _sum: { jumlah_terpakai: true, jumlah_rusak: true },
+        }),
+        this.prisma.penyesuaianStok.groupBy({
+          by: ['kode_item'],
+          where: { jenis_item: JenisMaterial.label },
+          _sum: { selisih: true },
+        }),
+      ]);
 
-    const masukMap = new Map(masukRows.map((r) => [r.kode_label, Number(r._sum.jumlah ?? 0)]));
+    const masukMap = new Map(
+      masukRows.map((r) => [r.kode_label, Number(r._sum.jumlah ?? 0)]),
+    );
     const pemakaianMap = new Map(
       pemakaianRows.map((r) => [
         r.kode_material,
@@ -639,7 +676,10 @@ export class DashboardService {
       const warnings: BahanExpiryWarning[] = [];
       for (const row of this.demo.bahanMasuk) {
         if (!row.tgl_kedaluwarsa) continue;
-        const sisaHari = calculateDaysRemaining(row.tgl_kedaluwarsa, referenceDate);
+        const sisaHari = calculateDaysRemaining(
+          row.tgl_kedaluwarsa,
+          referenceDate,
+        );
         if (sisaHari <= warningDays) {
           const master = this.demo.masterBahan.find(
             (m) => m.kode_bahan === row.kode_bahan,

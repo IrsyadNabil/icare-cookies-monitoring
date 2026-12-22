@@ -1,2 +1,2 @@
-export const PERAN = ['ADMIN', 'OPERATOR', 'PENGURUS', 'PEMBINA'] as const;
+export * from './auth.schema';
 export * from './batch.schema';

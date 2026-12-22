@@ -2,12 +2,21 @@
   "name": "@cookies/shared",
   "version": "0.0.0",
   "private": true,
+<<<<<<< HEAD
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "files": ["dist"],
+=======
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
+>>>>>>> main
   "scripts": {
     "build": "tsc"
   },
   "dependencies": {
     "zod": "^3.24.0"
+  },
+  "devDependencies": {
+    "typescript": "^5.7.3"
   }
 }
