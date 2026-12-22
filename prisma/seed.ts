@@ -223,6 +223,23 @@ async function main() {
     });
   }
 
+  // 5. Produk Keluar (rincian tujuan batch selain CKJ-261101-01 adalah asumsi; total sesuai Contoh Data)
+  if ((await prisma.produkKeluar.count()) === 0) {
+    const keluar = [
+      ['CKJ-261015-01', 2026, 9, 20, 80, 'penjualan'],
+      ['CKJ-261015-01', 2026, 9, 25, 10, 'sampel'],
+      ['CKJ-261015-01', 2026, 10, 5, 5, 'hibah'],
+      ['CKJ-261101-01', 2026, 10, 10, 50, 'penjualan'],
+      ['CKJ-261101-01', 2026, 10, 12, 10, 'sampel'],
+      ['CKJ-261120-01', 2026, 10, 22, 45, 'penjualan'],
+    ] as const;
+    await prisma.produkKeluar.createMany({
+      data: keluar.map(([kode_batch, y, m, d, jumlah, tujuan]) => ({
+        kode_batch, tanggal: utcDate(y, m, d), jumlah, tujuan, dicatat_oleh: operator.id,
+      })),
+    });
+  }
+
   console.log(
     `Seed selesai: ${defaultUsers.length} Pengguna, ${masterProdukData.length} MasterProduk, ${batchProduksiData.length} BatchProduksi, dan ${masterPerlengkapanData.length} MasterPerlengkapan.`,
   );

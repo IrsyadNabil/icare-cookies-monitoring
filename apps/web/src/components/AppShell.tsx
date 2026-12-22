@@ -18,6 +18,8 @@ import { fetchNotifications, type InAppNotification } from '@/lib/api';
 const NAV_ITEMS = [
   { href: '/', label: 'Beranda' },
   { href: '/perlengkapan', label: 'Perlengkapan' },
+  { href: '/produk-keluar', label: 'Produk keluar' },
+  { href: '/laporan', label: 'Laporan' },
 ];
 
 function toKedaluwarsaText(text: string): string {

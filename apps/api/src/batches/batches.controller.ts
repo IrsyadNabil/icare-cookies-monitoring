@@ -1,0 +1,58 @@
+import {
+  Body,
+  Controller,
+  Get,
+  Param,
+  Patch,
+  Post,
+  Query,
+} from '@nestjs/common';
+import { BatchesService } from './batches.service';
+
+@Controller('batches')
+export class BatchesController {
+  constructor(private readonly batchesService: BatchesService) {}
+
+  @Get()
+  findAll(
+    @Query('status') status?: string,
+    @Query('kode_produk') kodeProduk?: string,
+    @Query('batas_hari') batasHari?: string,
+  ) {
+    return this.batchesService.findAll({
+      status,
+      kode_produk: kodeProduk,
+      batas_hari: batasHari !== undefined ? Number(batasHari) : undefined,
+    });
+  }
+
+  @Get('expiring')
+  findExpiring(@Query('batas_hari') batasHari?: string) {
+    const parsed = batasHari !== undefined ? Number(batasHari) : undefined;
+    return this.batchesService.findExpiring(
+      parsed !== undefined && Number.isFinite(parsed) ? parsed : undefined,
+    );
+  }
+
+  @Get(':kode_batch')
+  findOne(
+    @Param('kode_batch') kodeBatch: string,
+    @Query('batas_hari') batasHari?: string,
+  ) {
+    const parsed = batasHari !== undefined ? Number(batasHari) : undefined;
+    return this.batchesService.findOne(
+      kodeBatch,
+      parsed !== undefined && Number.isFinite(parsed) ? parsed : undefined,
+    );
+  }
+
+  @Post()
+  create(@Body() body: unknown) {
+    return this.batchesService.create(body);
+  }
+
+  @Patch(':kode_batch/hasil')
+  updateHasil(@Param('kode_batch') kodeBatch: string, @Body() body: unknown) {
+    return this.batchesService.updateHasil(kodeBatch, body);
+  }
+}

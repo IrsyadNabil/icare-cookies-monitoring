@@ -90,6 +90,16 @@ export interface DemoPenyesuaianStok {
   dicatat_oleh: number;
 }
 
+export interface DemoProdukKeluar {
+  id: number;
+  tanggal: string;
+  kode_batch: string;
+  jumlah: number;
+  tujuan: string;
+  keterangan?: string | null;
+  dicatat_oleh: number;
+}
+
 export interface DemoBatch {
   kode_batch: string;
   tanggal_produksi: string;
@@ -591,6 +601,18 @@ export class DemoStore {
     },
   ];
 
+  // Rincian tujuan hanya diketahui Excel untuk CKJ-261101-01 (penjualan 50, sampel 10);
+  // rincian batch lain adalah asumsi agar totalnya sama dengan Contoh Data.
+  produkKeluar: DemoProdukKeluar[] = [
+    { id: 1, tanggal: '2026-10-20', kode_batch: 'CKJ-261015-01', jumlah: 80, tujuan: 'penjualan', keterangan: null, dicatat_oleh: 2 },
+    { id: 2, tanggal: '2026-10-25', kode_batch: 'CKJ-261015-01', jumlah: 10, tujuan: 'sampel', keterangan: null, dicatat_oleh: 2 },
+    { id: 3, tanggal: '2026-11-05', kode_batch: 'CKJ-261015-01', jumlah: 5, tujuan: 'hibah', keterangan: null, dicatat_oleh: 2 },
+    { id: 4, tanggal: '2026-11-10', kode_batch: 'CKJ-261101-01', jumlah: 50, tujuan: 'penjualan', keterangan: null, dicatat_oleh: 2 },
+    { id: 5, tanggal: '2026-11-12', kode_batch: 'CKJ-261101-01', jumlah: 10, tujuan: 'sampel', keterangan: null, dicatat_oleh: 2 },
+    { id: 6, tanggal: '2026-11-22', kode_batch: 'CKJ-261120-01', jumlah: 45, tujuan: 'penjualan', keterangan: null, dicatat_oleh: 2 },
+  ];
+
+  nextKeluarId = 7;
   nextMasukId = 5;
   nextPenyesuaianId = 1;
   nextLogId = 1;

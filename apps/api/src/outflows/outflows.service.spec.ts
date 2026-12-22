@@ -1,0 +1,38 @@
+import { DemoStore } from '../common/demo-store';
+import { OutflowsService } from './outflows.service';
+import type { PrismaService } from '../prisma/prisma.service';
+
+describe('OutflowsService (mode demo)', () => {
+  let demo: DemoStore;
+  let service: OutflowsService;
+  const base = { tanggal: '2026-11-23', kode_batch: 'CKJ-261101-01', tujuan: 'penjualan' };
+
+  beforeEach(() => {
+    demo = new DemoStore();
+    service = new OutflowsService({ useDemoMode: true } as PrismaService, demo);
+  });
+
+  it('menolak jumlah yang melebihi sisa batch (R-02)', async () => {
+    await expect(service.create({ ...base, jumlah: 100 })).rejects.toThrow('sisa batch (90 pcs)');
+  });
+
+  it('mengurangi sisa batch setelah produk keluar dicatat', async () => {
+    await service.create({ ...base, jumlah: 5 });
+    const b = (await service.listBatches('2026-11-23')).find((x) => x.kode_batch === base.kode_batch);
+    expect(b?.sisa).toBe(85);
+  });
+
+  it('menolak tujuan di luar daftar', async () => {
+    await expect(service.create({ ...base, jumlah: 1, tujuan: 'jual' })).rejects.toThrow('Tujuan');
+  });
+
+  it('mengurutkan batch dengan expired terdekat paling atas (R-08)', async () => {
+    const rows = await service.listBatches('2026-11-23');
+    expect(rows.map((r) => r.kode_batch)[0]).toBe('CKJ-261015-01');
+  });
+
+  it('batch yang sudah habis berstatus Habis', async () => {
+    const rows = await service.listBatches('2026-11-23');
+    expect(rows.find((r) => r.kode_batch === 'CKJ-261120-01')?.status).toBe('Habis');
+  });
+});
