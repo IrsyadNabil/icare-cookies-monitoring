@@ -1,5 +1,13 @@
 import { NestFactory } from '@nestjs/core';
+import { resolve } from 'node:path';
 import { AppModule } from './app.module';
+
+// Baca .env di root project (apps/api/dist -> root)
+try {
+  process.loadEnvFile(resolve(__dirname, '../../../.env'));
+} catch {
+  // Tidak ada file .env: pakai environment variable yang sudah ada
+}
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);

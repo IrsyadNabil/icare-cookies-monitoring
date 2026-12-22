@@ -33,7 +33,7 @@ export function StokMasukModal({
 }: StokMasukModalProps) {
   const [tanggal, setTanggal] = useState(REFERENCE_DATE);
   const [kodeBahan, setKodeBahan] = useState(
-    initialKodeBahan || masterBahan[0]?.kode_bahan || 'TPG-01',
+    initialKodeBahan || masterBahan[0]?.kode_bahan || '',
   );
   const [jumlahStr, setJumlahStr] = useState('');
   const [sumber, setSumber] = useState('');
@@ -47,7 +47,7 @@ export function StokMasukModal({
   useEffect(() => {
     if (!open) return;
     setTanggal(REFERENCE_DATE);
-    setKodeBahan(initialKodeBahan || masterBahan[0]?.kode_bahan || 'TPG-01');
+    setKodeBahan(initialKodeBahan || masterBahan[0]?.kode_bahan || '');
     setJumlahStr('');
     setSumber('');
     setNoLot('');

@@ -34,7 +34,7 @@ export function PenyesuaianStokModal({
 }: PenyesuaianStokModalProps) {
   const [tanggal, setTanggal] = useState(REFERENCE_DATE);
   const [kodeBahan, setKodeBahan] = useState(
-    initialKodeBahan || rows[0]?.kode_bahan || 'TPG-01',
+    initialKodeBahan || rows[0]?.kode_bahan || '',
   );
   const [selisihStr, setSelisihStr] = useState('');
   const [alasan, setAlasan] = useState('');
@@ -44,7 +44,7 @@ export function PenyesuaianStokModal({
   useEffect(() => {
     if (!open) return;
     setTanggal(REFERENCE_DATE);
-    setKodeBahan(initialKodeBahan || rows[0]?.kode_bahan || 'TPG-01');
+    setKodeBahan(initialKodeBahan || rows[0]?.kode_bahan || '');
     setSelisihStr('');
     setAlasan('');
     setError(null);

@@ -14,32 +14,19 @@ import {
   type ApiBahanDetailResponse,
 } from '../api';
 import {
-  buildBahanNotifications,
-  buildBahanSummaryRows,
   canAdjustStock,
   canInputStokMasuk,
   canManageMasterBahan,
   formatNumberId,
   formatSignedNumberId,
-  REFERENCE_DATE,
 } from '../rules';
-import {
-  DEMO_USERS,
-  INITIAL_BAHAN_MASUK,
-  INITIAL_LOG_AKTIVITAS,
-  INITIAL_MASTER_BAHAN,
-  INITIAL_PEMAKAIAN_BAHAN,
-  INITIAL_PENYESUAIAN_STOK,
-} from '../seed-data';
+import { DEMO_USERS } from '../seed-data';
 import type {
-  BahanMasuk,
   BahanNotification,
   BahanSummaryRow,
   LogAktivitas,
   MasterBahan,
-  PemakaianBahanBatch,
   PenggunaDemo,
-  PenyesuaianStok,
 } from '../types';
 import { BahanBakuTable } from './BahanBakuTable';
 import { DetailBahanModal } from './DetailBahanModal';
@@ -101,23 +88,12 @@ export function BahanBakuWorkspace() {
     );
   }, []);
 
-  // State lokal fallback saat server API belum berjalan
-  const [masterBahan, setMasterBahan] =
-    useState<MasterBahan[]>(INITIAL_MASTER_BAHAN);
-  const [bahanMasuk, setBahanMasuk] =
-    useState<BahanMasuk[]>(INITIAL_BAHAN_MASUK);
-  const [pemakaian] = useState<PemakaianBahanBatch[]>(INITIAL_PEMAKAIAN_BAHAN);
-  const [penyesuaian, setPenyesuaian] = useState<PenyesuaianStok[]>(
-    INITIAL_PENYESUAIAN_STOK,
-  );
-  const [logs, setLogs] = useState<LogAktivitas[]>(INITIAL_LOG_AKTIVITAS);
-
   // State sinkronisasi API backend
   const [apiMode, setApiMode] = useState<'demo' | 'database' | null>(null);
-  const [apiRows, setApiRows] = useState<BahanSummaryRow[] | null>(null);
-  const [apiNotifications, setApiNotifications] = useState<
-    BahanNotification[] | null
-  >(null);
+  const [apiError, setApiError] = useState<string | null>(null);
+  const [summaryRows, setSummaryRows] = useState<BahanSummaryRow[]>([]);
+  const [notifications, setNotifications] = useState<BahanNotification[]>([]);
+  const [logs, setLogs] = useState<LogAktivitas[]>([]);
   const [apiDetail, setApiDetail] = useState<ApiBahanDetailResponse | null>(
     null,
   );
@@ -132,21 +108,9 @@ export function BahanBakuWorkspace() {
         fetchBahanBakuLogs().catch(() => []),
       ]);
       setApiMode(mon.mode);
-      setMasterBahan(
-        mon.items.map((item) => ({
-          kode_bahan: item.kode_bahan,
-          nama_bahan: item.nama_bahan,
-          satuan: item.satuan,
-          stok_minimum: item.stok_minimum,
-        })),
-      );
-      setApiRows(
-        mon.items.map((item) => ({
-          ...item,
-          fefo_lots: [],
-        })),
-      );
-      setApiNotifications(mon.notifications);
+      setApiError(null);
+      setSummaryRows(mon.items.map((item) => ({ ...item, fefo_lots: [] })));
+      setNotifications(mon.notifications);
       setLogs(
         apiLogs.map((l) => ({
           id: l.id,
@@ -162,10 +126,11 @@ export function BahanBakuWorkspace() {
         })),
       );
     } catch {
-      // Tetap gunakan data contoh in-memory lokal bila backend belum aktif
       setApiMode(null);
-      setApiRows(null);
-      setApiNotifications(null);
+      setApiError('Tidak bisa mengambil data dari server API.');
+      setSummaryRows([]);
+      setNotifications([]);
+      setLogs([]);
     }
   }, []);
 
@@ -173,23 +138,16 @@ export function BahanBakuWorkspace() {
     void refreshFromApi();
   }, [refreshFromApi]);
 
-  const localSummaryRows = useMemo(
+  // Master bahan selalu diturunkan dari data server
+  const masterBahan = useMemo<MasterBahan[]>(
     () =>
-      buildBahanSummaryRows({
-        masterBahan,
-        bahanMasuk,
-        pemakaian,
-        penyesuaian,
-        referenceDate: REFERENCE_DATE,
-      }),
-    [masterBahan, bahanMasuk, pemakaian, penyesuaian],
-  );
-
-  const summaryRows = apiRows ?? localSummaryRows;
-
-  const notifications = useMemo(
-    () => apiNotifications ?? buildBahanNotifications(summaryRows),
-    [apiNotifications, summaryRows],
+      summaryRows.map(({ kode_bahan, nama_bahan, satuan, stok_minimum }) => ({
+        kode_bahan,
+        nama_bahan,
+        satuan,
+        stok_minimum,
+      })),
+    [summaryRows],
   );
 
   const allowAddStock = canInputStokMasuk(currentUser.peran);
@@ -227,17 +185,11 @@ export function BahanBakuWorkspace() {
       ? apiDetail
       : null;
 
-  // Saat terhubung ke API, jangan pakai data contoh selagi detail dimuat
-  const detailPemakaian = apiMode
-    ? (activeDetail?.riwayat_pemakaian ?? [])
-    : pemakaian;
+  const detailPemakaian = activeDetail?.riwayat_pemakaian ?? [];
 
-  const detailPenyesuaian = apiMode
-    ? (activeDetail?.riwayat_penyesuaian ?? []).map((s) => ({
-        ...s,
-        nama_pencatat: namaPengguna(s.dicatat_oleh),
-      }))
-    : penyesuaian;
+  const detailPenyesuaian = (activeDetail?.riwayat_penyesuaian ?? []).map(
+    (s) => ({ ...s, nama_pencatat: namaPengguna(s.dicatat_oleh) }),
+  );
 
   const handleSaveStokMasuk = async (payload: {
     tanggal: string;
@@ -253,59 +205,18 @@ export function BahanBakuWorkspace() {
       (m) => m.kode_bahan === payload.kode_bahan,
     );
 
-    if (apiMode) {
-      try {
-        await createBahanMasukApi(payload, currentUser);
-        await refreshFromApi();
-        setModal(null);
-        setFeedback(
-          `Stok masuk ${itemMaster?.nama_bahan ?? payload.kode_bahan} (+${formatNumberId(payload.jumlah)} ${itemMaster?.satuan ?? 'kg'}) berhasil disimpan.`,
-        );
-        return null;
-      } catch (err) {
-        if (err instanceof ApiHttpError) {
-          return err.message;
-        }
-        return 'Gagal terhubung ke server API.';
-      }
+    try {
+      await createBahanMasukApi(payload, currentUser);
+      await refreshFromApi();
+      setModal(null);
+      setFeedback(
+        `Stok masuk ${itemMaster?.nama_bahan ?? payload.kode_bahan} (+${formatNumberId(payload.jumlah)} ${itemMaster?.satuan ?? 'kg'}) berhasil disimpan.`,
+      );
+      return null;
+    } catch (err) {
+      if (err instanceof ApiHttpError) return err.message;
+      return 'Gagal terhubung ke server API.';
     }
-
-    const nextId =
-      bahanMasuk.reduce((max, item) => Math.max(max, item.id), 0) + 1;
-    const newEntry: BahanMasuk = {
-      id: nextId,
-      tanggal: payload.tanggal,
-      kode_bahan: payload.kode_bahan,
-      jumlah: payload.jumlah,
-      sumber: payload.sumber,
-      no_lot: payload.no_lot ?? null,
-      tgl_sangrai: payload.tgl_sangrai ?? null,
-      tgl_kedaluwarsa: payload.tgl_kedaluwarsa ?? null,
-      catatan: payload.catatan ?? null,
-      dicatat_oleh: currentUser.id,
-      nama_pencatat: currentUser.nama,
-    };
-
-    setBahanMasuk((prev) => [...prev, newEntry]);
-    setLogs((prev) => [
-      {
-        id: prev.reduce((max, l) => Math.max(max, l.id), 0) + 1,
-        waktu: new Date().toISOString(),
-        pengguna: currentUser.id,
-        nama_pengguna: currentUser.nama,
-        peran_pengguna: currentUser.peran,
-        aksi: 'CATAT_BAHAN_MASUK',
-        keterangan: `Mencatat ${formatNumberId(payload.jumlah)} ${itemMaster?.satuan ?? 'kg'} ${itemMaster?.nama_bahan ?? payload.kode_bahan} (${payload.kode_bahan}) dari ${payload.sumber}`,
-        data_baru: { ...newEntry },
-      },
-      ...prev,
-    ]);
-
-    setModal(null);
-    setFeedback(
-      `Stok masuk ${itemMaster?.nama_bahan ?? payload.kode_bahan} (+${formatNumberId(payload.jumlah)} ${itemMaster?.satuan ?? 'kg'}) berhasil dicatat.`,
-    );
-    return null;
   };
 
   const handleSavePenyesuaian = async (payload: {
@@ -318,138 +229,46 @@ export function BahanBakuWorkspace() {
       (r) => r.kode_bahan === payload.kode_bahan,
     );
 
-    if (apiMode) {
-      try {
-        await createPenyesuaianBahanApi(payload, currentUser);
-        await refreshFromApi();
-        setModal(null);
-        setFeedback(
-          `Penyesuaian stok ${itemSummary?.nama_bahan ?? payload.kode_bahan} (${formatSignedNumberId(payload.selisih, itemSummary?.satuan)}) berhasil disimpan.`,
-        );
-        return null;
-      } catch (err) {
-        if (err instanceof ApiHttpError) {
-          return err.message;
-        }
-        return 'Gagal terhubung ke server API.';
-      }
+    try {
+      await createPenyesuaianBahanApi(payload, currentUser);
+      await refreshFromApi();
+      setModal(null);
+      setFeedback(
+        `Penyesuaian stok ${itemSummary?.nama_bahan ?? payload.kode_bahan} (${formatSignedNumberId(payload.selisih, itemSummary?.satuan)}) berhasil disimpan.`,
+      );
+      return null;
+    } catch (err) {
+      if (err instanceof ApiHttpError) return err.message;
+      return 'Gagal terhubung ke server API.';
     }
-
-    const nextId =
-      penyesuaian.reduce((max, item) => Math.max(max, item.id), 0) + 1;
-    const newAdjustment: PenyesuaianStok = {
-      id: nextId,
-      tanggal: payload.tanggal,
-      jenis_item: 'bahan',
-      kode_item: payload.kode_bahan,
-      selisih: payload.selisih,
-      alasan: payload.alasan,
-      dicatat_oleh: currentUser.id,
-      nama_pencatat: currentUser.nama,
-    };
-
-    setPenyesuaian((prev) => [...prev, newAdjustment]);
-    setLogs((prev) => [
-      {
-        id: prev.reduce((max, l) => Math.max(max, l.id), 0) + 1,
-        waktu: new Date().toISOString(),
-        pengguna: currentUser.id,
-        nama_pengguna: currentUser.nama,
-        peran_pengguna: currentUser.peran,
-        aksi: 'PENYESUAIAN_STOK',
-        keterangan: `Penyesuaian ${itemSummary?.nama_bahan ?? payload.kode_bahan} (${payload.kode_bahan}): ${formatSignedNumberId(payload.selisih, itemSummary?.satuan)} — ${payload.alasan}`,
-        data_lama: itemSummary ? { sisa: itemSummary.sisa } : null,
-        data_baru: { ...newAdjustment },
-      },
-      ...prev,
-    ]);
-
-    setModal(null);
-    setFeedback(
-      `Penyesuaian stok ${itemSummary?.nama_bahan ?? payload.kode_bahan} (${formatSignedNumberId(payload.selisih, itemSummary?.satuan)}) berhasil disimpan.`,
-    );
-    return null;
   };
 
   const handleSaveMasterBahan = async (
     item: MasterBahan,
     isEdit: boolean,
   ): Promise<string | null> => {
-    if (apiMode) {
-      try {
-        if (isEdit) {
-          await updateMasterBahanApi(
-            item.kode_bahan,
-            {
-              nama_bahan: item.nama_bahan,
-              satuan: item.satuan,
-              stok_minimum: item.stok_minimum,
-            },
-            currentUser,
-          );
-          setFeedback(`Master bahan ${item.nama_bahan} berhasil diperbarui.`);
-        } else {
-          await createMasterBahanApi(item, currentUser);
-          setFeedback(`Master bahan ${item.nama_bahan} berhasil ditambahkan.`);
-        }
-        await refreshFromApi();
-        return null;
-      } catch (err) {
-        if (err instanceof ApiHttpError) {
-          return err.message;
-        }
-        return 'Gagal terhubung ke server API.';
+    try {
+      if (isEdit) {
+        await updateMasterBahanApi(
+          item.kode_bahan,
+          {
+            nama_bahan: item.nama_bahan,
+            satuan: item.satuan,
+            stok_minimum: item.stok_minimum,
+          },
+          currentUser,
+        );
+        setFeedback(`Master bahan ${item.nama_bahan} berhasil diperbarui.`);
+      } else {
+        await createMasterBahanApi(item, currentUser);
+        setFeedback(`Master bahan ${item.nama_bahan} berhasil ditambahkan.`);
       }
-    }
-
-    if (isEdit) {
-      const existing = masterBahan.find(
-        (m) => m.kode_bahan === item.kode_bahan,
-      );
-      setMasterBahan((prev) =>
-        prev.map((m) => (m.kode_bahan === item.kode_bahan ? item : m)),
-      );
-      setLogs((prev) => [
-        {
-          id: prev.reduce((max, l) => Math.max(max, l.id), 0) + 1,
-          waktu: new Date().toISOString(),
-          pengguna: currentUser.id,
-          nama_pengguna: currentUser.nama,
-          peran_pengguna: currentUser.peran,
-          aksi: 'UBAH_MASTER_BAHAN',
-          keterangan: `Memperbarui master ${item.nama_bahan} (${item.kode_bahan}), stok minimum ${formatNumberId(item.stok_minimum)} ${item.satuan}`,
-          data_lama: existing ? { ...existing } : null,
-          data_baru: { ...item },
-        },
-        ...prev,
-      ]);
-      setFeedback(`Master bahan ${item.nama_bahan} berhasil diperbarui.`);
+      await refreshFromApi();
       return null;
+    } catch (err) {
+      if (err instanceof ApiHttpError) return err.message;
+      return 'Gagal terhubung ke server API.';
     }
-
-    const duplicate = masterBahan.some(
-      (m) => m.kode_bahan.toLowerCase() === item.kode_bahan.toLowerCase(),
-    );
-    if (duplicate) {
-      return `Kode bahan ${item.kode_bahan} sudah terdaftar.`;
-    }
-
-    setMasterBahan((prev) => [...prev, item]);
-    setLogs((prev) => [
-      {
-        id: prev.reduce((max, l) => Math.max(max, l.id), 0) + 1,
-        waktu: new Date().toISOString(),
-        pengguna: currentUser.id,
-        nama_pengguna: currentUser.nama,
-        peran_pengguna: currentUser.peran,
-        aksi: 'TAMBAH_MASTER_BAHAN',
-        keterangan: `Menambahkan master bahan ${item.nama_bahan} (${item.kode_bahan})`,
-        data_baru: { ...item },
-      },
-      ...prev,
-    ]);
-    setFeedback(`Master bahan ${item.nama_bahan} berhasil ditambahkan.`);
-    return null;
   };
 
   return (
@@ -531,6 +350,15 @@ export function BahanBakuWorkspace() {
               )}
             </div>
 
+            {apiError && (
+              <div
+                role="alert"
+                className="rounded-xl border border-[#BA1A1A]/30 bg-[#FFDAD6] px-4 py-3 text-[14px] text-[#93000A]"
+              >
+                {apiError}
+              </div>
+            )}
+
             {/* Banner Umpan Balik */}
             {feedback && (
               <div
@@ -578,7 +406,9 @@ export function BahanBakuWorkspace() {
               ? 'Terhubung ke database PostgreSQL'
               : apiMode === 'demo'
                 ? 'Terhubung ke API (Mode demo server)'
-                : 'Data contoh · perubahan hanya berlaku di sesi ini'}
+                : apiError
+                  ? 'Belum terhubung ke API'
+                  : 'Menghubungkan ke API…'}
           </span>
         </footer>
       </div>
