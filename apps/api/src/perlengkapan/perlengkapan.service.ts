@@ -1,0 +1,624 @@
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { JenisMaterial } from '@prisma/client';
+import { PrismaService } from '../prisma/prisma.service';
+import { DemoStore } from '../common/demo-store';
+import {
+  calculateStockBalance,
+  getStockStatus,
+  StockStatus,
+  validateNonNegativeStock,
+} from '../common/stock-rules';
+
+export interface CreateMasterPerlengkapanDto {
+  kode_perlengkapan: string;
+  nama_perlengkapan: string;
+  kategori: string;
+  satuan: string;
+  stok_minimum: number;
+}
+
+export interface UpdateMasterPerlengkapanDto {
+  nama_perlengkapan?: string;
+  kategori?: string;
+  satuan?: string;
+  stok_minimum?: number;
+}
+
+export interface CreatePerlengkapanMasukDto {
+  tanggal?: string;
+  kode_perlengkapan: string;
+  jumlah: number;
+  catatan?: string;
+  dicatat_oleh?: number;
+}
+
+export interface CreatePenyesuaianPerlengkapanDto {
+  tanggal?: string;
+  kode_perlengkapan: string;
+  selisih: number;
+  alasan: string;
+  dicatat_oleh?: number;
+}
+
+export interface PerlengkapanMonitoringItem {
+  kode_perlengkapan: string;
+  nama_perlengkapan: string;
+  kategori: string;
+  satuan: string;
+  stok_minimum: number;
+  total_masuk: number;
+  total_terpakai: number;
+  total_rusak: number;
+  total_penyesuaian: number;
+  sisa: number;
+  status: StockStatus;
+}
+
+@Injectable()
+export class PerlengkapanService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly demo: DemoStore,
+  ) {}
+
+  /**
+   * F-04 & F-05: Compute real-time monitoring list (masuk, terpakai, rusak, penyesuaian, sisa, status).
+   */
+  async getMonitoring(filters?: { kategori?: string; search?: string }) {
+    const items = this.prisma.useDemoMode
+      ? this.computeDemoMonitoring()
+      : await this.computeDbMonitoring();
+
+    const filtered = items.filter((item) => {
+      if (
+        filters?.kategori &&
+        filters.kategori !== 'semua' &&
+        item.kategori.toLowerCase() !== filters.kategori.toLowerCase()
+      ) {
+        return false;
+      }
+      if (filters?.search) {
+        const q = filters.search.trim().toLowerCase();
+        const match =
+          item.nama_perlengkapan.toLowerCase().includes(q) ||
+          item.kode_perlengkapan.toLowerCase().includes(q) ||
+          item.kategori.toLowerCase().includes(q);
+        if (!match) return false;
+      }
+      return true;
+    });
+
+    const menipisCount = filtered.filter((i) => i.status === 'Stok menipis').length;
+
+    return {
+      mode: this.prisma.useDemoMode ? 'demo' : 'database',
+      summary: {
+        totalJenis: filtered.length,
+        stokMenipis: menipisCount,
+        stokAman: filtered.length - menipisCount,
+      },
+      items: filtered,
+    };
+  }
+
+  private computeDemoMonitoring(): PerlengkapanMonitoringItem[] {
+    return this.demo.masterPerlengkapan.map((master) => {
+      const totalMasuk = this.demo.perlengkapanMasuk
+        .filter((m) => m.kode_perlengkapan === master.kode_perlengkapan)
+        .reduce((acc, row) => acc + row.jumlah, 0);
+
+      const pemakaian = this.demo.pemakaianMaterial.filter(
+        (p) =>
+          p.jenis === 'perlengkapan' &&
+          p.kode_material === master.kode_perlengkapan,
+      );
+      const totalTerpakai = pemakaian.reduce((acc, r) => acc + r.jumlah_terpakai, 0);
+      const totalRusak = pemakaian.reduce((acc, r) => acc + r.jumlah_rusak, 0);
+
+      const totalPenyesuaian = this.demo.penyesuaianStok
+        .filter(
+          (a) =>
+            a.jenis_item === 'perlengkapan' &&
+            a.kode_item === master.kode_perlengkapan,
+        )
+        .reduce((acc, r) => acc + r.selisih, 0);
+
+      const sisa = calculateStockBalance({
+        totalMasuk,
+        totalTerpakai,
+        totalRusak,
+        totalPenyesuaian,
+      });
+
+      return {
+        ...master,
+        total_masuk: totalMasuk,
+        total_terpakai: totalTerpakai,
+        total_rusak: totalRusak,
+        total_penyesuaian: totalPenyesuaian,
+        sisa,
+        status: getStockStatus(sisa, master.stok_minimum),
+      };
+    });
+  }
+
+  private async computeDbMonitoring(): Promise<PerlengkapanMonitoringItem[]> {
+    const [masters, masukRows, pemakaianRows, penyesuaianRows] = await Promise.all([
+      this.prisma.masterPerlengkapan.findMany({ orderBy: { kode_perlengkapan: 'asc' } }),
+      this.prisma.perlengkapanMasuk.groupBy({
+        by: ['kode_perlengkapan'],
+        _sum: { jumlah: true },
+      }),
+      this.prisma.pemakaianMaterialBatch.groupBy({
+        by: ['kode_material'],
+        where: { jenis: JenisMaterial.perlengkapan },
+        _sum: { jumlah_terpakai: true, jumlah_rusak: true },
+      }),
+      this.prisma.penyesuaianStok.groupBy({
+        by: ['kode_item'],
+        where: { jenis_item: JenisMaterial.perlengkapan },
+        _sum: { selisih: true },
+      }),
+    ]);
+
+    const masukMap = new Map(
+      masukRows.map((r) => [r.kode_perlengkapan, Number(r._sum.jumlah ?? 0)]),
+    );
+    const pemakaianMap = new Map(
+      pemakaianRows.map((r) => [
+        r.kode_material,
+        {
+          terpakai: Number(r._sum.jumlah_terpakai ?? 0),
+          rusak: Number(r._sum.jumlah_rusak ?? 0),
+        },
+      ]),
+    );
+    const penyesuaianMap = new Map(
+      penyesuaianRows.map((r) => [r.kode_item, Number(r._sum.selisih ?? 0)]),
+    );
+
+    return masters.map((m) => {
+      const totalMasuk = masukMap.get(m.kode_perlengkapan) ?? 0;
+      const usage = pemakaianMap.get(m.kode_perlengkapan) ?? { terpakai: 0, rusak: 0 };
+      const totalPenyesuaian = penyesuaianMap.get(m.kode_perlengkapan) ?? 0;
+      const stokMinimum = Number(m.stok_minimum);
+
+      const sisa = calculateStockBalance({
+        totalMasuk,
+        totalTerpakai: usage.terpakai,
+        totalRusak: usage.rusak,
+        totalPenyesuaian,
+      });
+
+      return {
+        kode_perlengkapan: m.kode_perlengkapan,
+        nama_perlengkapan: m.nama_perlengkapan,
+        kategori: m.kategori,
+        satuan: m.satuan,
+        stok_minimum: stokMinimum,
+        total_masuk: totalMasuk,
+        total_terpakai: usage.terpakai,
+        total_rusak: usage.rusak,
+        total_penyesuaian: totalPenyesuaian,
+        sisa,
+        status: getStockStatus(sisa, stokMinimum),
+      };
+    });
+  }
+
+  /**
+   * F-01: List Master Perlengkapan
+   */
+  async listMaster() {
+    if (this.prisma.useDemoMode) {
+      return this.demo.masterPerlengkapan;
+    }
+    const rows = await this.prisma.masterPerlengkapan.findMany({
+      orderBy: { kode_perlengkapan: 'asc' },
+    });
+    return rows.map((r) => ({ ...r, stok_minimum: Number(r.stok_minimum) }));
+  }
+
+  /**
+   * F-01: Create Master Perlengkapan
+   */
+  async createMaster(dto: CreateMasterPerlengkapanDto) {
+    const kode = dto.kode_perlengkapan?.trim().toUpperCase();
+    const nama = dto.nama_perlengkapan?.trim();
+    const kategori = dto.kategori?.trim();
+    const satuan = dto.satuan?.trim();
+    const stokMin = Number(dto.stok_minimum);
+
+    if (!kode || !nama || !kategori || !satuan) {
+      throw new BadRequestException(
+        'Kode, nama perlengkapan, kategori, dan satuan wajib diisi.',
+      );
+    }
+    if (!Number.isFinite(stokMin) || stokMin < 0) {
+      throw new BadRequestException('Stok minimum harus berupa angka >= 0.');
+    }
+
+    if (this.prisma.useDemoMode) {
+      if (this.demo.masterPerlengkapan.some((m) => m.kode_perlengkapan === kode)) {
+        throw new ConflictException(`Kode perlengkapan ${kode} sudah terdaftar.`);
+      }
+      const created = {
+        kode_perlengkapan: kode,
+        nama_perlengkapan: nama,
+        kategori,
+        satuan,
+        stok_minimum: stokMin,
+      };
+      this.demo.masterPerlengkapan.push(created);
+      return created;
+    }
+
+    const existing = await this.prisma.masterPerlengkapan.findUnique({
+      where: { kode_perlengkapan: kode },
+    });
+    if (existing) {
+      throw new ConflictException(`Kode perlengkapan ${kode} sudah terdaftar.`);
+    }
+
+    const created = await this.prisma.masterPerlengkapan.create({
+      data: {
+        kode_perlengkapan: kode,
+        nama_perlengkapan: nama,
+        kategori,
+        satuan,
+        stok_minimum: stokMin,
+      },
+    });
+    return { ...created, stok_minimum: Number(created.stok_minimum) };
+  }
+
+  /**
+   * F-01: Update Master Perlengkapan
+   */
+  async updateMaster(kodeRaw: string, dto: UpdateMasterPerlengkapanDto) {
+    const kode = kodeRaw.trim().toUpperCase();
+
+    if (dto.stok_minimum !== undefined) {
+      const n = Number(dto.stok_minimum);
+      if (!Number.isFinite(n) || n < 0) {
+        throw new BadRequestException('Stok minimum harus berupa angka >= 0.');
+      }
+    }
+
+    if (this.prisma.useDemoMode) {
+      const target = this.demo.masterPerlengkapan.find(
+        (m) => m.kode_perlengkapan === kode,
+      );
+      if (!target) {
+        throw new NotFoundException(`Perlengkapan ${kode} tidak ditemukan.`);
+      }
+      if (dto.nama_perlengkapan?.trim()) target.nama_perlengkapan = dto.nama_perlengkapan.trim();
+      if (dto.kategori?.trim()) target.kategori = dto.kategori.trim();
+      if (dto.satuan?.trim()) target.satuan = dto.satuan.trim();
+      if (dto.stok_minimum !== undefined) target.stok_minimum = Number(dto.stok_minimum);
+      return target;
+    }
+
+    const existing = await this.prisma.masterPerlengkapan.findUnique({
+      where: { kode_perlengkapan: kode },
+    });
+    if (!existing) {
+      throw new NotFoundException(`Perlengkapan ${kode} tidak ditemukan.`);
+    }
+
+    const updated = await this.prisma.masterPerlengkapan.update({
+      where: { kode_perlengkapan: kode },
+      data: {
+        nama_perlengkapan: dto.nama_perlengkapan?.trim() || existing.nama_perlengkapan,
+        kategori: dto.kategori?.trim() || existing.kategori,
+        satuan: dto.satuan?.trim() || existing.satuan,
+        stok_minimum:
+          dto.stok_minimum !== undefined
+            ? Number(dto.stok_minimum)
+            : existing.stok_minimum,
+      },
+    });
+    return { ...updated, stok_minimum: Number(updated.stok_minimum) };
+  }
+
+  /**
+   * F-02: List riwayat perlengkapan masuk
+   */
+  async listMasuk() {
+    if (this.prisma.useDemoMode) {
+      return [...this.demo.perlengkapanMasuk]
+        .sort((a, b) => b.tanggal.localeCompare(a.tanggal) || b.id - a.id)
+        .map((row) => {
+          const master = this.demo.masterPerlengkapan.find(
+            (m) => m.kode_perlengkapan === row.kode_perlengkapan,
+          );
+          return {
+            ...row,
+            nama_perlengkapan: master?.nama_perlengkapan ?? row.kode_perlengkapan,
+            satuan: master?.satuan ?? 'pcs',
+          };
+        });
+    }
+
+    const rows = await this.prisma.perlengkapanMasuk.findMany({
+      include: { masterperlengkapan: true },
+      orderBy: [{ tanggal: 'desc' }, { id: 'desc' }],
+    });
+    return rows.map((r) => ({
+      id: r.id,
+      tanggal: r.tanggal.toISOString().slice(0, 10),
+      kode_perlengkapan: r.kode_perlengkapan,
+      nama_perlengkapan: r.masterperlengkapan.nama_perlengkapan,
+      satuan: r.masterperlengkapan.satuan,
+      jumlah: Number(r.jumlah),
+      catatan: r.catatan,
+      dicatat_oleh: r.dicatat_oleh,
+    }));
+  }
+
+  /**
+   * F-02: Catat perlengkapan masuk + log aktivitas (R-10)
+   */
+  async createMasuk(dto: CreatePerlengkapanMasukDto) {
+    const kode = dto.kode_perlengkapan?.trim().toUpperCase();
+    const jumlah = Number(dto.jumlah);
+    const tanggalStr = dto.tanggal?.trim() || new Date().toISOString().slice(0, 10);
+    const dicatatOleh = dto.dicatat_oleh ?? 2;
+
+    if (!kode) {
+      throw new BadRequestException('Kode perlengkapan wajib dipilih.');
+    }
+    if (!Number.isFinite(jumlah) || jumlah <= 0) {
+      throw new BadRequestException('Jumlah masuk harus lebih dari 0.');
+    }
+
+    if (this.prisma.useDemoMode) {
+      const master = this.demo.masterPerlengkapan.find(
+        (m) => m.kode_perlengkapan === kode,
+      );
+      if (!master) {
+        throw new NotFoundException(`Perlengkapan ${kode} tidak ditemukan.`);
+      }
+      const created = {
+        id: this.demo.nextMasukId++,
+        tanggal: tanggalStr,
+        kode_perlengkapan: kode,
+        jumlah,
+        catatan: dto.catatan?.trim() || null,
+        dicatat_oleh: dicatatOleh,
+      };
+      this.demo.perlengkapanMasuk.push(created);
+      return { ...created, nama_perlengkapan: master.nama_perlengkapan, satuan: master.satuan };
+    }
+
+    const master = await this.prisma.masterPerlengkapan.findUnique({
+      where: { kode_perlengkapan: kode },
+    });
+    if (!master) {
+      throw new NotFoundException(`Perlengkapan ${kode} tidak ditemukan.`);
+    }
+
+    const created = await this.prisma.$transaction(async (tx) => {
+      const row = await tx.perlengkapanMasuk.create({
+        data: {
+          tanggal: new Date(tanggalStr),
+          kode_perlengkapan: kode,
+          jumlah,
+          catatan: dto.catatan?.trim() || null,
+          dicatat_oleh: dicatatOleh,
+        },
+      });
+      await tx.logAktivitas.create({
+        data: {
+          pengguna: dicatatOleh,
+          aksi: 'PERLENGKAPAN_MASUK',
+          data_baru: {
+            id: row.id,
+            kode_perlengkapan: kode,
+            jumlah,
+            tanggal: tanggalStr,
+          },
+        },
+      });
+      return row;
+    });
+
+    return {
+      id: created.id,
+      tanggal: created.tanggal.toISOString().slice(0, 10),
+      kode_perlengkapan: created.kode_perlengkapan,
+      nama_perlengkapan: master.nama_perlengkapan,
+      satuan: master.satuan,
+      jumlah: Number(created.jumlah),
+      catatan: created.catatan,
+      dicatat_oleh: created.dicatat_oleh,
+    };
+  }
+
+  /**
+   * List riwayat penyesuaian stok perlengkapan
+   */
+  async listPenyesuaian() {
+    if (this.prisma.useDemoMode) {
+      return [...this.demo.penyesuaianStok]
+        .filter((a) => a.jenis_item === 'perlengkapan')
+        .sort((a, b) => b.tanggal.localeCompare(a.tanggal) || b.id - a.id)
+        .map((row) => {
+          const master = this.demo.masterPerlengkapan.find(
+            (m) => m.kode_perlengkapan === row.kode_item,
+          );
+          return {
+            ...row,
+            nama_perlengkapan: master?.nama_perlengkapan ?? row.kode_item,
+            satuan: master?.satuan ?? 'pcs',
+          };
+        });
+    }
+
+    const [rows, masters] = await Promise.all([
+      this.prisma.penyesuaianStok.findMany({
+        where: { jenis_item: JenisMaterial.perlengkapan },
+        orderBy: [{ tanggal: 'desc' }, { id: 'desc' }],
+      }),
+      this.prisma.masterPerlengkapan.findMany(),
+    ]);
+    const masterMap = new Map(masters.map((m) => [m.kode_perlengkapan, m]));
+
+    return rows.map((r) => {
+      const m = masterMap.get(r.kode_item);
+      return {
+        id: r.id,
+        tanggal: r.tanggal.toISOString().slice(0, 10),
+        jenis_item: r.jenis_item,
+        kode_item: r.kode_item,
+        nama_perlengkapan: m?.nama_perlengkapan ?? r.kode_item,
+        satuan: m?.satuan ?? 'pcs',
+        selisih: Number(r.selisih),
+        alasan: r.alasan,
+        dicatat_oleh: r.dicatat_oleh,
+      };
+    });
+  }
+
+  /**
+   * Penyesuaian stok (opname) perlengkapan: alasan wajib, menolak stok negatif (R-02 & R-10).
+   */
+  async createPenyesuaian(dto: CreatePenyesuaianPerlengkapanDto) {
+    const kode = dto.kode_perlengkapan?.trim().toUpperCase();
+    const selisih = Number(dto.selisih);
+    const alasan = dto.alasan?.trim();
+    const tanggalStr = dto.tanggal?.trim() || new Date().toISOString().slice(0, 10);
+    const dicatatOleh = dto.dicatat_oleh ?? 3; // default Pengurus
+
+    if (!kode) {
+      throw new BadRequestException('Kode perlengkapan wajib dipilih.');
+    }
+    if (!Number.isFinite(selisih) || selisih === 0) {
+      throw new BadRequestException('Selisih penyesuaian tidak boleh 0.');
+    }
+    if (!alasan || alasan.length < 3) {
+      throw new BadRequestException('Alasan penyesuaian wajib diisi (minimal 3 karakter).');
+    }
+
+    const monitoring = await this.getMonitoring();
+    const currentItem = monitoring.items.find((i) => i.kode_perlengkapan === kode);
+    if (!currentItem) {
+      throw new NotFoundException(`Perlengkapan ${kode} tidak ditemukan.`);
+    }
+
+    const check = validateNonNegativeStock(currentItem.sisa, selisih);
+    if (!check.valid) {
+      throw new BadRequestException(check.message);
+    }
+
+    if (this.prisma.useDemoMode) {
+      const created = {
+        id: this.demo.nextPenyesuaianId++,
+        tanggal: tanggalStr,
+        jenis_item: 'perlengkapan' as const,
+        kode_item: kode,
+        selisih,
+        alasan,
+        dicatat_oleh: dicatatOleh,
+      };
+      this.demo.penyesuaianStok.push(created);
+      return {
+        ...created,
+        nama_perlengkapan: currentItem.nama_perlengkapan,
+        satuan: currentItem.satuan,
+        sisa_baru: check.nextBalance,
+      };
+    }
+
+    const created = await this.prisma.$transaction(async (tx) => {
+      const row = await tx.penyesuaianStok.create({
+        data: {
+          tanggal: new Date(tanggalStr),
+          jenis_item: JenisMaterial.perlengkapan,
+          kode_item: kode,
+          selisih,
+          alasan,
+          dicatat_oleh: dicatatOleh,
+        },
+      });
+      await tx.logAktivitas.create({
+        data: {
+          pengguna: dicatatOleh,
+          aksi: 'PENYESUAIAN_STOK_PERLENGKAPAN',
+          data_lama: { kode_item: kode, sisa: currentItem.sisa },
+          data_baru: { kode_item: kode, selisih, sisa: check.nextBalance, alasan },
+        },
+      });
+      return row;
+    });
+
+    return {
+      id: created.id,
+      tanggal: created.tanggal.toISOString().slice(0, 10),
+      jenis_item: created.jenis_item,
+      kode_item: created.kode_item,
+      nama_perlengkapan: currentItem.nama_perlengkapan,
+      satuan: currentItem.satuan,
+      selisih: Number(created.selisih),
+      alasan: created.alasan,
+      dicatat_oleh: created.dicatat_oleh,
+      sisa_baru: check.nextBalance,
+    };
+  }
+
+  /**
+   * Rekap pemakaian perlengkapan per batch (dari PemakaianMaterialBatch).
+   */
+  async listRiwayatPemakaian() {
+    if (this.prisma.useDemoMode) {
+      return this.demo.pemakaianMaterial
+        .filter((p) => p.jenis === 'perlengkapan')
+        .map((p) => {
+          const master = this.demo.masterPerlengkapan.find(
+            (m) => m.kode_perlengkapan === p.kode_material,
+          );
+          const batch = this.demo.batches.find((b) => b.kode_batch === p.kode_batch);
+          return {
+            id: p.id,
+            kode_batch: p.kode_batch,
+            tanggal_produksi: batch?.tanggal_produksi ?? '-',
+            kode_perlengkapan: p.kode_material,
+            nama_perlengkapan: master?.nama_perlengkapan ?? p.kode_material,
+            satuan: master?.satuan ?? 'pcs',
+            jumlah_terpakai: p.jumlah_terpakai,
+            jumlah_rusak: p.jumlah_rusak,
+          };
+        })
+        .sort((a, b) => b.tanggal_produksi.localeCompare(a.tanggal_produksi));
+    }
+
+    const [rows, masters] = await Promise.all([
+      this.prisma.pemakaianMaterialBatch.findMany({
+        where: { jenis: JenisMaterial.perlengkapan },
+        include: { batch: true },
+        orderBy: { id: 'desc' },
+      }),
+      this.prisma.masterPerlengkapan.findMany(),
+    ]);
+    const masterMap = new Map(masters.map((m) => [m.kode_perlengkapan, m]));
+
+    return rows.map((r) => {
+      const m = masterMap.get(r.kode_material);
+      return {
+        id: r.id,
+        kode_batch: r.kode_batch,
+        tanggal_produksi: r.batch.tanggal_produksi.toISOString().slice(0, 10),
+        kode_perlengkapan: r.kode_material,
+        nama_perlengkapan: m?.nama_perlengkapan ?? r.kode_material,
+        satuan: m?.satuan ?? 'pcs',
+        jumlah_terpakai: Number(r.jumlah_terpakai),
+        jumlah_rusak: Number(r.jumlah_rusak),
+      };
+    });
+  }
+}
