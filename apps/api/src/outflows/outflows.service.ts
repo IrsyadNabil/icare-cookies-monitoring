@@ -19,7 +19,7 @@ export class OutflowsService {
 
   /** D-05 dan R-08: batch dengan sisa, expired terdekat paling atas. */
   async listBatches(referenceDate: string = day(new Date())) {
-    const rows = this.prisma.useDemoMode
+    const rows: { kode_batch: string; nama_produk: string; jumlah_diproduksi: number; tanggal_expired: string; keluar: number }[] = this.prisma.useDemoMode
       ? this.demo.batches.map((b) => ({
           ...b,
           keluar: this.demo.produkKeluar.filter((k) => k.kode_batch === b.kode_batch).reduce((a, k) => a + k.jumlah, 0),
@@ -60,7 +60,8 @@ export class OutflowsService {
 
   async create(dto: CreateOutflowDto, penggunaId?: number) {
     const jumlah = Number(dto.jumlah);
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(dto.tanggal ?? '')) throw new BadRequestException('Tanggal wajib diisi.');
+    const t = new Date(dto.tanggal);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(dto.tanggal ?? '') || Number.isNaN(t.getTime()) || day(t) !== dto.tanggal) throw new BadRequestException('Tanggal wajib diisi dengan benar.');
     if (!Number.isInteger(jumlah) || jumlah <= 0) throw new BadRequestException('Jumlah harus bilangan bulat lebih dari 0.');
     if (!(TUJUAN as readonly string[]).includes(dto.tujuan)) throw new BadRequestException('Tujuan harus penjualan, sampel, hibah, atau rusak.');
     const keterangan = dto.keterangan?.trim() || null;
@@ -68,6 +69,7 @@ export class OutflowsService {
     if (this.prisma.useDemoMode) {
       const batch = this.demo.batches.find((b) => b.kode_batch === dto.kode_batch);
       if (!batch) throw new NotFoundException('Batch tidak ditemukan.');
+      if (dto.tanggal < batch.tanggal_produksi) throw new BadRequestException(`Tanggal tidak boleh sebelum produksi (${batch.tanggal_produksi}).`);
       const sisa = batch.jumlah_diproduksi - this.demo.produkKeluar.filter((k) => k.kode_batch === batch.kode_batch).reduce((a, k) => a + k.jumlah, 0);
       const cek = validateNonNegativeStock(sisa, -jumlah);
       if (!cek.valid) throw new BadRequestException(`Jumlah melebihi sisa batch (${sisa} pcs).`);
@@ -82,6 +84,7 @@ export class OutflowsService {
       async (tx) => {
         const batch = await tx.batchProduksi.findUnique({ where: { kode_batch: dto.kode_batch }, include: { keluar: true } });
         if (!batch) throw new NotFoundException('Batch tidak ditemukan.');
+        if (dto.tanggal < day(batch.tanggal_produksi)) throw new BadRequestException(`Tanggal tidak boleh sebelum produksi (${day(batch.tanggal_produksi)}).`);
         const sisa = batch.jumlah_diproduksi - batch.keluar.reduce((a, k) => a + k.jumlah, 0);
         if (jumlah > sisa) throw new BadRequestException(`Jumlah melebihi sisa batch (${sisa} pcs).`);
         // TODO(Albert): ganti dengan pengguna dari login

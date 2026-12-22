@@ -326,7 +326,7 @@ export interface ReportData {
 }
 export interface JejakData {
   batch: Record<string, string | number>;
-  material: { jenis: string; kode_material: string; nama: string; jumlah_terpakai: number; jumlah_rusak: number }[];
+  material: { jenis: string; kode_material: string; nama: string; jumlah_terpakai: number; jumlah_rusak: number; lot: { no_lot: string | null; tgl_sangrai: string | null; tgl_kedaluwarsa: string | null } | null }[];
   keluar: { tanggal: string; tujuan: string; jumlah: number; keterangan: string | null }[];
 }
 

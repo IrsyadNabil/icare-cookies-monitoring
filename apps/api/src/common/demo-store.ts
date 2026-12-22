@@ -76,6 +76,7 @@ export interface DemoPemakaianMaterial {
   kode_batch: string;
   jenis: 'bahan' | 'kemasan' | 'label' | 'perlengkapan';
   kode_material: string;
+  id_bahan_masuk?: number | null;
   jumlah_terpakai: number;
   jumlah_rusak: number;
 }
@@ -338,6 +339,7 @@ export class DemoStore {
   ];
 
   pemakaianMaterial: DemoPemakaianMaterial[] = [
+<<<<<<< HEAD
     {
       id: 1,
       kode_batch: 'CKJ-261015-01',

@@ -1,6 +1,6 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { DemoStore } from '../common/demo-store';
-import { calculateBatchStatus, calculateStockBalance, getStockStatus, sortBatchesFefo } from '../common/stock-rules';
+import { calculateBatchStatus, calculateStockBalance, sortBatchesFefo } from '../common/stock-rules';
 import { PrismaService } from '../prisma/prisma.service';
 
 type Jenis = 'bahan' | 'kemasan' | 'label' | 'perlengkapan';
@@ -45,6 +45,7 @@ export class ReportsService {
           ...d.labelMasuk.map((r) => ({ jenis: 'label' as Jenis, kode: r.kode_label, tanggal: r.tanggal, jumlah: r.jumlah })),
           ...d.perlengkapanMasuk.map((r) => ({ jenis: 'perlengkapan' as Jenis, kode: r.kode_perlengkapan, tanggal: r.tanggal, jumlah: r.jumlah })),
         ],
+        lot: d.bahanMasuk.map((l) => ({ id: l.id, kode_bahan: l.kode_bahan, no_lot: l.no_lot ?? null, tgl_sangrai: l.tgl_sangrai ?? null, tgl_kedaluwarsa: l.tgl_kedaluwarsa ?? null })),
         pemakaian: d.pemakaianMaterial,
         penyesuaian: d.penyesuaianStok,
         batches: d.batches,
@@ -74,6 +75,7 @@ export class ReportsService {
         ...masuk('label', il, (r: { kode_label: string }) => r.kode_label),
         ...masuk('perlengkapan', ip, (r: { kode_perlengkapan: string }) => r.kode_perlengkapan),
       ],
+      lot: ib.map((l) => ({ id: l.id, kode_bahan: l.kode_bahan, no_lot: l.no_lot, tgl_sangrai: l.tgl_sangrai && day(l.tgl_sangrai), tgl_kedaluwarsa: l.tgl_kedaluwarsa && day(l.tgl_kedaluwarsa) })),
       pemakaian: pem.map((r) => ({ ...r, jumlah_terpakai: n(r.jumlah_terpakai), jumlah_rusak: n(r.jumlah_rusak) })),
       penyesuaian: pen.map((r) => ({ ...r, tanggal: day(r.tanggal), selisih: n(r.selisih) })),
       batches: bat.map((b) => ({ ...b, nama_produk: b.produk.nama_produk, tanggal_produksi: day(b.tanggal_produksi), tanggal_expired: day(b.tanggal_expired) })),
@@ -88,31 +90,37 @@ export class ReportsService {
     const tglProduksi = (kode: string) => s.batches.find((b) => b.kode_batch === kode)?.tanggal_produksi ?? '';
 
     if (jenis === 'kartu-stok') {
-      const baris = s.items
-        .filter((i) => !f.item || i.kode === f.item)
-        .map((i) => {
-          const all = {
-            masuk: s.masuk.filter((m) => m.jenis === i.jenis && m.kode === i.kode),
-            pem: s.pemakaian.filter((p) => p.jenis === i.jenis && p.kode_material === i.kode),
-            pen: s.penyesuaian.filter((p) => p.jenis_item === i.jenis && p.kode_item === i.kode),
-          };
-          const sum = (xs: number[]) => xs.reduce((a, v) => a + v, 0);
-          const sisa = calculateStockBalance({
-            totalMasuk: sum(all.masuk.map((m) => m.jumlah)), totalTerpakai: sum(all.pem.map((p) => p.jumlah_terpakai)),
-            totalRusak: sum(all.pem.map((p) => p.jumlah_rusak)), totalPenyesuaian: sum(all.pen.map((p) => p.selisih)),
-          });
-          const pem = all.pem.filter((p) => inRange(tglProduksi(p.kode_batch)));
-          return {
-            jenis: i.jenis, kode: i.kode, nama: i.nama, satuan: i.satuan,
-            masuk: sum(all.masuk.filter((m) => inRange(m.tanggal)).map((m) => m.jumlah)),
-            terpakai: sum(pem.map((p) => p.jumlah_terpakai)), rusak: sum(pem.map((p) => p.jumlah_rusak)),
-            penyesuaian: sum(all.pen.filter((p) => inRange(p.tanggal)).map((p) => p.selisih)),
-            sisa, status: getStockStatus(sisa, i.stok_minimum),
-          };
-        });
+      // R-A: riwayat per item. Sisa berjalan dihitung dari seluruh transaksi, lalu dipotong per periode.
+      const baris: Report['baris'] = [];
+      for (const i of s.items.filter((i) => !f.item || i.kode === f.item)) {
+        const gerak = [
+          ...s.masuk.filter((m) => m.jenis === i.jenis && m.kode === i.kode)
+            .map((m) => ({ tanggal: m.tanggal, keterangan: 'Masuk', masuk: m.jumlah, terpakai: 0, rusak: 0, penyesuaian: 0 })),
+          ...s.pemakaian.filter((p) => p.jenis === i.jenis && p.kode_material === i.kode)
+            .map((p) => ({ tanggal: tglProduksi(p.kode_batch), keterangan: `Batch ${p.kode_batch}`, masuk: 0, terpakai: p.jumlah_terpakai, rusak: p.jumlah_rusak, penyesuaian: 0 })),
+          ...s.penyesuaian.filter((p) => p.jenis_item === i.jenis && p.kode_item === i.kode)
+            .map((p) => ({ tanggal: p.tanggal, keterangan: `Penyesuaian: ${p.alasan}`, masuk: 0, terpakai: 0, rusak: 0, penyesuaian: p.selisih })),
+        ].sort((a, b) => a.tanggal.localeCompare(b.tanggal)); // stabil: pada tanggal sama, masuk lebih dulu
+
+        const info = { jenis: i.jenis, kode: i.kode, nama: i.nama, satuan: i.satuan };
+        let sisa = 0;
+        let saldoAwalDitulis = !f.from;
+        const tulisSaldoAwal = () => {
+          if (saldoAwalDitulis) return;
+          baris.push({ ...info, tanggal: f.from!, keterangan: 'Saldo awal', masuk: 0, terpakai: 0, rusak: 0, penyesuaian: 0, sisa });
+          saldoAwalDitulis = true;
+        };
+        for (const g of gerak) {
+          if (f.to && g.tanggal > f.to) break;
+          if (inRange(g.tanggal)) tulisSaldoAwal();
+          sisa = calculateStockBalance({ totalMasuk: sisa + g.masuk, totalTerpakai: g.terpakai, totalRusak: g.rusak, totalPenyesuaian: g.penyesuaian });
+          if (inRange(g.tanggal)) baris.push({ ...info, ...g, sisa });
+        }
+        tulisSaldoAwal();
+      }
       return {
         jenis, judul: 'Kartu stok', baris,
-        kolom: [['jenis', 'Jenis'], ['kode', 'Kode'], ['nama', 'Nama'], ['satuan', 'Satuan'], ['masuk', 'Masuk'], ['terpakai', 'Terpakai'], ['rusak', 'Rusak'], ['penyesuaian', 'Penyesuaian'], ['sisa', 'Sisa saat ini'], ['status', 'Status']].map(([key, label]) => ({ key, label })),
+        kolom: [['tanggal', 'Tanggal'], ['jenis', 'Jenis'], ['kode', 'Kode'], ['nama', 'Nama'], ['satuan', 'Satuan'], ['keterangan', 'Keterangan'], ['masuk', 'Masuk'], ['terpakai', 'Terpakai'], ['rusak', 'Rusak'], ['penyesuaian', 'Penyesuaian'], ['sisa', 'Sisa']].map(([key, label]) => ({ key, label })),
       };
     }
 
@@ -160,7 +168,8 @@ export class ReportsService {
       if (!f.kode_batch) throw new BadRequestException('Kode batch wajib diisi.');
       const j = await this.jejak(f.kode_batch);
       const baris = [
-        ...j.material.map((m) => ({ bagian: 'Material', kode: `${m.jenis}: ${m.kode_material}`, tanggal: '', jumlah: m.jumlah_terpakai, rusak: m.jumlah_rusak, keterangan: '' })),
+        ...j.material.map((m) => ({ bagian: 'Material', kode: `${m.jenis}: ${m.kode_material}`, tanggal: '', jumlah: m.jumlah_terpakai, rusak: m.jumlah_rusak,
+          keterangan: m.lot ? `Lot ${m.lot.no_lot ?? '-'}; sangrai ${m.lot.tgl_sangrai ?? '-'}; kedaluwarsa ${m.lot.tgl_kedaluwarsa ?? '-'}` : '' })),
         ...j.keluar.map((k) => ({ bagian: 'Produk keluar', kode: k.tujuan, tanggal: k.tanggal, jumlah: k.jumlah, rusak: 0, keterangan: k.keterangan ?? '' })),
       ];
       return {
@@ -186,6 +195,8 @@ export class ReportsService {
         jumlah_keluar: jumlahKeluar, sisa: batch.jumlah_diproduksi - jumlahKeluar,
       },
       material: s.pemakaian.filter((p) => p.kode_batch === kode).map((p) => ({
+        // D-09: lot hanya ditampilkan bila tercatat di id_bahan_masuk, tidak ditebak.
+        lot: (p.jenis === 'bahan' && s.lot.find((l) => l.id === p.id_bahan_masuk && l.kode_bahan === p.kode_material)) || null,
         jenis: p.jenis, kode_material: p.kode_material, nama: s.items.find((i) => i.jenis === p.jenis && i.kode === p.kode_material)?.nama ?? p.kode_material,
         jumlah_terpakai: p.jumlah_terpakai, jumlah_rusak: p.jumlah_rusak,
       })),
