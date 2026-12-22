@@ -1,14 +1,27 @@
 {
   "name": "cookies-monitoring",
   "private": true,
-  "workspaces": ["apps/*", "packages/*"],
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
   "scripts": {
     "dev:web": "npm run dev -w web",
     "dev:api": "npm run start:dev -w api",
-    "build": "npm run build --workspaces --if-present",
+    "build": "npm run build -w @cookies/shared && npm run build -w api && npm run build -w web",
     "db:migrate": "prisma migrate dev",
-    "db:generate": "prisma generate"
+    "db:generate": "prisma generate",
+    "db:seed": "tsx prisma/seed.ts"
   },
-  "dependencies": { "@prisma/client": "^6" },
-  "devDependencies": { "prisma": "^6" }
+  "prisma": {
+    "seed": "tsx prisma/seed.ts"
+  },
+  "dependencies": {
+    "@prisma/client": "^6"
+  },
+  "devDependencies": {
+    "@types/bcryptjs": "^2.4.6",
+    "prisma": "^6",
+    "tsx": "^4.23.16"
+  }
 }

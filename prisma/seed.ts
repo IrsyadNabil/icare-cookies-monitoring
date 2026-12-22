@@ -1,4 +1,5 @@
 import { JenisMaterial, Peran, PrismaClient } from '@prisma/client';
+import * as bcrypt from 'bcryptjs';
 
 const prisma = new PrismaClient();
 
@@ -79,17 +80,65 @@ const masterPerlengkapanData = [
 ];
 
 async function main() {
-  // 1. Pengguna default untuk pencatat transaksi contoh
-  const operator = await prisma.pengguna.upsert({
-    where: { username: 'operator' },
-    update: {},
-    create: {
+  // 1. Pengguna default untuk keempat peran sesuai Masterplan
+  const defaultUsers = [
+    {
+      nama: 'Admin Aplikasi',
+      username: 'admin',
+      plainPassword: 'admin123',
+      peran: Peran.ADMIN,
+    },
+    {
       nama: 'Operator KWT',
       username: 'operator',
-      password_hash: 'demo-hash-operator',
+      plainPassword: 'operator123',
       peran: Peran.OPERATOR,
     },
-  });
+    {
+      nama: 'Pengurus Koperasi',
+      username: 'pengurus',
+      plainPassword: 'pengurus123',
+      peran: Peran.PENGURUS,
+    },
+    {
+      nama: 'Pembina ICARE BRMP',
+      username: 'pembina',
+      plainPassword: 'pembina123',
+      peran: Peran.PEMBINA,
+    },
+  ];
+
+  let operator: { id: number } | null = null;
+
+  for (const account of defaultUsers) {
+    const existing = await prisma.pengguna.findUnique({
+      where: { username: account.username },
+    });
+    const passwordHash = await bcrypt.hash(account.plainPassword, 12);
+
+    const saved = await prisma.pengguna.upsert({
+      where: { username: account.username },
+      update:
+        existing && !existing.password_hash.startsWith('$2')
+          ? { password_hash: passwordHash }
+          : {},
+      create: {
+        nama: account.nama,
+        username: account.username,
+        password_hash: passwordHash,
+        peran: account.peran,
+        status_aktif: true,
+      },
+    });
+
+    if (account.username === 'operator') {
+      operator = saved;
+    }
+  }
+
+  if (!operator) {
+    throw new Error('Akun operator gagal dibuat.');
+  }
 
   // 2. Master Produk & Batch Produksi (Akmal)
   const masaSimpanMap = new Map<string, number>();
@@ -175,7 +224,7 @@ async function main() {
   }
 
   console.log(
-    `Seed selesai: ${masterProdukData.length} MasterProduk, ${batchProduksiData.length} BatchProduksi, dan ${masterPerlengkapanData.length} MasterPerlengkapan.`,
+    `Seed selesai: ${defaultUsers.length} Pengguna, ${masterProdukData.length} MasterProduk, ${batchProduksiData.length} BatchProduksi, dan ${masterPerlengkapanData.length} MasterPerlengkapan.`,
   );
 }
 
