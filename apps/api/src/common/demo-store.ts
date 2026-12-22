@@ -56,6 +56,7 @@ export interface DemoPemakaianMaterial {
   kode_batch: string;
   jenis: 'bahan' | 'kemasan' | 'label' | 'perlengkapan';
   kode_material: string;
+  id_bahan_masuk?: number | null;
   jumlah_terpakai: number;
   jumlah_rusak: number;
 }
@@ -149,13 +150,13 @@ export class DemoStore {
   ];
 
   pemakaianMaterial: DemoPemakaianMaterial[] = [
-    { id: 1, kode_batch: 'CKJ-261015-01', jenis: 'bahan', kode_material: 'TPG-01', jumlah_terpakai: 12.5, jumlah_rusak: 0 },
-    { id: 2, kode_batch: 'CKJ-261101-01', jenis: 'bahan', kode_material: 'TPG-01', jumlah_terpakai: 10, jumlah_rusak: 0 },
-    { id: 3, kode_batch: 'CKJ-261116-01', jenis: 'bahan', kode_material: 'TPG-01', jumlah_terpakai: 10, jumlah_rusak: 0 },
-    { id: 4, kode_batch: 'CKJ-261015-01', jenis: 'bahan', kode_material: 'GLA-01', jumlah_terpakai: 14, jumlah_rusak: 0 },
-    { id: 5, kode_batch: 'CKJ-261015-01', jenis: 'bahan', kode_material: 'MRG-01', jumlah_terpakai: 12.5, jumlah_rusak: 0 },
-    { id: 6, kode_batch: 'CKJ-261015-01', jenis: 'bahan', kode_material: 'TLR-01', jumlah_terpakai: 10, jumlah_rusak: 0 },
-    { id: 7, kode_batch: 'CKJ-261015-01', jenis: 'bahan', kode_material: 'CHP-01', jumlah_terpakai: 6.5, jumlah_rusak: 0 },
+    { id: 1, kode_batch: 'CKJ-261015-01', jenis: 'bahan', kode_material: 'TPG-01', id_bahan_masuk: 1, jumlah_terpakai: 12.5, jumlah_rusak: 0 },
+    { id: 2, kode_batch: 'CKJ-261101-01', jenis: 'bahan', kode_material: 'TPG-01', id_bahan_masuk: 1, jumlah_terpakai: 10, jumlah_rusak: 0 },
+    { id: 3, kode_batch: 'CKJ-261116-01', jenis: 'bahan', kode_material: 'TPG-01', id_bahan_masuk: 1, jumlah_terpakai: 10, jumlah_rusak: 0 },
+    { id: 4, kode_batch: 'CKJ-261015-01', jenis: 'bahan', kode_material: 'GLA-01', id_bahan_masuk: 2, jumlah_terpakai: 14, jumlah_rusak: 0 },
+    { id: 5, kode_batch: 'CKJ-261015-01', jenis: 'bahan', kode_material: 'MRG-01', id_bahan_masuk: 3, jumlah_terpakai: 12.5, jumlah_rusak: 0 },
+    { id: 6, kode_batch: 'CKJ-261015-01', jenis: 'bahan', kode_material: 'TLR-01', id_bahan_masuk: 4, jumlah_terpakai: 10, jumlah_rusak: 0 },
+    { id: 7, kode_batch: 'CKJ-261015-01', jenis: 'bahan', kode_material: 'CHP-01', id_bahan_masuk: 5, jumlah_terpakai: 6.5, jumlah_rusak: 0 },
     { id: 8, kode_batch: 'CKJ-261015-01', jenis: 'kemasan', kode_material: 'KMS-01', jumlah_terpakai: 120, jumlah_rusak: 2 },
     { id: 9, kode_batch: 'CKJ-261101-01', jenis: 'kemasan', kode_material: 'KMS-01', jumlah_terpakai: 100, jumlah_rusak: 2 },
     { id: 10, kode_batch: 'CKJ-261116-01', jenis: 'kemasan', kode_material: 'KMS-01', jumlah_terpakai: 100, jumlah_rusak: 1 },

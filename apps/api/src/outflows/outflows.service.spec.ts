@@ -22,6 +22,11 @@ describe('OutflowsService (mode demo)', () => {
     expect(b?.sisa).toBe(85);
   });
 
+  it('menolak tanggal sebelum produksi atau tidak valid', async () => {
+    await expect(service.create({ ...base, jumlah: 1, tanggal: '2026-10-31' })).rejects.toThrow('sebelum produksi');
+    await expect(service.create({ ...base, jumlah: 1, tanggal: '2026-13-01' })).rejects.toThrow('Tanggal');
+  });
+
   it('menolak tujuan di luar daftar', async () => {
     await expect(service.create({ ...base, jumlah: 1, tujuan: 'jual' })).rejects.toThrow('Tujuan');
   });

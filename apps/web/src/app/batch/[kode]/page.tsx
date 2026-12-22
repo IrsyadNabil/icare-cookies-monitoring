@@ -31,9 +31,9 @@ export default function JejakBatchPage({ params }: { params: Promise<{ kode: str
             </dl>
             <section>
               <h2 className="mb-2 text-lg font-semibold">Material terpakai</h2>
-              <div className="overflow-x-auto"><table className="w-full min-w-[480px] text-left text-sm">
-                <thead><tr className="border-b"><th className="py-2">Jenis</th><th>Kode</th><th>Nama</th><th>Terpakai</th><th>Rusak</th></tr></thead>
-                <tbody>{data.material.map((m, i) => <tr key={i} className="border-b"><td className="py-2">{m.jenis}</td><td>{m.kode_material}</td><td>{m.nama}</td><td>{m.jumlah_terpakai}</td><td>{m.jumlah_rusak}</td></tr>)}</tbody>
+              <div className="overflow-x-auto"><table className="w-full min-w-[720px] text-left text-sm">
+                <thead><tr className="border-b"><th className="py-2">Jenis</th><th>Kode</th><th>Nama</th><th>Terpakai</th><th>Rusak</th><th>Lot</th><th>Sangrai</th><th>Kedaluwarsa</th></tr></thead>
+                <tbody>{data.material.map((m, i) => <tr key={i} className="border-b"><td className="py-2">{m.jenis}</td><td>{m.kode_material}</td><td>{m.nama}</td><td>{m.jumlah_terpakai}</td><td>{m.jumlah_rusak}</td><td>{m.lot?.no_lot ?? '-'}</td><td>{formatDateId(m.lot?.tgl_sangrai ?? '-')}</td><td>{formatDateId(m.lot?.tgl_kedaluwarsa ?? '-')}</td></tr>)}</tbody>
               </table></div>
             </section>
             <section>

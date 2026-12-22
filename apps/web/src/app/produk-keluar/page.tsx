@@ -31,7 +31,7 @@ export default function ProdukKeluarPage() {
     const [b, r] = await Promise.all([fetchBatchSisa(), fetchProdukKeluar()]);
     setBatches(b);
     setRiwayat(r);
-    setKode((cur) => cur || b.find((x) => x.sisa > 0)?.kode_batch || '');
+    setKode((cur) => cur || b.find((x) => x.sisa > 0 && x.status !== 'Expired')?.kode_batch || '');
   }, []);
 
   useEffect(() => {
@@ -64,6 +64,7 @@ export default function ProdukKeluarPage() {
           <label className="block text-sm font-semibold">
             Batch (expired terdekat di atas)
             <select className={field} value={kode} onChange={(e) => setKode(e.target.value)} required>
+              <option value="" disabled>Pilih batch</option>
               {batches.filter((b) => b.sisa > 0).map((b) => (
                 <option key={b.kode_batch} value={b.kode_batch}>
                   {b.kode_batch} · sisa {b.sisa} pcs · exp {b.tanggal_expired}
