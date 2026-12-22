@@ -1,4 +1,4 @@
-import { PrismaClient } from '@prisma/client';
+import { JenisMaterial, Peran, PrismaClient } from '@prisma/client';
 
 const prisma = new PrismaClient();
 
@@ -71,7 +71,27 @@ const batchProduksiData = [
   },
 ];
 
+const masterPerlengkapanData = [
+  { kode_perlengkapan: 'MSK-01', nama_perlengkapan: 'Masker', kategori: 'APD/higiene', satuan: 'pcs', stok_minimum: 20 },
+  { kode_perlengkapan: 'BKP-01', nama_perlengkapan: 'Baking paper', kategori: 'pendukung produksi', satuan: 'meter', stok_minimum: 50 },
+  { kode_perlengkapan: 'HGL-01', nama_perlengkapan: 'Handglove', kategori: 'APD/higiene', satuan: 'pcs', stok_minimum: 20 },
+  { kode_perlengkapan: 'HDC-01', nama_perlengkapan: 'Headcap', kategori: 'APD/higiene', satuan: 'pcs', stok_minimum: 20 },
+];
+
 async function main() {
+  // 1. Pengguna default untuk pencatat transaksi contoh
+  const operator = await prisma.pengguna.upsert({
+    where: { username: 'operator' },
+    update: {},
+    create: {
+      nama: 'Operator KWT',
+      username: 'operator',
+      password_hash: 'demo-hash-operator',
+      peran: Peran.OPERATOR,
+    },
+  });
+
+  // 2. Master Produk & Batch Produksi (Akmal)
   const masaSimpanMap = new Map<string, number>();
 
   for (const produk of masterProdukData) {
@@ -110,8 +130,69 @@ async function main() {
     });
   }
 
+  // 3. Master Perlengkapan (Selgy)
+  for (const item of masterPerlengkapanData) {
+    await prisma.masterPerlengkapan.upsert({
+      where: { kode_perlengkapan: item.kode_perlengkapan },
+      update: item,
+      create: item,
+    });
+  }
+
+  // 4. Transaksi awal Perlengkapan & Produk Keluar (hanya jika belum ada)
+  const existingPerlengkapanMasuk = await prisma.perlengkapanMasuk.count();
+  if (existingPerlengkapanMasuk === 0) {
+    await prisma.perlengkapanMasuk.createMany({
+      data: [
+        { tanggal: utcDate(2026, 10, 10), kode_perlengkapan: 'MSK-01', jumlah: 100, catatan: 'Stok awal contoh', dicatat_oleh: operator.id },
+        { tanggal: utcDate(2026, 10, 10), kode_perlengkapan: 'BKP-01', jumlah: 200, catatan: 'Stok awal contoh', dicatat_oleh: operator.id },
+        { tanggal: utcDate(2026, 10, 10), kode_perlengkapan: 'HGL-01', jumlah: 100, catatan: 'Stok awal contoh', dicatat_oleh: operator.id },
+        { tanggal: utcDate(2026, 10, 10), kode_perlengkapan: 'HDC-01', jumlah: 100, catatan: 'Stok awal contoh', dicatat_oleh: operator.id },
+      ],
+    });
+  }
+
+  const existingPemakaianPerlengkapan = await prisma.pemakaianMaterialBatch.count({
+    where: { jenis: JenisMaterial.perlengkapan },
+  });
+  if (existingPemakaianPerlengkapan === 0) {
+    await prisma.pemakaianMaterialBatch.createMany({
+      data: [
+        { kode_batch: 'CKJ-261015-01', jenis: JenisMaterial.perlengkapan, kode_material: 'MSK-01', jumlah_terpakai: 20, jumlah_rusak: 0 },
+        { kode_batch: 'CKJ-261101-01', jenis: JenisMaterial.perlengkapan, kode_material: 'MSK-01', jumlah_terpakai: 20, jumlah_rusak: 0 },
+        { kode_batch: 'CKJ-261116-01', jenis: JenisMaterial.perlengkapan, kode_material: 'MSK-01', jumlah_terpakai: 20, jumlah_rusak: 0 },
+        { kode_batch: 'CKJ-261015-01', jenis: JenisMaterial.perlengkapan, kode_material: 'BKP-01', jumlah_terpakai: 40, jumlah_rusak: 2 },
+        { kode_batch: 'CKJ-261101-01', jenis: JenisMaterial.perlengkapan, kode_material: 'BKP-01', jumlah_terpakai: 40, jumlah_rusak: 2 },
+        { kode_batch: 'CKJ-261116-01', jenis: JenisMaterial.perlengkapan, kode_material: 'BKP-01', jumlah_terpakai: 40, jumlah_rusak: 1 },
+        { kode_batch: 'CKJ-261015-01', jenis: JenisMaterial.perlengkapan, kode_material: 'HGL-01', jumlah_terpakai: 30, jumlah_rusak: 0 },
+        { kode_batch: 'CKJ-261101-01', jenis: JenisMaterial.perlengkapan, kode_material: 'HGL-01', jumlah_terpakai: 30, jumlah_rusak: 0 },
+        { kode_batch: 'CKJ-261116-01', jenis: JenisMaterial.perlengkapan, kode_material: 'HGL-01', jumlah_terpakai: 25, jumlah_rusak: 0 },
+        { kode_batch: 'CKJ-261015-01', jenis: JenisMaterial.perlengkapan, kode_material: 'HDC-01', jumlah_terpakai: 20, jumlah_rusak: 0 },
+        { kode_batch: 'CKJ-261101-01', jenis: JenisMaterial.perlengkapan, kode_material: 'HDC-01', jumlah_terpakai: 20, jumlah_rusak: 0 },
+        { kode_batch: 'CKJ-261116-01', jenis: JenisMaterial.perlengkapan, kode_material: 'HDC-01', jumlah_terpakai: 20, jumlah_rusak: 0 },
+      ],
+    });
+  }
+
+  // 5. Produk Keluar (rincian tujuan batch selain CKJ-261101-01 adalah asumsi; total sesuai Contoh Data)
+  if ((await prisma.produkKeluar.count()) === 0) {
+    const keluar = [
+      ['CKJ-261015-01', 2026, 9, 20, 80, 'penjualan'],
+      ['CKJ-261015-01', 2026, 9, 25, 10, 'sampel'],
+      ['CKJ-261015-01', 2026, 10, 5, 5, 'hibah'],
+      ['CKJ-261101-01', 2026, 10, 10, 50, 'penjualan'],
+      ['CKJ-261101-01', 2026, 10, 12, 10, 'sampel'],
+      ['CKJ-261120-01', 2026, 10, 22, 45, 'penjualan'],
+    ] as const;
+    await prisma.produkKeluar.createMany({
+      data: keluar.map(([kode_batch, y, m, d, jumlah, tujuan]) => ({
+        kode_batch, tanggal: utcDate(y, m, d), jumlah, tujuan, dicatat_oleh: operator.id,
+      })),
+    });
+  }
+
   console.log(
-    `Seed selesai: ${masterProdukData.length} MasterProduk dan ${batchProduksiData.length} BatchProduksi.`,
+    `Seed selesai: ${masterProdukData.length} MasterProduk, ${batchProduksiData.length} BatchProduksi, dan ${masterPerlengkapanData.length} MasterPerlengkapan.`,
   );
 }
 

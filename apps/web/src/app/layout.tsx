@@ -1,17 +1,18 @@
 import type { Metadata } from 'next';
-import { Figtree } from 'next/font/google';
+import { Plus_Jakarta_Sans } from 'next/font/google';
 import './globals.css';
 
-const figtree = Figtree({
+const plusJakartaSans = Plus_Jakarta_Sans({
   subsets: ['latin'],
-  weight: ['400', '500', '600', '700'],
-  variable: '--font-figtree',
+  weight: ['400', '500', '600', '700', '800'],
+  variable: '--font-plus-jakarta',
   display: 'swap',
 });
 
 export const metadata: Metadata = {
-  title: 'Monitoring Cookies Jagung',
-  description: 'Aplikasi pencatatan batch produksi cookies jagung KWT Dahlia Indah',
+  title: 'Monitoring Cookies Jagung | ICARE BRMP',
+  description:
+    'Aplikasi monitoring stok bahan baku, kemasan, label, perlengkapan, dan produk per batch KWT Dahlia Indah.',
 };
 
 export default function RootLayout({
@@ -20,8 +21,8 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="id" className={figtree.variable}>
-      <body className="min-h-screen bg-[#F5F7F5] font-sans text-base text-zinc-900 antialiased">
+    <html lang="id" className={plusJakartaSans.variable}>
+      <body className="min-h-screen bg-[#f5f7f5] text-slate-900 antialiased">
         {children}
       </body>
     </html>
