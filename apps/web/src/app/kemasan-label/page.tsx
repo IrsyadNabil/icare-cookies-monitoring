@@ -467,16 +467,16 @@ export default function KemasanLabelPage() {
               className={`bg-white rounded-2xl border border-[#E1E8E4] ${CARD_SHADOW} overflow-hidden`}
             >
               <div className="overflow-x-auto">
-                <table className="w-full border-collapse">
+                <table className="w-full min-w-[1000px] border-collapse">
                   <thead>
                     <tr className="border-b border-[#E1E8E4] text-sm font-bold uppercase tracking-wider text-[#556B65] bg-[#F5F7F5]">
                       <th className="py-4 px-2 xl:px-4 text-center">Material</th>
-                      <th className="hidden xl:table-cell py-4 px-2 xl:px-4 text-center">Masuk</th>
-                      <th className="hidden xl:table-cell py-4 px-2 xl:px-4 text-center">Terpakai</th>
-                      <th className="hidden xl:table-cell py-4 px-2 xl:px-4 text-center">Rusak</th>
+                      <th className="py-4 px-2 xl:px-4 text-center">Masuk</th>
+                      <th className="py-4 px-2 xl:px-4 text-center">Terpakai</th>
+                      <th className="py-4 px-2 xl:px-4 text-center">Rusak</th>
                       <th className="py-4 px-2 xl:px-4 text-center">Sisa</th>
-                      <th className="hidden xl:table-cell py-4 px-2 xl:px-4 text-center">Minimum</th>
-                      <th className="hidden md:table-cell py-4 px-2 xl:px-4 text-center">Status</th>
+                      <th className="py-4 px-2 xl:px-4 text-center">Minimum</th>
+                      <th className="py-4 px-2 xl:px-4 text-center">Status</th>
                       <th className="py-4 px-2 xl:px-4 text-center">Aksi</th>
                     </tr>
                   </thead>
@@ -504,31 +504,23 @@ export default function KemasanLabelPage() {
                             >
                               {item.jenis === 'kemasan' ? 'Kemasan' : 'Label'} · {item.kode}
                             </span>
-                            {/* Ringkasan pengganti kolom yang disembunyikan */}
-                            <div className="xl:hidden text-sm text-[#556B65] mt-1">
-                              Masuk {item.masuk} · Terpakai {item.terpakai} · Rusak {item.rusak} · Min{' '}
-                              {item.stok_minimum}
-                            </div>
-                            {isLow && (
-                              <div className="md:hidden text-sm font-semibold mt-1">Stok menipis</div>
-                            )}
                           </td>
-                          <td className="hidden xl:table-cell py-5 px-2 xl:px-4 text-center tabular-nums text-[#172B27] whitespace-nowrap">
+                          <td className="py-5 px-2 xl:px-4 text-center tabular-nums text-[#172B27] whitespace-nowrap">
                             {item.masuk}
                           </td>
-                          <td className="hidden xl:table-cell py-5 px-2 xl:px-4 text-center tabular-nums text-[#172B27] whitespace-nowrap">
+                          <td className="py-5 px-2 xl:px-4 text-center tabular-nums text-[#172B27] whitespace-nowrap">
                             {item.terpakai}
                           </td>
-                          <td className="hidden xl:table-cell py-5 px-2 xl:px-4 text-center tabular-nums text-[#556B65] whitespace-nowrap">
+                          <td className="py-5 px-2 xl:px-4 text-center tabular-nums text-[#556B65] whitespace-nowrap">
                             {item.rusak}
                           </td>
                           <td className="py-5 px-2 xl:px-4 text-center tabular-nums font-bold text-[#172B27] whitespace-nowrap">
                             {sisa} {item.satuan}
                           </td>
-                          <td className="hidden xl:table-cell py-5 px-2 xl:px-4 text-center tabular-nums text-[#556B65] whitespace-nowrap">
+                          <td className="py-5 px-2 xl:px-4 text-center tabular-nums text-[#556B65] whitespace-nowrap">
                             {item.stok_minimum} {item.satuan}
                           </td>
-                          <td className="hidden md:table-cell py-5 px-2 xl:px-4 text-center whitespace-nowrap">
+                          <td className="py-5 px-2 xl:px-4 text-center whitespace-nowrap">
                             {isLow ? (
                               <span className="inline-flex items-center px-3 py-1 rounded-full bg-[#F5BD28] text-[#172B27] text-sm font-semibold whitespace-nowrap">
                                 Stok menipis
@@ -540,7 +532,7 @@ export default function KemasanLabelPage() {
                             )}
                           </td>
                           <td className="py-5 px-2 text-center">
-                            <div className="flex flex-wrap items-center justify-center gap-2">
+                            <div className="flex items-center justify-center gap-2">
                               {canInputMasuk && (
                                 <button
                                   type="button"
