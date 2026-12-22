@@ -1,4 +1,3 @@
-
 {
   "name": "api",
   "version": "0.0.1",
@@ -23,7 +22,7 @@
     "test:e2e": "jest --config ./test/jest-e2e.json"
   },
   "dependencies": {
-    "@cookies/shared": "0.0.0",
+    "@cookies/shared": "*",
     "@nestjs/common": "^11.0.1",
     "@nestjs/core": "^11.0.1",
     "@nestjs/passport": "^11.0.5",
