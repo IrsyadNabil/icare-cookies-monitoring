@@ -1,0 +1,531 @@
+'use client';
+
+import { FormEvent, useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { AppNav } from '@/components/AppNav';
+import {
+  addDaysIso,
+  createBatch,
+  formatTanggalID,
+  JENIS_MATERIAL_OPTIONS,
+  type JenisMaterial,
+  loadLocalProduk,
+  type MasterProduk,
+  PRODUK_OPTIONS,
+} from '@/lib/batches';
+
+interface MaterialRow {
+  jenis: JenisMaterial;
+  kode_material: string;
+  id_bahan_masuk: string;
+  jumlah_terpakai: string;
+  jumlah_rusak: string;
+}
+
+function getTodayIso(): string {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+export default function NewBatchPage() {
+  const router = useRouter();
+  const [produkOptions, setProdukOptions] =
+    useState<MasterProduk[]>(PRODUK_OPTIONS);
+
+  // Bagian 1: Info Batch
+  const [tanggalProduksi, setTanggalProduksi] = useState(getTodayIso);
+  const [kodeProduk, setKodeProduk] = useState(PRODUK_OPTIONS[0].kode_produk);
+  const [pelaksana, setPelaksana] = useState('KWT Dahlia Indah');
+  const [catatan, setCatatan] = useState('');
+
+  // Bagian 2: Hasil Produksi
+  const [jumlahDiproduksi, setJumlahDiproduksi] = useState('');
+  const [jumlahReject, setJumlahReject] = useState('0');
+
+  // Bagian 3: Pemakaian Material
+  const [materials, setMaterials] = useState<MaterialRow[]>([]);
+
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const loaded = loadLocalProduk();
+    setProdukOptions(loaded);
+    if (loaded.length > 0) {
+      setKodeProduk((current) =>
+        loaded.some((p) => p.kode_produk === current)
+          ? current
+          : loaded[0].kode_produk,
+      );
+    }
+  }, []);
+
+  const selectedProduk = useMemo(
+    () =>
+      produkOptions.find((p) => p.kode_produk === kodeProduk) ??
+      produkOptions[0],
+    [produkOptions, kodeProduk],
+  );
+
+  const estimasiKodeBatch = useMemo(() => {
+    if (!tanggalProduksi || tanggalProduksi.length < 10) return 'CKJ-YYMMDD-NN';
+    const [yyyy, mm, dd] = tanggalProduksi.split('-');
+    if (!yyyy || !mm || !dd) return 'CKJ-YYMMDD-NN';
+    return `CKJ-${yyyy.slice(-2)}${mm}${dd}-01`;
+  }, [tanggalProduksi]);
+
+  const estimasiExpired = useMemo(() => {
+    const expIso = addDaysIso(tanggalProduksi, selectedProduk.masa_simpan_hari);
+    return expIso ? formatTanggalID(`${expIso}T00:00:00Z`) : '-';
+  }, [tanggalProduksi, selectedProduk.masa_simpan_hari]);
+
+  function addMaterialRow() {
+    setMaterials((prev) => [
+      ...prev,
+      {
+        jenis: 'bahan',
+        kode_material: '',
+        id_bahan_masuk: '',
+        jumlah_terpakai: '',
+        jumlah_rusak: '0',
+      },
+    ]);
+  }
+
+  function removeMaterialRow(index: number) {
+    setMaterials((prev) => prev.filter((_, idx) => idx !== index));
+  }
+
+  function updateMaterialRow(
+    index: number,
+    field: keyof MaterialRow,
+    value: string,
+  ) {
+    setMaterials((prev) =>
+      prev.map((row, idx) =>
+        idx === index ? { ...row, [field]: value } : row,
+      ),
+    );
+  }
+
+  async function handleSubmit(e: FormEvent) {
+    e.preventDefault();
+    setError(null);
+
+    const diproduksiNum = Number(jumlahDiproduksi);
+    const rejectNum = Number(jumlahReject || 0);
+    if (!Number.isInteger(diproduksiNum) || diproduksiNum <= 0) {
+      setError('Jumlah produk jadi harus berupa angka bulat lebih dari 0.');
+      return;
+    }
+    if (!Number.isInteger(rejectNum) || rejectNum < 0) {
+      setError('Jumlah reject tidak boleh negatif.');
+      return;
+    }
+
+    setSubmitting(true);
+
+    try {
+      const cleanedMaterial = materials
+        .filter((m) => m.kode_material.trim() !== '')
+        .map((m) => ({
+          jenis: m.jenis,
+          kode_material: m.kode_material.trim(),
+          id_bahan_masuk: m.id_bahan_masuk.trim()
+            ? Number(m.id_bahan_masuk)
+            : null,
+          jumlah_terpakai: Number(m.jumlah_terpakai || 0),
+          jumlah_rusak: Number(m.jumlah_rusak || 0),
+        }));
+
+      const created = await createBatch({
+        tanggal_produksi: tanggalProduksi,
+        kode_produk: kodeProduk,
+        jumlah_diproduksi: diproduksiNum,
+        jumlah_reject: rejectNum,
+        pelaksana: pelaksana.trim(),
+        catatan: catatan.trim() || null,
+        material: cleanedMaterial,
+      });
+
+      router.push(`/batches/${encodeURIComponent(created.kode_batch)}`);
+    } catch (err) {
+      // Penting: isian form TIDAK di-reset saat terjadi error
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'Gagal menyimpan batch baru. Periksa kembali isian Anda.',
+      );
+      setSubmitting(false);
+    }
+  }
+
+  return (
+    <div className="min-h-screen bg-[#F5F7F5]">
+      <AppNav />
+
+      <main className="mx-auto max-w-3xl space-y-6 px-4 py-6 sm:px-6 sm:py-8">
+        <div>
+          <Link
+            href="/batches"
+            className="inline-flex min-h-[44px] items-center text-base font-medium text-zinc-600 hover:text-zinc-900"
+          >
+            ← Kembali ke Batch Produksi
+          </Link>
+          <h1 className="mt-1 text-2xl font-bold tracking-tight text-zinc-900 sm:text-3xl">
+            Catat Produksi Baru
+          </h1>
+          <p className="mt-1 text-base text-zinc-600">
+            Isi info batch, hasil produksi, dan pemakaian material dalam satu
+            layar.
+          </p>
+        </div>
+
+        <form
+          onSubmit={handleSubmit}
+          className="divide-y divide-zinc-200/80 rounded-3xl border border-zinc-200/80 bg-white"
+        >
+          {error && (
+            <div
+              role="alert"
+              className="rounded-t-3xl border-b border-rose-200 bg-rose-50 px-6 py-4 text-base text-rose-900"
+            >
+              <p className="font-semibold">Batch belum tersimpan</p>
+              <p className="mt-0.5">{error}</p>
+            </div>
+          )}
+
+          {/* Bagian 1: Info Batch */}
+          <section className="space-y-5 p-5 sm:p-8">
+            <div>
+              <h2 className="text-lg font-semibold text-zinc-900">
+                1. Info Batch
+              </h2>
+              <p className="text-sm text-zinc-500">
+                Kode batch dan tanggal expired dibuat otomatis oleh sistem.
+              </p>
+            </div>
+
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="border-l-2 border-emerald-600 pl-4">
+                <p className="text-sm text-zinc-500">Perkiraan Kode Batch</p>
+                <p className="font-mono text-base font-semibold text-zinc-900">
+                  {estimasiKodeBatch}
+                </p>
+              </div>
+              <div className="border-l-2 border-emerald-600 pl-4">
+                <p className="text-sm text-zinc-500">
+                  Perkiraan Expired ({selectedProduk.masa_simpan_hari} hari)
+                </p>
+                <p className="text-base font-semibold text-zinc-900">
+                  {estimasiExpired}
+                </p>
+              </div>
+            </div>
+
+            <div className="grid gap-5 sm:grid-cols-2">
+              <div>
+                <label
+                  htmlFor="tanggal_produksi"
+                  className="mb-1.5 block text-base font-medium text-zinc-900"
+                >
+                  Tanggal produksi
+                </label>
+                <input
+                  id="tanggal_produksi"
+                  type="date"
+                  required
+                  value={tanggalProduksi}
+                  onChange={(e) => setTanggalProduksi(e.target.value)}
+                  className="min-h-[44px] w-full rounded-xl border border-zinc-300 bg-white px-4 text-base text-zinc-900 focus:border-emerald-600 focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="kode_produk"
+                  className="mb-1.5 block text-base font-medium text-zinc-900"
+                >
+                  Varian produk
+                </label>
+                <select
+                  id="kode_produk"
+                  required
+                  value={kodeProduk}
+                  onChange={(e) => setKodeProduk(e.target.value)}
+                  className="min-h-[44px] w-full rounded-xl border border-zinc-300 bg-white px-4 text-base text-zinc-900 focus:border-emerald-600 focus:outline-none"
+                >
+                  {produkOptions.map((p) => (
+                    <option key={p.kode_produk} value={p.kode_produk}>
+                      {p.kode_produk} — {p.nama_produk}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            <div>
+              <label
+                htmlFor="pelaksana"
+                className="mb-1.5 block text-base font-medium text-zinc-900"
+              >
+                Pelaksana
+              </label>
+              <input
+                id="pelaksana"
+                type="text"
+                required
+                value={pelaksana}
+                onChange={(e) => setPelaksana(e.target.value)}
+                placeholder="Nama operator atau kelompok"
+                className="min-h-[44px] w-full rounded-xl border border-zinc-300 bg-white px-4 text-base text-zinc-900 focus:border-emerald-600 focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <label
+                htmlFor="catatan"
+                className="mb-1.5 block text-base font-medium text-zinc-900"
+              >
+                Catatan <span className="text-zinc-500">(opsional)</span>
+              </label>
+              <textarea
+                id="catatan"
+                rows={2}
+                value={catatan}
+                onChange={(e) => setCatatan(e.target.value)}
+                placeholder="Misal: suhu oven normal, tekstur renyah"
+                className="min-h-[44px] w-full rounded-xl border border-zinc-300 bg-white px-4 py-2.5 text-base text-zinc-900 focus:border-emerald-600 focus:outline-none"
+              />
+            </div>
+          </section>
+
+          {/* Bagian 2: Hasil Produksi */}
+          <section className="space-y-5 p-5 sm:p-8">
+            <div>
+              <h2 className="text-lg font-semibold text-zinc-900">
+                2. Hasil Produksi
+              </h2>
+              <p className="text-sm text-zinc-500">
+                Catat jumlah kemasan produk jadi dan produk yang reject/gagal.
+              </p>
+            </div>
+
+            <div className="grid gap-5 sm:grid-cols-2">
+              <div>
+                <label
+                  htmlFor="jumlah_diproduksi"
+                  className="mb-1.5 block text-base font-medium text-zinc-900"
+                >
+                  Jumlah diproduksi (pcs)
+                </label>
+                <input
+                  id="jumlah_diproduksi"
+                  type="number"
+                  min={1}
+                  step={1}
+                  required
+                  value={jumlahDiproduksi}
+                  onChange={(e) => setJumlahDiproduksi(e.target.value)}
+                  placeholder="Contoh: 100"
+                  className="min-h-[44px] w-full rounded-xl border border-zinc-300 bg-white px-4 text-base text-zinc-900 focus:border-emerald-600 focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="jumlah_reject"
+                  className="mb-1.5 block text-base font-medium text-zinc-900"
+                >
+                  Jumlah reject (pcs)
+                </label>
+                <input
+                  id="jumlah_reject"
+                  type="number"
+                  min={0}
+                  step={1}
+                  value={jumlahReject}
+                  onChange={(e) => setJumlahReject(e.target.value)}
+                  className="min-h-[44px] w-full rounded-xl border border-zinc-300 bg-white px-4 text-base text-zinc-900 focus:border-emerald-600 focus:outline-none"
+                />
+              </div>
+            </div>
+          </section>
+
+          {/* Bagian 3: Pemakaian Material */}
+          <section className="space-y-5 p-5 sm:p-8">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+              <div>
+                <h2 className="text-lg font-semibold text-zinc-900">
+                  3. Pemakaian Material
+                </h2>
+                <p className="text-sm text-zinc-500">
+                  Opsional. Catat bahan baku, kemasan, label, atau perlengkapan
+                  yang dipakai.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={addMaterialRow}
+                className="inline-flex min-h-[44px] w-full items-center justify-center rounded-full border border-emerald-200 bg-emerald-50/50 px-5 text-base font-medium text-emerald-800 transition hover:bg-emerald-50 sm:w-auto"
+              >
+                + Tambah material
+              </button>
+            </div>
+
+            {materials.length === 0 ? (
+              <p className="border-t border-dashed border-zinc-200 pt-4 text-base text-zinc-500">
+                Belum ada material ditambahkan. Anda tetap bisa menyimpan batch
+                tanpa rincian material.
+              </p>
+            ) : (
+              <div className="divide-y divide-zinc-200/80 border-t border-zinc-200/80">
+                {materials.map((row, index) => (
+                  <div key={index} className="space-y-4 py-5">
+                    <div className="flex items-center justify-between">
+                      <span className="text-sm font-semibold text-zinc-700">
+                        Baris material {index + 1}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => removeMaterialRow(index)}
+                        className="inline-flex min-h-[44px] items-center px-2 text-base font-medium text-rose-700 hover:underline"
+                      >
+                        Hapus
+                      </button>
+                    </div>
+
+                    <div className="grid gap-4 sm:grid-cols-3">
+                      <div>
+                        <label className="mb-1.5 block text-sm font-medium text-zinc-700">
+                          Jenis
+                        </label>
+                        <select
+                          value={row.jenis}
+                          onChange={(e) =>
+                            updateMaterialRow(index, 'jenis', e.target.value)
+                          }
+                          className="min-h-[44px] w-full rounded-xl border border-zinc-300 bg-white px-3 text-base text-zinc-900 focus:border-emerald-600 focus:outline-none"
+                        >
+                          {JENIS_MATERIAL_OPTIONS.map((opt) => (
+                            <option key={opt.value} value={opt.value}>
+                              {opt.label}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+
+                      <div>
+                        <label className="mb-1.5 block text-sm font-medium text-zinc-700">
+                          Kode material
+                        </label>
+                        <input
+                          type="text"
+                          value={row.kode_material}
+                          onChange={(e) =>
+                            updateMaterialRow(
+                              index,
+                              'kode_material',
+                              e.target.value,
+                            )
+                          }
+                          placeholder="TPG-01"
+                          className="min-h-[44px] w-full rounded-xl border border-zinc-300 bg-white px-3 text-base text-zinc-900 focus:border-emerald-600 focus:outline-none"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="mb-1.5 block text-sm font-medium text-zinc-700">
+                          ID bahan masuk (D-09)
+                        </label>
+                        <input
+                          type="number"
+                          min={1}
+                          value={row.id_bahan_masuk}
+                          onChange={(e) =>
+                            updateMaterialRow(
+                              index,
+                              'id_bahan_masuk',
+                              e.target.value,
+                            )
+                          }
+                          placeholder="Opsional"
+                          className="min-h-[44px] w-full rounded-xl border border-zinc-300 bg-white px-3 text-base text-zinc-900 focus:border-emerald-600 focus:outline-none"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="grid gap-4 sm:grid-cols-2">
+                      <div>
+                        <label className="mb-1.5 block text-sm font-medium text-zinc-700">
+                          Jumlah terpakai
+                        </label>
+                        <input
+                          type="number"
+                          step="0.01"
+                          min={0}
+                          required
+                          value={row.jumlah_terpakai}
+                          onChange={(e) =>
+                            updateMaterialRow(
+                              index,
+                              'jumlah_terpakai',
+                              e.target.value,
+                            )
+                          }
+                          placeholder="0"
+                          className="min-h-[44px] w-full rounded-xl border border-zinc-300 bg-white px-3 text-base text-zinc-900 focus:border-emerald-600 focus:outline-none"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="mb-1.5 block text-sm font-medium text-zinc-700">
+                          Jumlah rusak
+                        </label>
+                        <input
+                          type="number"
+                          step="0.01"
+                          min={0}
+                          value={row.jumlah_rusak}
+                          onChange={(e) =>
+                            updateMaterialRow(
+                              index,
+                              'jumlah_rusak',
+                              e.target.value,
+                            )
+                          }
+                          className="min-h-[44px] w-full rounded-xl border border-zinc-300 bg-white px-3 text-base text-zinc-900 focus:border-emerald-600 focus:outline-none"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+
+          {/* Aksi bawah */}
+          <div className="flex flex-col-reverse gap-3 p-6 sm:flex-row sm:justify-end sm:px-8">
+            <Link
+              href="/batches"
+              className="inline-flex min-h-[44px] w-full items-center justify-center rounded-full border border-zinc-300 bg-white px-6 text-base font-medium text-zinc-900 transition hover:bg-zinc-50 sm:w-auto"
+            >
+              Batal
+            </Link>
+            <button
+              type="submit"
+              disabled={submitting}
+              className="inline-flex min-h-[44px] w-full items-center justify-center rounded-full bg-emerald-700 px-6 text-base font-semibold text-white transition hover:bg-emerald-800 disabled:opacity-60 sm:w-auto"
+            >
+              {submitting ? 'Menyimpan...' : 'Simpan Batch'}
+            </button>
+          </div>
+        </form>
+      </main>
+    </div>
+  );
+}
