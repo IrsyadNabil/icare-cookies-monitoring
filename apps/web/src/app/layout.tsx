@@ -45,15 +45,9 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-<<<<<<< HEAD
     <html lang="id" className={satoshi.variable}>
       <body className="min-h-screen bg-[#f6f8f6] text-[#1d1d1f] antialiased">
         <QueryProvider>{children}</QueryProvider>
-=======
-    <html lang="id" className={plusJakartaSans.variable}>
-      <body className="min-h-screen bg-[#f5f7f5] text-slate-900 antialiased">
-        {children}
->>>>>>> main
       </body>
     </html>
   );

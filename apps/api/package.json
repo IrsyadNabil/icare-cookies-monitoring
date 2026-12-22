@@ -22,31 +22,21 @@
     "test:e2e": "jest --config ./test/jest-e2e.json"
   },
   "dependencies": {
-<<<<<<< HEAD
     "@cookies/shared": "*",
-=======
-    "@cookies/shared": "0.0.0",
->>>>>>> main
     "@nestjs/common": "^11.0.1",
     "@nestjs/core": "^11.0.1",
     "@nestjs/passport": "^11.0.5",
     "@nestjs/platform-express": "^11.0.1",
-<<<<<<< HEAD
     "@nestjs/throttler": "^6.8.0",
     "bcryptjs": "^3.0.3",
+    "exceljs": "^4.4.0",
     "express-session": "^1.19.0",
     "passport": "^0.7.0",
     "passport-local": "^1.0.0",
-    "reflect-metadata": "^0.2.2",
-    "rxjs": "^7.8.1",
-    "zod": "^3.25.76"
-=======
-    "exceljs": "^4.4.0",
     "pdfmake": "^0.2.20",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.1",
-    "zod": "^3.24.0"
->>>>>>> main
+    "zod": "^3.25.76"
   },
   "devDependencies": {
     "@eslint/eslintrc": "^3.2.0",
@@ -59,12 +49,9 @@
     "@types/express-session": "^1.19.0",
     "@types/jest": "^30.0.0",
     "@types/node": "^24.0.0",
-<<<<<<< HEAD
     "@types/passport": "^1.0.17",
     "@types/passport-local": "^1.0.38",
-=======
     "@types/pdfmake": "^0.2.13",
->>>>>>> main
     "@types/supertest": "^7.0.0",
     "eslint": "^9.18.0",
     "eslint-config-prettier": "^10.0.1",
