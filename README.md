@@ -29,16 +29,3 @@ packages/shared   tipe dan skema bersama
 prisma            schema.prisma (15 tabel)
 docs              requirement dan pembagian tugas
 ```
-
-## Cara kerja tim
-1. `git switch -c fitur/nama-fitur` dari `main` terbaru.
-2. Commit kecil, lalu buka Pull Request ke `main`. Direview Albert.
-3. Gabungkan setiap hari.
-4. Perubahan `schema.prisma` hanya lewat Albert.
-5. Jangan commit file `.env`.
-
-## Hari 1 (bersama, sebelum coding fitur)
-- [ ] Sepakati skema, termasuk `password_hash` dan perlu tidaknya `id_bahan_masuk` (D-09)
-- [ ] Commit migrasi pertama dan data awal dari Contoh Data
-- [ ] Sepakati kontrak API
-- [ ] Komponen UI dasar, login tiruan, fungsi hitung sisa stok (R-01)
