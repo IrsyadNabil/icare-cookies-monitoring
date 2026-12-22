@@ -21,6 +21,7 @@ interface StockItem {
   penyesuaian: number;
   sisa: number;
   stok_minimum: number;
+  terakhir_diubah: string | null;
 }
 
 // Bentuk data sama persis dengan yang dikirim API
@@ -33,6 +34,15 @@ interface BatchReconciliation {
   selisih: number;
 }
 
+// Jumlah baris sebelum tombol "Tampilkan semua" ditekan
+const BARIS_AWAL = 5;
+
+type Urutan = 'terbaru' | 'terlama' | 'nama' | 'nama-za' | 'sedikit';
+
+// Waktu terakhir diubah dalam angka, supaya bisa dibandingkan
+const waktuUbah = (item: StockItem) =>
+  item.terakhir_diubah ? new Date(item.terakhir_diubah).getTime() : 0;
+
 const CARD_SHADOW =
   'shadow-[0_4px_16px_-2px_rgba(23,43,39,0.09),0_1px_4px_-1px_rgba(23,43,39,0.05)]';
 
@@ -42,6 +52,10 @@ export default function KemasanLabelPage() {
   const [batches, setBatches] = useState<BatchReconciliation[]>([]);
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<FilterType>('all');
+  const [urutan, setUrutan] = useState<Urutan>('terbaru');
+  const [rentang, setRentang] = useState('semua'); // 'semua' atau jumlah hari
+  const [filterTerbuka, setFilterTerbuka] = useState(false);
+  const [tampilSemua, setTampilSemua] = useState(false);
   const [riwayatItem, setRiwayatItem] = useState<StockItem | null>(null);
   const [drawer, setDrawer] = useState<DrawerMode>(null);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
@@ -114,11 +128,28 @@ export default function KemasanLabelPage() {
       item.nama.toLowerCase().includes(search.toLowerCase()) ||
       item.kode.toLowerCase().includes(search.toLowerCase());
     if (!matchSearch) return false;
+    if (rentang !== 'semua') {
+      // Hari ini dihitung sebagai hari pertama
+      const batas = new Date();
+      batas.setHours(0, 0, 0, 0);
+      batas.setDate(batas.getDate() - (Number(rentang) - 1));
+      if (waktuUbah(item) < batas.getTime()) return false;
+    }
     if (filter === 'kemasan') return item.jenis === 'kemasan';
     if (filter === 'label') return item.jenis === 'label';
     if (filter === 'low') return item.sisa < item.stok_minimum;
     return true;
   });
+
+  const urutanItems = [...filteredItems].sort((a, b) => {
+    if (urutan === 'nama') return a.nama.localeCompare(b.nama, 'id');
+    if (urutan === 'nama-za') return b.nama.localeCompare(a.nama, 'id');
+    if (urutan === 'sedikit') return a.sisa - b.sisa;
+    if (urutan === 'terlama') return waktuUbah(a) - waktuUbah(b);
+    return waktuUbah(b) - waktuUbah(a);
+  });
+
+  const itemsTampil = tampilSemua ? urutanItems : urutanItems.slice(0, BARIS_AWAL);
 
   function openDrawer(mode: DrawerMode, kode?: string) {
     setSelectedKode(kode ?? items[0]?.kode ?? '');
@@ -444,13 +475,90 @@ export default function KemasanLabelPage() {
               </div>
 
               <div className="flex flex-wrap items-center gap-2.5">
+                <div className="relative w-full sm:w-64">
+                  <svg
+                    className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#556B65] pointer-events-none"
+                    width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"
+                  >
+                    <circle cx="11" cy="11" r="7" />
+                    <path d="M20 20l-4-4" />
+                  </svg>
                 <input
                   type="search"
                   placeholder="Cari material..."
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
-                  className="w-full sm:w-64 px-4 py-2 text-base rounded-xl border border-[#E1E8E4] bg-white text-[#172B27] placeholder:text-[#556B65] shadow-sm focus:outline-none focus:ring-2 focus:ring-[#07966D]"
+                  className="w-full pl-11 pr-4 py-2 text-base rounded-xl border border-[#E1E8E4] bg-white text-[#172B27] placeholder:text-[#556B65] shadow-sm focus:outline-none focus:ring-2 focus:ring-[#07966D]"
                 />
+                </div>
+                <div className="relative">
+                  {/* Tombol ikon filter. Berwarna hijau kalau pilihannya bukan bawaan */}
+                  <button
+                    type="button"
+                    aria-label="Filter dan urutan"
+                    title="Filter dan urutan"
+                    aria-expanded={filterTerbuka}
+                    onClick={() => setFilterTerbuka(!filterTerbuka)}
+                    className={`w-11 h-11 flex items-center justify-center rounded-xl border shadow-sm ${
+                      urutan !== 'terbaru' || rentang !== 'semua'
+                        ? 'bg-[#075B46] border-[#075B46] text-white'
+                        : 'bg-white border-[#E1E8E4] text-[#172B27]'
+                    }`}
+                  >
+                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+                      <path d="M4 6h16M7 12h10M10 18h4" />
+                    </svg>
+                  </button>
+
+                  {filterTerbuka && (
+                    <div className={`absolute left-0 sm:left-auto sm:right-0 mt-2 z-20 w-72 bg-white rounded-xl border border-[#E1E8E4] p-4 space-y-4 ${CARD_SHADOW}`}>
+                      <label className="block text-base font-semibold">
+                        Urutan
+                        <select
+                          value={urutan}
+                          onChange={(e) => setUrutan(e.target.value as Urutan)}
+                          className="mt-1 w-full px-3 py-2 font-normal rounded-lg border border-[#E1E8E4]"
+                        >
+                          <option value="terbaru">Terbaru diubah</option>
+                          <option value="terlama">Terlama diubah</option>
+                          <option value="sedikit">Sisa paling sedikit</option>
+                          <option value="nama">Nama A–Z</option>
+                          <option value="nama-za">Nama Z–A</option>
+                        </select>
+                      </label>
+                      <label className="block text-base font-semibold">
+                        Waktu diubah
+                        <select
+                          value={rentang}
+                          onChange={(e) => setRentang(e.target.value)}
+                          className="mt-1 w-full px-3 py-2 font-normal rounded-lg border border-[#E1E8E4]"
+                        >
+                          <option value="semua">Kapan saja</option>
+                          <option value="1">Hari ini</option>
+                          <option value="7">7 hari terakhir</option>
+                          <option value="30">30 hari terakhir</option>
+                        </select>
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setUrutan('terbaru');
+                          setRentang('semua');
+                        }}
+                        className="w-full py-2 rounded-lg border border-[#075B46] text-[#075B46] text-base font-semibold hover:bg-gray-100 transition-colors cursor-pointer"
+                      >
+                        Reset filter
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setFilterTerbuka(false)}
+                        className="w-full py-2 rounded-lg border border-[#075B46] text-[#075B46] text-base font-semibold hover:bg-[#07966D] hover:border-[#07966D] hover:text-white transition-colors cursor-pointer"
+                       >
+                        Selesai
+                      </button>
+                    </div>
+                  )}
+                </div>
                 {canManageMaster && (
                   <button
                     type="button"
@@ -466,9 +574,9 @@ export default function KemasanLabelPage() {
             <div
               className={`bg-white rounded-2xl border border-[#E1E8E4] ${CARD_SHADOW} overflow-hidden`}
             >
-              <div className="overflow-x-auto">
+              <div className={`overflow-auto ${tampilSemua ? 'max-h-[70vh]' : ''}`}>
                 <table className="w-full min-w-[1000px] border-collapse">
-                  <thead>
+                  <thead className="sticky top-0 z-10">
                     <tr className="border-b border-[#E1E8E4] text-sm font-bold uppercase tracking-wider text-[#556B65] bg-[#F5F7F5]">
                       <th className="py-4 px-2 xl:px-4 text-center">Material</th>
                       <th className="py-4 px-2 xl:px-4 text-center">Masuk</th>
@@ -481,7 +589,7 @@ export default function KemasanLabelPage() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#E1E8E4] text-base">
-                    {filteredItems.map((item) => {
+                    {itemsTampil.map((item) => {
                       const sisa = item.sisa;
                       const isLow = sisa < item.stok_minimum;
                       return (
@@ -566,6 +674,36 @@ export default function KemasanLabelPage() {
                   </tbody>
                 </table>
               </div>
+              {items.length > 0 && filteredItems.length === 0 && (
+                <div className="py-8 px-6 text-center">
+                  <p className="text-base">Tidak ada barang yang cocok.</p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSearch('');
+                      setFilter('all');
+                      setRentang('semua');
+                    }}
+                    className="mt-3 px-4 py-2 rounded-xl border border-[#075B46] text-[#075B46] text-base font-semibold"
+                  >
+                    Tampilkan semua barang
+                  </button>
+                </div>
+              )}
+              {filteredItems.length > BARIS_AWAL && (
+                <div className="border-t border-[#E1E8E4] p-3 flex flex-wrap items-center justify-center gap-3">
+                  <span className="text-base text-[#556B65]">
+                    Menampilkan {itemsTampil.length} dari {filteredItems.length} barang
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setTampilSemua(!tampilSemua)}
+                    className="px-4 py-2 rounded-xl border border-[#075B46] text-[#075B46] text-base font-semibold"
+                  >
+                    {tampilSemua ? 'Tampilkan sedikit' : 'Tampilkan semua'}
+                  </button>
+                </div>
+              )}
               {items.length === 0 && (
                 <div className="py-12 px-6 text-center">
                   <p className="text-lg font-semibold">Belum ada barang</p>

@@ -52,16 +52,39 @@ export class KemasanLabelService {
   }
 
   async getStockSummary() {
-    const [kemasanList, labelList, pemakaianList, penyesuaianList] = await Promise.all([
+    const [kemasanList, labelList, pemakaianList, penyesuaianList, logs] = await Promise.all([
       this.prisma.masterKemasan.findMany({ include: { masuk: true } }),
       this.prisma.masterLabel.findMany({ include: { masuk: true } }),
       this.prisma.pemakaianMaterialBatch.findMany({
         where: { jenis: { in: ['kemasan', 'label'] } },
+        include: { batch: true },
       }),
       this.prisma.penyesuaianStok.findMany({
         where: { jenis_item: { in: ['kemasan', 'label'] } },
       }),
+      this.prisma.logAktivitas.findMany(),
     ]);
+
+    // Kapan stok satu barang terakhir berubah (null kalau belum pernah)
+    const terakhirDiubah = (jenis: string, kode: string, tanggalMasuk: Date[]) => {
+      const semua = [
+        ...tanggalMasuk,
+        ...penyesuaianList
+          .filter((a) => a.jenis_item === jenis && a.kode_item === kode)
+          .map((a) => a.tanggal),
+        ...pemakaianList
+          .filter((p) => p.jenis === jenis && p.kode_material === kode)
+          .map((p) => p.batch.tanggal_produksi),
+        ...logs
+          .filter(
+            (l) =>
+              l.aksi.endsWith(jenis.toUpperCase()) &&
+              (l.data_baru as { kode?: string } | null)?.kode === kode,
+          )
+          .map((l) => l.waktu),
+      ];
+      return semua.length ? new Date(Math.max(...semua.map((t) => t.getTime()))) : null;
+    };
 
     const kemasanItems = kemasanList.map((k) => {
       const totalMasuk = k.masuk.reduce((sum, m) => sum + Number(m.jumlah), 0);
@@ -82,6 +105,7 @@ export class KemasanLabelService {
         kode: k.kode_kemasan,
         nama: k.nama_ukuran,
         jenis: 'kemasan' as const,
+        terakhir_diubah: terakhirDiubah('kemasan', k.kode_kemasan, k.masuk.map((m) => m.tanggal)),
         satuan: k.satuan,
         masuk: totalMasuk,
         terpakai,
@@ -113,6 +137,7 @@ export class KemasanLabelService {
         nama: l.nama_varian,
         ukuran: l.ukuran,
         jenis: 'label' as const,
+        terakhir_diubah: terakhirDiubah('label', l.kode_label, l.masuk.map((m) => m.tanggal)),
         satuan: 'pcs',
         masuk: totalMasuk,
         terpakai,
