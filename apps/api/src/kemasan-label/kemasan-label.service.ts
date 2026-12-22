@@ -127,6 +127,67 @@ export class KemasanLabelService {
     return [...kemasanItems, ...labelItems];
   }
 
+  // Semua perubahan stok satu barang, yang terbaru di atas
+  async getHistory(jenis: 'kemasan' | 'label', kode: string) {
+    const [masuk, koreksi, pemakaian] = await Promise.all([
+      jenis === 'kemasan'
+        ? this.prisma.kemasanMasuk.findMany({ where: { kode_kemasan: kode } })
+        : this.prisma.labelMasuk.findMany({ where: { kode_label: kode } }),
+      this.prisma.penyesuaianStok.findMany({ where: { jenis_item: jenis, kode_item: kode } }),
+      this.prisma.pemakaianMaterialBatch.findMany({
+        where: { jenis, kode_material: kode },
+        include: { batch: true },
+      }),
+    ]);
+
+    // Jam dan peran pencatat diambil dari log aktivitas
+    const logs = await this.prisma.logAktivitas.findMany({
+      where: {
+        aksi: { in: [`STOK_MASUK_${jenis.toUpperCase()}`, `PENYESUAIAN_STOK_${jenis.toUpperCase()}`] },
+      },
+    });
+    const cariLog = (awalan: string, id: number) => {
+      const log = logs.find(
+        (l) => l.aksi.startsWith(awalan) && (l.data_baru as { id?: number } | null)?.id === id,
+      );
+      return {
+        waktu: log?.waktu ?? null,
+        oleh: (log?.data_baru as { peran?: string } | null)?.peran ?? null,
+      };
+    };
+
+    const riwayat = [
+      ...masuk.map((m) => ({
+        tanggal: m.tanggal,
+        jenis: 'Stok masuk',
+        jumlah: Number(m.jumlah),
+        keterangan: m.catatan ?? '',
+        ...cariLog('STOK_MASUK', m.id),
+      })),
+      ...koreksi.map((k) => ({
+        tanggal: k.tanggal,
+        jenis: 'Hitung ulang',
+        jumlah: Number(k.selisih),
+        keterangan: k.alasan,
+        ...cariLog('PENYESUAIAN', k.id),
+      })),
+      ...pemakaian.map((p) => ({
+        tanggal: p.batch.tanggal_produksi,
+        jenis: 'Dipakai produksi',
+        jumlah: -(Number(p.jumlah_terpakai) + Number(p.jumlah_rusak)),
+        keterangan: `${p.kode_batch} (rusak ${Number(p.jumlah_rusak)})`,
+        waktu: null,
+        oleh: null,
+      })),
+    ];
+
+    return riwayat.sort(
+      (a, b) =>
+        b.tanggal.getTime() - a.tanggal.getTime() ||
+        (b.waktu?.getTime() ?? 0) - (a.waktu?.getTime() ?? 0),
+    );
+  }
+
   async getReconciliation() {
     const batches = await this.prisma.batchProduksi.findMany({
       include: {
@@ -197,37 +258,38 @@ export class KemasanLabelService {
     if (!jumlah || jumlah <= 0) {
       throw new BadRequestException('Jumlah masuk harus lebih dari 0.');
     }
-    const tanggal = dto.tanggal ? new Date(dto.tanggal) : new Date();
-    const dicatatOleh = dto.dicatat_oleh ?? 1;
 
-    if (dto.jenis === 'kemasan') {
-      const exists = await this.prisma.masterKemasan.findUnique({
-        where: { kode_kemasan: dto.kode },
-      });
-      if (!exists) throw new NotFoundException(`Master kemasan ${dto.kode} tidak ditemukan.`);
-      return this.prisma.kemasanMasuk.create({
-        data: {
-          tanggal,
-          kode_kemasan: dto.kode,
-          jumlah,
-          catatan: dto.catatan || null,
-          dicatat_oleh: dicatatOleh,
-        },
-      });
+    const where =
+      dto.jenis === 'kemasan'
+        ? this.prisma.masterKemasan.findUnique({ where: { kode_kemasan: dto.kode } })
+        : this.prisma.masterLabel.findUnique({ where: { kode_label: dto.kode } });
+    if (!(await where)) {
+      throw new NotFoundException(`Item ${dto.jenis} ${dto.kode} tidak ditemukan.`);
     }
 
-    const exists = await this.prisma.masterLabel.findUnique({
-      where: { kode_label: dto.kode },
-    });
-    if (!exists) throw new NotFoundException(`Master label ${dto.kode} tidak ditemukan.`);
-    return this.prisma.labelMasuk.create({
-      data: {
-        tanggal,
-        kode_label: dto.kode,
-        jumlah,
-        catatan: dto.catatan || null,
-        dicatat_oleh: dicatatOleh,
-      },
+    const data = {
+      tanggal: dto.tanggal ? new Date(dto.tanggal) : new Date(),
+      jumlah,
+      catatan: dto.catatan || null,
+      dicatat_oleh: dto.dicatat_oleh ?? 1,
+    };
+
+    // Simpan stok masuk dan catatan log (jam + peran) sekaligus
+    return this.prisma.$transaction(async (tx) => {
+      const masuk =
+        dto.jenis === 'kemasan'
+          ? await tx.kemasanMasuk.create({ data: { ...data, kode_kemasan: dto.kode } })
+          : await tx.labelMasuk.create({ data: { ...data, kode_label: dto.kode } });
+
+      await tx.logAktivitas.create({
+        data: {
+          pengguna: data.dicatat_oleh,
+          aksi: `STOK_MASUK_${dto.jenis.toUpperCase()}`,
+          data_baru: { id: masuk.id, kode: dto.kode, jumlah, peran: role },
+        },
+      });
+
+      return masuk;
     });
   }
 
@@ -270,7 +332,13 @@ export class KemasanLabelService {
           pengguna: dicatatOleh,
           aksi: `PENYESUAIAN_STOK_${dto.jenis.toUpperCase()}`,
           data_lama: { kode: dto.kode, sisa: current.sisa },
-          data_baru: { kode: dto.kode, sisa: current.sisa + selisih, alasan: dto.alasan.trim() },
+          data_baru: {
+            id: adj.id,
+            peran: role,
+            kode: dto.kode,
+            sisa: current.sisa + selisih,
+            alasan: dto.alasan.trim(),
+          },
         },
       });
 

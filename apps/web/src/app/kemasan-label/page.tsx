@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import { ambilData, kirimData, hariIni } from './api';
+import Riwayat from './riwayat';
 
 type ItemType = 'kemasan' | 'label';
 type FilterType = 'all' | 'kemasan' | 'label' | 'low';
@@ -41,6 +42,7 @@ export default function KemasanLabelPage() {
   const [batches, setBatches] = useState<BatchReconciliation[]>([]);
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<FilterType>('all');
+  const [riwayatItem, setRiwayatItem] = useState<StockItem | null>(null);
   const [drawer, setDrawer] = useState<DrawerMode>(null);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
 
@@ -306,9 +308,12 @@ export default function KemasanLabelPage() {
           <div className="flex items-center gap-3">
             <button
               onClick={() => setMobileNavOpen(true)}
-              className="lg:hidden text-base font-medium px-3 py-1.5 rounded-lg border border-[#E1E8E4]"
+              aria-label="Buka menu"
+              className="lg:hidden w-11 h-11 flex items-center justify-center rounded-lg border border-[#E1E8E4]"
             >
-              Menu
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+                <path d="M4 6h16M4 12h16M4 18h16" />
+              </svg>
             </button>
             <h1 className="text-xl font-bold tracking-tight text-[#172B27]">
               Kemasan &amp; Label
@@ -332,7 +337,7 @@ export default function KemasanLabelPage() {
           </div>
         </header>
 
-        <main className="flex-1 px-4 sm:px-8 py-7 flex flex-col gap-6 max-w-[1160px] w-full mx-auto">
+        <main className="flex-1 px-4 sm:px-8 py-7 flex flex-col gap-6 w-full">
           {toast && (
             <div
               className={`px-4 py-3 rounded-xl text-base font-medium flex items-center justify-between border ${
@@ -374,7 +379,7 @@ export default function KemasanLabelPage() {
                           onClick={() => openDrawer('masuk', item.kode)}
                           className="px-4 py-2 rounded-xl bg-[#075B46] text-white text-base font-semibold hover:bg-[#07966D] transition-colors shrink-0 self-start sm:self-auto"
                         >
-                          + Stok Masuk
+                          + Stok
                         </button>
                       )}
                     </div>
@@ -465,14 +470,14 @@ export default function KemasanLabelPage() {
                 <table className="w-full border-collapse">
                   <thead>
                     <tr className="border-b border-[#E1E8E4] text-sm font-bold uppercase tracking-wider text-[#556B65] bg-[#F5F7F5]">
-                      <th className="py-4 px-4 text-center">Material</th>
-                      <th className="py-4 px-4 text-center">Masuk</th>
-                      <th className="py-4 px-4 text-center">Terpakai</th>
-                      <th className="py-4 px-4 text-center">Rusak</th>
-                      <th className="py-4 px-4 text-center">Sisa</th>
-                      <th className="py-4 px-4 text-center">Minimum</th>
-                      <th className="py-4 px-4 text-center">Status</th>
-                      {canInputMasuk && <th className="py-4 px-4 text-center">Aksi</th>}
+                      <th className="py-4 px-2 xl:px-4 text-center">Material</th>
+                      <th className="hidden xl:table-cell py-4 px-2 xl:px-4 text-center">Masuk</th>
+                      <th className="hidden xl:table-cell py-4 px-2 xl:px-4 text-center">Terpakai</th>
+                      <th className="hidden xl:table-cell py-4 px-2 xl:px-4 text-center">Rusak</th>
+                      <th className="py-4 px-2 xl:px-4 text-center">Sisa</th>
+                      <th className="hidden xl:table-cell py-4 px-2 xl:px-4 text-center">Minimum</th>
+                      <th className="hidden md:table-cell py-4 px-2 xl:px-4 text-center">Status</th>
+                      <th className="py-4 px-2 xl:px-4 text-center">Aksi</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#E1E8E4] text-base">
@@ -482,30 +487,48 @@ export default function KemasanLabelPage() {
                       return (
                         <tr
                           key={item.kode}
-                          className="hover:bg-[#F5F7F5]/60 transition-colors"
+                          className="hover:bg-gray-100 transition-colors"
                         >
-                          <td className="py-5 px-4 text-center">
-                            <div className="font-semibold text-[#172B27]">{item.nama}</div>
-                            <div className="font-mono text-sm text-[#556B65] mt-0.5">
-                              {item.kode}
+                          <td className="py-5 px-2 xl:px-4 text-center">
+                            <div
+                              className={`font-semibold ${
+                                item.jenis === 'kemasan' ? 'text-[#172B27]' : 'text-[#075B46]'
+                              }`}
+                            >
+                              {item.nama}
                             </div>
+                            <span
+                              className={`text-sm font-semibold ${
+                                item.jenis === 'kemasan' ? 'text-[#556B65]' : 'text-[#075B46]'
+                              }`}
+                            >
+                              {item.jenis === 'kemasan' ? 'Kemasan' : 'Label'} · {item.kode}
+                            </span>
+                            {/* Ringkasan pengganti kolom yang disembunyikan */}
+                            <div className="xl:hidden text-sm text-[#556B65] mt-1">
+                              Masuk {item.masuk} · Terpakai {item.terpakai} · Rusak {item.rusak} · Min{' '}
+                              {item.stok_minimum}
+                            </div>
+                            {isLow && (
+                              <div className="md:hidden text-sm font-semibold mt-1">Stok menipis</div>
+                            )}
                           </td>
-                          <td className="py-5 px-4 text-center tabular-nums text-[#172B27] whitespace-nowrap">
+                          <td className="hidden xl:table-cell py-5 px-2 xl:px-4 text-center tabular-nums text-[#172B27] whitespace-nowrap">
                             {item.masuk}
                           </td>
-                          <td className="py-5 px-4 text-center tabular-nums text-[#172B27] whitespace-nowrap">
+                          <td className="hidden xl:table-cell py-5 px-2 xl:px-4 text-center tabular-nums text-[#172B27] whitespace-nowrap">
                             {item.terpakai}
                           </td>
-                          <td className="py-5 px-4 text-center tabular-nums text-[#556B65] whitespace-nowrap">
+                          <td className="hidden xl:table-cell py-5 px-2 xl:px-4 text-center tabular-nums text-[#556B65] whitespace-nowrap">
                             {item.rusak}
                           </td>
-                          <td className="py-5 px-4 text-center tabular-nums font-bold text-[#172B27] whitespace-nowrap">
+                          <td className="py-5 px-2 xl:px-4 text-center tabular-nums font-bold text-[#172B27] whitespace-nowrap">
                             {sisa} {item.satuan}
                           </td>
-                          <td className="py-5 px-4 text-center tabular-nums text-[#556B65] whitespace-nowrap">
+                          <td className="hidden xl:table-cell py-5 px-2 xl:px-4 text-center tabular-nums text-[#556B65] whitespace-nowrap">
                             {item.stok_minimum} {item.satuan}
                           </td>
-                          <td className="py-5 px-4 text-center whitespace-nowrap">
+                          <td className="hidden md:table-cell py-5 px-2 xl:px-4 text-center whitespace-nowrap">
                             {isLow ? (
                               <span className="inline-flex items-center px-3 py-1 rounded-full bg-[#F5BD28] text-[#172B27] text-sm font-semibold whitespace-nowrap">
                                 Stok menipis
@@ -516,16 +539,15 @@ export default function KemasanLabelPage() {
                               </span>
                             )}
                           </td>
-                          {canInputMasuk && (
-                          <td className="py-5 px-4 text-center whitespace-nowrap">
-                            <div className="inline-flex items-center justify-center gap-2">
+                          <td className="py-5 px-2 text-center">
+                            <div className="flex flex-wrap items-center justify-center gap-2">
                               {canInputMasuk && (
                                 <button
                                   type="button"
                                   onClick={() => openDrawer('masuk', item.kode)}
                                   className="px-3.5 py-2 rounded-lg bg-[#075B46] text-white text-base font-semibold hover:bg-[#07966D] transition-colors whitespace-nowrap"
                                 >
-                                  + Stok Masuk
+                                  + Stok
                                 </button>
                               )}
                               {canAdjust && (
@@ -537,9 +559,15 @@ export default function KemasanLabelPage() {
                                   Hitung Ulang
                                 </button>
                               )}
+                              <button
+                                type="button"
+                                onClick={() => setRiwayatItem(item)}
+                                className="px-3.5 py-2 rounded-lg bg-[#F5F7F5] border border-[#075B46]/30 text-[#075B46] text-base font-semibold hover:bg-white transition-colors whitespace-nowrap"
+                              >
+                                Riwayat
+                              </button>
                             </div>
                           </td>
-                          )}
                         </tr>
                       );
                     })}
@@ -768,6 +796,8 @@ export default function KemasanLabelPage() {
           </div>
         </div>
       )}
+
+      {riwayatItem && <Riwayat item={riwayatItem} onClose={() => setRiwayatItem(null)} />}
     </div>
   );
 }

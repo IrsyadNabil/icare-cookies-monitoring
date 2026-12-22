@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Headers, Post } from '@nestjs/common';
+import { Body, Controller, Get, Headers, Param, Post } from '@nestjs/common';
 import { KemasanLabelService } from './kemasan-label.service';
 import type {
   CreateAdjustmentDto,
@@ -23,6 +23,11 @@ export class KemasanLabelController {
   @Get('stock')
   getStock() {
     return this.service.getStockSummary();
+  }
+
+  @Get('history/:jenis/:kode')
+  getHistory(@Param('jenis') jenis: string, @Param('kode') kode: string) {
+    return this.service.getHistory(jenis === 'label' ? 'label' : 'kemasan', kode);
   }
 
   @Get('reconciliation')
