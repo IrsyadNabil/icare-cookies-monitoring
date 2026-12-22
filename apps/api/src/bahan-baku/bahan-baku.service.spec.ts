@@ -20,7 +20,7 @@ describe('BahanBakuService & BahanBakuController (A-01 s.d. A-12)', () => {
   });
 
   it('A-10: returns monitoring balances matching Contoh Data', async () => {
-    const res = await service.getMonitoring();
+    const res = await service.getMonitoring({ referenceDate: '2026-11-23' });
     expect(res.summary.totalJenis).toBe(5);
 
     const byKode = new Map(res.items.map((i) => [i.kode_bahan, i]));

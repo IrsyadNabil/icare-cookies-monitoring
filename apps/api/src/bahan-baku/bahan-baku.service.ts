@@ -27,7 +27,6 @@ import type {
   UpdateMasterBahanDto,
 } from './bahan-baku.dto';
 
-const DEMO_REFERENCE_DATE = '2026-11-23';
 const DEFAULT_EXPIRY_WARNING_DAYS = 10;
 
 @Injectable()
@@ -51,9 +50,9 @@ export class BahanBakuService {
 
     const referenceDate =
       query?.referenceDate?.trim() ||
-      (this.prisma.useDemoMode
-        ? DEMO_REFERENCE_DATE
-        : new Date().toISOString().slice(0, 10));
+      new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta' }).format(
+        new Date(),
+      );
 
     return { warningDays, referenceDate };
   }

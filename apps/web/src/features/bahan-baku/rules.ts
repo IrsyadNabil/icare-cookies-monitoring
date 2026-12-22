@@ -11,7 +11,9 @@ import type {
   StockStatus,
 } from './types';
 
-export const REFERENCE_DATE = '2026-12-22';
+export const REFERENCE_DATE = new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'Asia/Jakarta',
+}).format(new Date());
 export const DEFAULT_EXPIRY_WARNING_DAYS = 30;
 
 /**

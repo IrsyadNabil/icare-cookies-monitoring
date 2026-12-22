@@ -53,6 +53,25 @@ import { StokMasukModal } from './StokMasukModal';
 import { TambahBahanModal } from './TambahBahanModal';
 import { TopHeader } from './TopHeader';
 
+function namaPengguna(id: number): string {
+  return DEMO_USERS.find((u) => u.id === id)?.nama ?? `Pengguna #${id}`;
+}
+
+function keteranganLog(data: Record<string, unknown> | null): string {
+  if (!data) return '-';
+  const kode = data.kode_bahan ?? data.kode_item ?? '';
+  const rincian = [
+    data.nama_bahan,
+    data.jumlah !== undefined && `jumlah ${formatNumberId(Number(data.jumlah))}`,
+    data.selisih !== undefined && `selisih ${formatSignedNumberId(Number(data.selisih))}`,
+    data.stok_minimum !== undefined &&
+      `stok minimum ${formatNumberId(Number(data.stok_minimum))}`,
+    data.sumber && `sumber ${data.sumber}`,
+    data.alasan,
+  ].filter(Boolean);
+  return `${kode}: ${rincian.join(', ')}`;
+}
+
 type ActiveModal =
   | null
   | { type: 'stok-masuk'; kodeBahan?: string }
@@ -67,6 +86,20 @@ type ActiveModal =
 export function BahanBakuWorkspace() {
   const [currentUser, setCurrentUser] = useState<PenggunaDemo>(DEMO_USERS[0]);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [dateLabel, setDateLabel] = useState('');
+
+  // Diisi di browser agar tidak beku di tanggal saat build
+  useEffect(() => {
+    setDateLabel(
+      new Intl.DateTimeFormat('id-ID', {
+        weekday: 'long',
+        day: 'numeric',
+        month: 'long',
+        year: 'numeric',
+        timeZone: 'Asia/Jakarta',
+      }).format(new Date()),
+    );
+  }, []);
 
   // State lokal fallback saat server API belum berjalan
   const [masterBahan, setMasterBahan] =
@@ -114,24 +147,20 @@ export function BahanBakuWorkspace() {
         })),
       );
       setApiNotifications(mon.notifications);
-      if (apiLogs.length > 0) {
-        setLogs(
-          apiLogs.map((l) => {
-            const matchedUser = DEMO_USERS.find((u) => u.id === l.pengguna);
-            return {
-              id: l.id,
-              waktu: l.waktu,
-              pengguna: l.pengguna,
-              nama_pengguna: matchedUser?.nama ?? `Pengguna #${l.pengguna}`,
-              peran_pengguna: matchedUser?.peran ?? 'OPERATOR',
-              aksi: l.aksi,
-              keterangan: `${l.aksi}: ${JSON.stringify(l.data_baru ?? {})}`,
-              data_lama: l.data_lama,
-              data_baru: l.data_baru,
-            };
-          }),
-        );
-      }
+      setLogs(
+        apiLogs.map((l) => ({
+          id: l.id,
+          waktu: l.waktu,
+          pengguna: l.pengguna,
+          nama_pengguna: namaPengguna(l.pengguna),
+          peran_pengguna:
+            DEMO_USERS.find((u) => u.id === l.pengguna)?.peran ?? 'OPERATOR',
+          aksi: l.aksi,
+          keterangan: keteranganLog(l.data_baru),
+          data_lama: l.data_lama,
+          data_baru: l.data_baru,
+        })),
+      );
     } catch {
       // Tetap gunakan data contoh in-memory lokal bila backend belum aktif
       setApiMode(null);
@@ -192,19 +221,23 @@ export function BahanBakuWorkspace() {
         : summaryRows.find((r) => r.kode_bahan === modal.kodeBahan) ?? null
       : null;
 
-  const detailPemakaian =
+    const activeDetail =
     modal?.type === 'detail' &&
-    apiDetail &&
-    apiDetail.summary.kode_bahan === modal.kodeBahan
-      ? apiDetail.riwayat_pemakaian
-      : pemakaian;
+    apiDetail?.summary.kode_bahan === modal.kodeBahan
+      ? apiDetail
+      : null;
 
-  const detailPenyesuaian =
-    modal?.type === 'detail' &&
-    apiDetail &&
-    apiDetail.summary.kode_bahan === modal.kodeBahan
-      ? apiDetail.riwayat_penyesuaian
-      : penyesuaian;
+  // Saat terhubung ke API, jangan pakai data contoh selagi detail dimuat
+  const detailPemakaian = apiMode
+    ? (activeDetail?.riwayat_pemakaian ?? [])
+    : pemakaian;
+
+  const detailPenyesuaian = apiMode
+    ? (activeDetail?.riwayat_penyesuaian ?? []).map((s) => ({
+        ...s,
+        nama_pencatat: namaPengguna(s.dicatat_oleh),
+      }))
+    : penyesuaian;
 
   const handleSaveStokMasuk = async (payload: {
     tanggal: string;
@@ -434,7 +467,7 @@ export function BahanBakuWorkspace() {
       <div className="flex min-w-0 flex-1 flex-col justify-between">
         <div>
           <TopHeader
-            dateLabel="Selasa, 22 Desember 2026"
+            dateLabel={dateLabel}
             notifications={notifications}
             onOpenMobileMenu={() => setMobileMenuOpen(true)}
             onOpenLoginModal={() => setModal({ type: 'login' })}
