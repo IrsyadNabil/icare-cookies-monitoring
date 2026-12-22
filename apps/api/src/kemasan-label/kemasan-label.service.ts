@@ -152,6 +152,7 @@ export class KemasanLabelService {
         kode_batch: b.kode_batch,
         tanggal_produksi: b.tanggal_produksi,
         produk: b.produk.nama_produk,
+        kode_kemasan: b.material.find((m) => m.jenis === 'kemasan')?.kode_material ?? null,
         kemasan_terisi: kemasanTerisi,
         label_terpakai: labelTerpakai,
         selisih,

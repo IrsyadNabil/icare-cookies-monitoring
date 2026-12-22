@@ -1,6 +1,7 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { ambilData, kirimData, hariIni } from './api';
 
 type ItemType = 'kemasan' | 'label';
 type FilterType = 'all' | 'kemasan' | 'label' | 'low';
@@ -17,84 +18,18 @@ interface StockItem {
   terpakai: number;
   rusak: number;
   penyesuaian: number;
-  stokMinimum: number;
+  sisa: number;
+  stok_minimum: number;
 }
 
+// Bentuk data sama persis dengan yang dikirim API
 interface BatchReconciliation {
-  kodeBatch: string;
-  tanggal: string;
+  kode_batch: string;
   produk: string;
-  kemasanKode: string;
-  kemasanTerisi: number;
-  labelTerpakai: number;
-}
-
-const INITIAL_ITEMS: StockItem[] = [
-  {
-    kode: 'KMS-01',
-    nama: 'Kemasan 250 g (Standing pouch)',
-    jenis: 'kemasan',
-    satuan: 'pcs',
-    masuk: 500,
-    terpakai: 320,
-    rusak: 5,
-    penyesuaian: 0,
-    stokMinimum: 100,
-  },
-  {
-    kode: 'KMS-02',
-    nama: 'Kemasan 500 g (Standing pouch)',
-    jenis: 'kemasan',
-    satuan: 'pcs',
-    masuk: 120,
-    terpakai: 45,
-    rusak: 0,
-    penyesuaian: 0,
-    stokMinimum: 100,
-  },
-  {
-    kode: 'LBL-01',
-    nama: 'Label cookies jagung',
-    jenis: 'label',
-    ukuran: '7 x 10 cm',
-    satuan: 'pcs',
-    masuk: 600,
-    terpakai: 320,
-    rusak: 10,
-    penyesuaian: 0,
-    stokMinimum: 100,
-  },
-];
-
-const INITIAL_RECONCILIATION: BatchReconciliation[] = [
-  {
-    kodeBatch: 'CKJ-261120-01',
-    tanggal: '20 Nov 2026',
-    produk: 'Cookies jagung 500 g',
-    kemasanKode: 'KMS-02',
-    kemasanTerisi: 45,
-    labelTerpakai: 45,
-  },
-  {
-    kodeBatch: 'CKJ-261116-01',
-    tanggal: '16 Nov 2026',
-    produk: 'Cookies jagung 250 g',
-    kemasanKode: 'KMS-01',
-    kemasanTerisi: 100,
-    labelTerpakai: 97,
-  },
-  {
-    kodeBatch: 'CKJ-261101-01',
-    tanggal: '01 Nov 2026',
-    produk: 'Cookies jagung 250 g',
-    kemasanKode: 'KMS-01',
-    kemasanTerisi: 150,
-    labelTerpakai: 150,
-  },
-];
-
-function hitungSisa(item: StockItem) {
-  return item.masuk - item.terpakai - item.rusak + item.penyesuaian;
+  kode_kemasan: string | null;
+  kemasan_terisi: number;
+  label_terpakai: number;
+  selisih: number;
 }
 
 const CARD_SHADOW =
@@ -102,21 +37,22 @@ const CARD_SHADOW =
 
 export default function KemasanLabelPage() {
   const [role, setRole] = useState<UserRole>('PENGURUS');
-  const [items, setItems] = useState<StockItem[]>(INITIAL_ITEMS);
+  const [items, setItems] = useState<StockItem[]>([]);
+  const [batches, setBatches] = useState<BatchReconciliation[]>([]);
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<FilterType>('all');
   const [drawer, setDrawer] = useState<DrawerMode>(null);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
 
   // Form states
-  const [selectedKode, setSelectedKode] = useState('KMS-02');
-  const [tanggal, setTanggal] = useState('2026-11-23');
+  const [selectedKode, setSelectedKode] = useState('');
+  const [tanggal, setTanggal] = useState(hariIni);
   const [jumlah, setJumlah] = useState('');
   const [catatan, setCatatan] = useState('');
 
   // Master form
   const [masterJenis, setMasterJenis] = useState<ItemType>('kemasan');
-  const [masterKode, setMasterKode] = useState('');
+  const [masterJumlah, setMasterJumlah] = useState('');
   const [masterNama, setMasterNama] = useState('');
   const [masterUkuran, setMasterUkuran] = useState('');
   const [masterMin, setMasterMin] = useState('100');
@@ -127,26 +63,64 @@ export default function KemasanLabelPage() {
   const canAdjust = role === 'ADMIN' || role === 'PENGURUS';
   const canManageMaster = role === 'ADMIN';
 
-  const lowItems = items.filter((i) => hitungSisa(i) < i.stokMinimum);
-  const diffBatches = INITIAL_RECONCILIATION.filter(
-    (b) => b.labelTerpakai !== b.kemasanTerisi
-  );
+  const lowItems = items.filter((i) => i.sisa < i.stok_minimum);
+  const diffBatches = batches.filter((b) => b.selisih !== 0);
   const hasAlerts = lowItems.length > 0 || diffBatches.length > 0;
 
+  // Ambil data terbaru dari database
+  async function muatData() {
+    try {
+      const [stok, rekonsiliasi] = await Promise.all([
+        ambilData<StockItem[]>('/stock'),
+        ambilData<BatchReconciliation[]>('/reconciliation'),
+      ]);
+      setItems(stok);
+      setBatches(rekonsiliasi);
+    } catch (error) {
+      tampilkanError(error);
+    }
+  }
+
+  // Jalankan sekali saat halaman dibuka
+  useEffect(() => {
+    muatData();
+  }, []);
+
+  function tampilkanError(error: unknown) {
+    setToast({ type: 'err', text: (error as Error).message });
+  }
+
+  // Dipakai oleh ketiga form: kirim, tutup drawer, lalu muat ulang data
+  async function simpan(path: string, data: object, pesanSukses: string) {
+    try {
+      await kirimData(path, role, data);
+      setDrawer(null);
+      setToast({ type: 'ok', text: pesanSukses });
+      await muatData();
+      return true;
+    } catch (error) {
+      tampilkanError(error);
+      return false;
+    }
+  }
+
+  // Jenis item yang sedang dipilih di form
+  const jenisTerpilih = items.find((i) => i.kode === selectedKode)?.jenis;
+
   const filteredItems = items.filter((item) => {
-    const sisa = hitungSisa(item);
     const matchSearch =
       item.nama.toLowerCase().includes(search.toLowerCase()) ||
       item.kode.toLowerCase().includes(search.toLowerCase());
     if (!matchSearch) return false;
     if (filter === 'kemasan') return item.jenis === 'kemasan';
     if (filter === 'label') return item.jenis === 'label';
-    if (filter === 'low') return sisa < item.stokMinimum;
+    if (filter === 'low') return item.sisa < item.stok_minimum;
     return true;
   });
 
   function openDrawer(mode: DrawerMode, kode?: string) {
-    if (kode) setSelectedKode(kode);
+    setSelectedKode(kode ?? items[0]?.kode ?? '');
+    setTanggal(hariIni());
     setJumlah('');
     setCatatan('');
     setDrawer(mode);
@@ -159,11 +133,11 @@ export default function KemasanLabelPage() {
       setToast({ type: 'err', text: 'Jumlah masuk harus lebih dari 0.' });
       return;
     }
-    setItems((prev) =>
-      prev.map((i) => (i.kode === selectedKode ? { ...i, masuk: i.masuk + qty } : i))
+    simpan(
+      '/receipts',
+      { jenis: jenisTerpilih, kode: selectedKode, tanggal, jumlah: qty, catatan },
+      `Stok masuk +${qty} pcs berhasil dicatat.`,
     );
-    setDrawer(null);
-    setToast({ type: 'ok', text: `Stok masuk +${qty} pcs berhasil dicatat.` });
   }
 
   function handleOpnameSubmit(e: React.FormEvent) {
@@ -177,45 +151,65 @@ export default function KemasanLabelPage() {
       setToast({ type: 'err', text: 'Alasan penyesuaian wajib diisi (Aturan R-10).' });
       return;
     }
-    const target = items.find((i) => i.kode === selectedKode);
-    if (!target) return;
-    if (hitungSisa(target) + delta < 0) {
-      setToast({ type: 'err', text: 'Ditolak (R-02): Sisa stok tidak boleh negatif.' });
-      return;
-    }
-    setItems((prev) =>
-      prev.map((i) => (i.kode === selectedKode ? { ...i, penyesuaian: i.penyesuaian + delta } : i))
+    // Aturan R-02 (stok tidak boleh negatif) diperiksa oleh API
+    simpan(
+      '/adjustments',
+      { jenis: jenisTerpilih, kode: selectedKode, tanggal, selisih: delta, alasan: catatan },
+      'Hasil hitung ulang berhasil disimpan.',
     );
-    setDrawer(null);
-    setToast({ type: 'ok', text: 'Hasil hitung ulang berhasil disimpan.' });
   }
 
-  function handleMasterSubmit(e: React.FormEvent) {
+  // Kode otomatis: KMS-01, KMS-02, ... atau LBL-01, LBL-02, ...
+  function buatKode(jenis: ItemType) {
+    const awalan = jenis === 'kemasan' ? 'KMS' : 'LBL';
+    const nomor = items
+      .filter((i) => i.jenis === jenis)
+      .map((i) => Number(i.kode.split('-')[1]) || 0);
+    return `${awalan}-${String(Math.max(0, ...nomor) + 1).padStart(2, '0')}`;
+  }
+
+  async function handleMasterSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (!masterKode.trim() || !masterNama.trim()) {
-      setToast({ type: 'err', text: 'Kode dan nama item wajib diisi.' });
+    const nama = masterNama.trim();
+    if (!nama) {
+      setToast({ type: 'err', text: 'Nama barang wajib diisi.' });
       return;
     }
-    setItems((prev) => [
-      ...prev,
-      {
-        kode: masterKode.trim().toUpperCase(),
-        nama: masterNama.trim(),
-        jenis: masterJenis,
-        ukuran: masterJenis === 'label' ? masterUkuran.trim() || '-' : undefined,
-        satuan: 'pcs',
-        masuk: 0,
-        terpakai: 0,
-        rusak: 0,
-        penyesuaian: 0,
-        stokMinimum: Math.max(0, Number(masterMin) || 0),
-      },
-    ]);
-    setMasterKode('');
-    setMasterNama('');
-    setMasterUkuran('');
-    setDrawer(null);
-    setToast({ type: 'ok', text: 'Master item baru berhasil ditambahkan.' });
+    const jumlahAwal = Number(masterJumlah) || 0;
+    if (jumlahAwal < 0) {
+      setToast({ type: 'err', text: 'Jumlah sekarang tidak boleh kurang dari 0.' });
+      return;
+    }
+
+    const kode = buatKode(masterJenis);
+    const stok_minimum = Math.max(0, Number(masterMin) || 0);
+    const data =
+      masterJenis === 'kemasan'
+        ? { kode_kemasan: kode, nama_ukuran: nama, stok_minimum }
+        : { kode_label: kode, nama_varian: nama, ukuran: masterUkuran, stok_minimum };
+
+    try {
+      // 1. Daftarkan barangnya
+      await kirimData(`/master/${masterJenis}`, role, data);
+      // 2. Kalau sudah punya stok, catat sebagai stok masuk pertama
+      if (jumlahAwal > 0) {
+        await kirimData('/receipts', role, {
+          jenis: masterJenis,
+          kode,
+          tanggal: hariIni(),
+          jumlah: jumlahAwal,
+          catatan: 'Stok awal',
+        });
+      }
+      setDrawer(null);
+      setToast({ type: 'ok', text: `${nama} sudah ditambahkan.` });
+      setMasterNama('');
+      setMasterUkuran('');
+      setMasterJumlah('');
+    } catch (error) {
+      tampilkanError(error);
+    }
+    await muatData();
   }
 
   return (
@@ -363,7 +357,7 @@ export default function KemasanLabelPage() {
               <h2 className="text-lg font-bold text-[#172B27] mb-3">Perlu dicek</h2>
               <div className="divide-y divide-[#F5BD28]/40">
                 {lowItems.map((item) => {
-                  const sisa = hitungSisa(item);
+                  const sisa = item.sisa;
                   return (
                     <div
                       key={item.kode}
@@ -372,7 +366,7 @@ export default function KemasanLabelPage() {
                       <div className="text-base text-[#172B27]">
                         <strong>{item.nama}</strong> stok menipis (sisa{' '}
                         <strong className="tabular-nums">{sisa}</strong> {item.satuan}, minimum{' '}
-                        <span className="tabular-nums">{item.stokMinimum}</span> {item.satuan}).
+                        <span className="tabular-nums">{item.stok_minimum}</span> {item.satuan}).
                       </div>
                       {canInputMasuk && (
                         <button
@@ -388,23 +382,23 @@ export default function KemasanLabelPage() {
                 })}
 
                 {diffBatches.map((b) => {
-                  const diff = b.labelTerpakai - b.kemasanTerisi;
+                  const diff = b.selisih;
                   return (
                     <div
-                      key={b.kodeBatch}
+                      key={b.kode_batch}
                       className="py-3 first:pt-0 last:pb-0 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
                     >
                       <div className="text-base text-[#172B27]">
-                        Batch <strong className="font-mono">{b.kodeBatch}</strong> ({b.produk})
+                        Batch <strong className="font-mono">{b.kode_batch}</strong> ({b.produk})
                         selisih label vs kemasan: kemasan{' '}
-                        <strong className="tabular-nums">{b.kemasanTerisi}</strong>, label{' '}
-                        <strong className="tabular-nums">{b.labelTerpakai}</strong> (selisih{' '}
+                        <strong className="tabular-nums">{b.kemasan_terisi}</strong>, label{' '}
+                        <strong className="tabular-nums">{b.label_terpakai}</strong> (selisih{' '}
                         <strong className="tabular-nums">{diff}</strong>).
                       </div>
                       {canAdjust && (
                         <button
                           type="button"
-                          onClick={() => openDrawer('opname', b.kemasanKode)}
+                          onClick={() => openDrawer('opname', b.kode_kemasan ?? undefined)}
                           className="px-4 py-2 rounded-xl bg-white border border-[#172B27]/25 text-[#172B27] text-base font-semibold hover:bg-[#F5F7F5] transition-colors shrink-0 self-start sm:self-auto"
                         >
                           Hitung Ulang
@@ -456,18 +450,9 @@ export default function KemasanLabelPage() {
                   <button
                     type="button"
                     onClick={() => openDrawer('master')}
-                    className="px-4 py-2 rounded-xl bg-white border border-[#E1E8E4] text-base font-semibold text-[#172B27] hover:bg-[#F5F7F5] shadow-sm transition-colors"
-                  >
-                    + Master
-                  </button>
-                )}
-                {canInputMasuk && (
-                  <button
-                    type="button"
-                    onClick={() => openDrawer('masuk')}
                     className="px-4 py-2 rounded-xl bg-[#075B46] text-white text-base font-semibold hover:bg-[#07966D] shadow-sm transition-colors"
                   >
-                    + Stok Masuk
+                    + Tambah Barang Baru
                   </button>
                 )}
               </div>
@@ -480,47 +465,47 @@ export default function KemasanLabelPage() {
                 <table className="w-full border-collapse">
                   <thead>
                     <tr className="border-b border-[#E1E8E4] text-sm font-bold uppercase tracking-wider text-[#556B65] bg-[#F5F7F5]">
-                      <th className="py-4 pl-6 pr-4 text-left">Material</th>
-                      <th className="py-4 px-4 text-right">Masuk</th>
-                      <th className="py-4 px-4 text-right">Terpakai</th>
-                      <th className="py-4 px-4 text-right">Rusak</th>
-                      <th className="py-4 px-4 text-right">Sisa</th>
-                      <th className="py-4 px-4 text-right">Minimum</th>
-                      <th className="py-4 px-4 text-left">Status</th>
-                      <th className="py-4 pl-4 pr-6 text-right">Aksi</th>
+                      <th className="py-4 px-4 text-center">Material</th>
+                      <th className="py-4 px-4 text-center">Masuk</th>
+                      <th className="py-4 px-4 text-center">Terpakai</th>
+                      <th className="py-4 px-4 text-center">Rusak</th>
+                      <th className="py-4 px-4 text-center">Sisa</th>
+                      <th className="py-4 px-4 text-center">Minimum</th>
+                      <th className="py-4 px-4 text-center">Status</th>
+                      {canInputMasuk && <th className="py-4 px-4 text-center">Aksi</th>}
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#E1E8E4] text-base">
                     {filteredItems.map((item) => {
-                      const sisa = hitungSisa(item);
-                      const isLow = sisa < item.stokMinimum;
+                      const sisa = item.sisa;
+                      const isLow = sisa < item.stok_minimum;
                       return (
                         <tr
                           key={item.kode}
                           className="hover:bg-[#F5F7F5]/60 transition-colors"
                         >
-                          <td className="py-5 pl-6 pr-4 text-left">
+                          <td className="py-5 px-4 text-center">
                             <div className="font-semibold text-[#172B27]">{item.nama}</div>
                             <div className="font-mono text-sm text-[#556B65] mt-0.5">
                               {item.kode}
                             </div>
                           </td>
-                          <td className="py-5 px-4 text-right tabular-nums text-[#172B27] whitespace-nowrap">
+                          <td className="py-5 px-4 text-center tabular-nums text-[#172B27] whitespace-nowrap">
                             {item.masuk}
                           </td>
-                          <td className="py-5 px-4 text-right tabular-nums text-[#172B27] whitespace-nowrap">
+                          <td className="py-5 px-4 text-center tabular-nums text-[#172B27] whitespace-nowrap">
                             {item.terpakai}
                           </td>
-                          <td className="py-5 px-4 text-right tabular-nums text-[#556B65] whitespace-nowrap">
+                          <td className="py-5 px-4 text-center tabular-nums text-[#556B65] whitespace-nowrap">
                             {item.rusak}
                           </td>
-                          <td className="py-5 px-4 text-right tabular-nums font-bold text-[#172B27] whitespace-nowrap">
+                          <td className="py-5 px-4 text-center tabular-nums font-bold text-[#172B27] whitespace-nowrap">
                             {sisa} {item.satuan}
                           </td>
-                          <td className="py-5 px-4 text-right tabular-nums text-[#556B65] whitespace-nowrap">
-                            {item.stokMinimum} {item.satuan}
+                          <td className="py-5 px-4 text-center tabular-nums text-[#556B65] whitespace-nowrap">
+                            {item.stok_minimum} {item.satuan}
                           </td>
-                          <td className="py-5 px-4 text-left whitespace-nowrap">
+                          <td className="py-5 px-4 text-center whitespace-nowrap">
                             {isLow ? (
                               <span className="inline-flex items-center px-3 py-1 rounded-full bg-[#F5BD28] text-[#172B27] text-sm font-semibold whitespace-nowrap">
                                 Stok menipis
@@ -531,15 +516,16 @@ export default function KemasanLabelPage() {
                               </span>
                             )}
                           </td>
-                          <td className="py-5 pl-4 pr-6 text-right whitespace-nowrap">
-                            <div className="inline-flex items-center justify-end gap-2">
+                          {canInputMasuk && (
+                          <td className="py-5 px-4 text-center whitespace-nowrap">
+                            <div className="inline-flex items-center justify-center gap-2">
                               {canInputMasuk && (
                                 <button
                                   type="button"
                                   onClick={() => openDrawer('masuk', item.kode)}
                                   className="px-3.5 py-2 rounded-lg bg-[#075B46] text-white text-base font-semibold hover:bg-[#07966D] transition-colors whitespace-nowrap"
                                 >
-                                  + Masuk
+                                  + Stok Masuk
                                 </button>
                               )}
                               {canAdjust && (
@@ -553,12 +539,29 @@ export default function KemasanLabelPage() {
                               )}
                             </div>
                           </td>
+                          )}
                         </tr>
                       );
                     })}
                   </tbody>
                 </table>
               </div>
+              {items.length === 0 && (
+                <div className="py-12 px-6 text-center">
+                  <p className="text-lg font-semibold">Belum ada barang</p>
+                  {canManageMaster ? (
+                    <button
+                      type="button"
+                      onClick={() => openDrawer('master')}
+                      className="mt-4 px-6 py-3 rounded-xl bg-[#075B46] text-white text-base font-semibold"
+                    >
+                      + Tambah Barang Baru
+                    </button>
+                  ) : (
+                    <p className="mt-2 text-base text-[#556B65]">Minta Admin menambahkan barang.</p>
+                  )}
+                </div>
+              )}
             </div>
           </section>
         </main>
@@ -572,7 +575,7 @@ export default function KemasanLabelPage() {
               <h2 className="text-lg font-bold text-[#172B27]">
                 {drawer === 'masuk' && 'Catat Stok Masuk'}
                 {drawer === 'opname' && 'Hitung Ulang Stok'}
-                {drawer === 'master' && 'Tambah Master Kemasan / Label'}
+                {drawer === 'master' && 'Tambah Barang Baru'}
               </h2>
               <button
                 onClick={() => setDrawer(null)}
@@ -585,21 +588,8 @@ export default function KemasanLabelPage() {
             <div className="p-6 flex-1 overflow-y-auto">
               {drawer === 'masuk' && (
                 <form onSubmit={handleMasukSubmit} className="space-y-4">
-                  <div>
-                    <label className="block text-base font-medium text-[#556B65] mb-1">
-                      Item Kemasan / Label
-                    </label>
-                    <select
-                      value={selectedKode}
-                      onChange={(e) => setSelectedKode(e.target.value)}
-                      className="w-full bg-[#F5F7F5] border border-[#E1E8E4] rounded-xl px-3 py-2.5 text-base"
-                    >
-                      {items.map((i) => (
-                        <option key={i.kode} value={i.kode}>
-                          {i.kode} — {i.nama}
-                        </option>
-                      ))}
-                    </select>
+                  <div className="text-lg font-bold">
+                    {items.find((i) => i.kode === selectedKode)?.nama}
                   </div>
                   <div>
                     <label className="block text-base font-medium text-[#556B65] mb-1">
@@ -699,30 +689,26 @@ export default function KemasanLabelPage() {
 
               {drawer === 'master' && (
                 <form onSubmit={handleMasterSubmit} className="space-y-4">
-                  <div>
-                    <label className="block text-base font-medium text-[#556B65] mb-1">Jenis</label>
-                    <select
-                      value={masterJenis}
-                      onChange={(e) => setMasterJenis(e.target.value as ItemType)}
-                      className="w-full bg-[#F5F7F5] border border-[#E1E8E4] rounded-xl px-3 py-2.5 text-base"
-                    >
-                      <option value="kemasan">Master Kemasan</option>
-                      <option value="label">Master Label</option>
-                    </select>
-                  </div>
-                  <div>
-                    <label className="block text-base font-medium text-[#556B65] mb-1">Kode</label>
-                    <input
-                      type="text"
-                      placeholder={masterJenis === 'kemasan' ? 'KMS-03' : 'LBL-02'}
-                      value={masterKode}
-                      onChange={(e) => setMasterKode(e.target.value)}
-                      className="w-full bg-[#F5F7F5] border border-[#E1E8E4] rounded-xl px-3 py-2.5 text-base font-mono"
-                    />
+                  <div className="grid grid-cols-2 gap-3">
+                    {(['kemasan', 'label'] as ItemType[]).map((jenis) => (
+                      <button
+                        key={jenis}
+                        type="button"
+                        aria-pressed={masterJenis === jenis}
+                        onClick={() => setMasterJenis(jenis)}
+                        className={`py-3 rounded-xl border text-base font-semibold ${
+                          masterJenis === jenis
+                            ? 'bg-[#075B46] border-[#075B46] text-white'
+                            : 'bg-white border-[#E1E8E4] text-[#172B27]'
+                        }`}
+                      >
+                        {jenis === 'kemasan' ? 'Kemasan' : 'Label'}
+                      </button>
+                    ))}
                   </div>
                   <div>
                     <label className="block text-base font-medium text-[#556B65] mb-1">
-                      Nama / Varian
+                      Nama Barang
                     </label>
                     <input
                       type="text"
@@ -748,7 +734,19 @@ export default function KemasanLabelPage() {
                   )}
                   <div>
                     <label className="block text-base font-medium text-[#556B65] mb-1">
-                      Stok Minimum (pcs)
+                      Jumlah sekarang (boleh kosong)
+                    </label>
+                    <input
+                      type="number"
+                      min="0"
+                      value={masterJumlah}
+                      onChange={(e) => setMasterJumlah(e.target.value)}
+                      className="w-full bg-[#F5F7F5] border border-[#E1E8E4] rounded-xl px-3 py-2.5 text-base tabular-nums"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-base font-medium text-[#556B65] mb-1">
+                      Ingatkan kalau sisa di bawah (pcs)
                     </label>
                     <input
                       type="number"
@@ -762,7 +760,7 @@ export default function KemasanLabelPage() {
                     type="submit"
                     className="w-full bg-[#07966D] hover:bg-[#075B46] text-white text-base font-semibold py-3 rounded-xl transition-colors"
                   >
-                    Tambah Master
+                    Simpan Barang
                   </button>
                 </form>
               )}
