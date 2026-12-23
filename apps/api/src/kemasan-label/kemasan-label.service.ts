@@ -114,7 +114,7 @@ export class KemasanLabelService {
         penyesuaian,
         sisa,
         stok_minimum: stokMinimum,
-        status: sisa < stokMinimum ? 'Stok menipis' : 'Aman',
+        status: sisa <= 0 ? 'Stok habis' : sisa < stokMinimum ? 'Stok menipis' : 'Aman',
       };
     });
 
@@ -146,7 +146,7 @@ export class KemasanLabelService {
         penyesuaian,
         sisa,
         stok_minimum: stokMinimum,
-        status: sisa < stokMinimum ? 'Stok menipis' : 'Aman',
+        status: sisa <= 0 ? 'Stok habis' : sisa < stokMinimum ? 'Stok menipis' : 'Aman',
       };
     });
 
