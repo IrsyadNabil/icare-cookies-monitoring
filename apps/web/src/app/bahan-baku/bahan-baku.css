@@ -1,0 +1,19 @@
+/* Scoped styling untuk halaman Bahan Baku — Jagung Jaya */
+.jj-theme {
+  font-family: var(--font-radio-canada), system-ui, -apple-system, sans-serif;
+  background-color: #f7f9f8;
+  color: #191c1a;
+}
+
+.jj-headline {
+  font-family: var(--font-red-hat), system-ui, -apple-system, sans-serif;
+}
+
+.table-scroll-x {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.table-scroll-x::-webkit-scrollbar {
+  display: none;
+}
