@@ -331,7 +331,7 @@ export interface JejakData {
 }
 
 async function getJson<T>(path: string): Promise<T> {
-  const res = await fetch(`${API_BASE}${path}`, { cache: 'no-store' });
+  const res = await fetch(`${API_BASE}${path}`, { credentials: 'include', cache: 'no-store' });
   const body = await res.json().catch(() => null);
   if (!res.ok) throw new Error(body?.message ?? 'Terjadi kesalahan. Coba lagi.');
   return body as T;
@@ -356,6 +356,7 @@ export async function createProdukKeluar(dto: {
 }): Promise<ProdukKeluarRow> {
   const res = await fetch(`${API_BASE}/outflows`, {
     method: 'POST',
+    credentials: 'include',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(dto),
   });
