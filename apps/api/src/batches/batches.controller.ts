@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   Param,
   Patch,
@@ -54,5 +55,10 @@ export class BatchesController {
   @Patch(':kode_batch/hasil')
   updateHasil(@Param('kode_batch') kodeBatch: string, @Body() body: unknown) {
     return this.batchesService.updateHasil(kodeBatch, body);
+  }
+
+  @Delete(':kode_batch')
+  delete(@Param('kode_batch') kodeBatch: string) {
+    return this.batchesService.delete(kodeBatch);
   }
 }

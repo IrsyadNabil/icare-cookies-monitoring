@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Plus, SlidersHorizontal, X } from 'lucide-react';
+import { Plus, SlidersHorizontal, Trash2, X } from 'lucide-react';
 import {
   formatDateId,
   formatDateSlash,
@@ -23,9 +23,12 @@ interface DetailBahanModalProps {
   penyesuaianList: PenyesuaianStok[];
   canAddStock: boolean;
   canAdjust: boolean;
+  canDelete: boolean;
   onClose: () => void;
   onOpenHitungUlang: (kodeBahan: string) => void;
   onOpenStokMasuk: (kodeBahan: string) => void;
+  onDeleteMasuk: (id: number) => Promise<string | null>;
+  onDeletePenyesuaian: (id: number) => Promise<string | null>;
 }
 
 type HistoryTab = 'fefo' | 'pemakaian' | 'penyesuaian';
@@ -38,11 +41,16 @@ export function DetailBahanModal({
   penyesuaianList,
   canAddStock,
   canAdjust,
+  canDelete,
   onClose,
   onOpenHitungUlang,
   onOpenStokMasuk,
+  onDeleteMasuk,
+  onDeletePenyesuaian,
 }: DetailBahanModalProps) {
   const [historyTab, setHistoryTab] = useState<HistoryTab>('fefo');
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<number | null>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -63,6 +71,22 @@ export function DetailBahanModal({
   const materialPenyesuaian = penyesuaianList
     .filter((s) => s.kode_item === material.kode_bahan)
     .sort((a, b) => b.tanggal.localeCompare(a.tanggal));
+
+  const handleDelete = async (
+    id: number,
+    action: (recordId: number) => Promise<string | null>,
+    description: string,
+  ) => {
+    if (!window.confirm(description)) return;
+    setDeleteError(null);
+    setDeletingId(id);
+    try {
+      const error = await action(id);
+      if (error) setDeleteError(error);
+    } finally {
+      setDeletingId(null);
+    }
+  };
 
   return (
     <div
@@ -135,6 +159,11 @@ export function DetailBahanModal({
 
         {/* Isi Detail Modal */}
         <div className="flex flex-col gap-6 overflow-y-auto p-6">
+          {deleteError && (
+            <p role="alert" className="rounded-[10px] border border-[#BA1A1A]/30 bg-[#FFDAD6] px-4 py-3 text-[13px] text-[#93000A]">
+              {deleteError}
+            </p>
+          )}
           {/* Ringkasan Stok dari Tabel */}
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
             <div className="flex flex-col gap-1 rounded-[10px] border border-[#E2E6E3] bg-[#F3F4F0] p-3.5">
@@ -255,12 +284,13 @@ export function DetailBahanModal({
                       <th className="px-3 py-2 font-medium">Sisa (perkiraan)</th>
                       <th className="px-3 py-2 font-medium">Kedaluwarsa</th>
                       <th className="px-3 py-2 font-medium">Catatan</th>
+                      {canDelete && <th className="px-3 py-2 text-right font-medium">Aksi</th>}
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#E2E6E3] bg-white">
                     {material.fefo_lots.length === 0 ? (
                       <tr>
-                        <td colSpan={8} className="px-3 py-4 text-center text-[#4F5B54]">
+                        <td colSpan={canDelete ? 9 : 8} className="px-3 py-4 text-center text-[#4F5B54]">
                           Belum ada barang masuk.
                         </td>
                       </tr>
@@ -301,6 +331,25 @@ export function DetailBahanModal({
                           <td className="min-w-[180px] px-3 py-2.5 text-[#4F5B54]">
                             {masukList.find((m) => m.id === lot.id_masuk)?.catatan || '—'}
                           </td>
+                          {canDelete && (
+                            <td className="px-3 py-2.5 text-right">
+                              <button
+                                type="button"
+                                disabled={deletingId === lot.id_masuk}
+                                onClick={() =>
+                                  void handleDelete(
+                                    lot.id_masuk,
+                                    onDeleteMasuk,
+                                    `Hapus catatan bahan masuk #${lot.id_masuk}? Penghapusan akan ditolak jika lot sudah dipakai atau membuat stok minus.`,
+                                  )
+                                }
+                                className="inline-flex items-center gap-1 rounded-[6px] border border-red-200 px-2.5 py-1 text-[12px] font-semibold text-red-700 hover:bg-red-50 disabled:opacity-50"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                                Hapus
+                              </button>
+                            </td>
+                          )}
                         </tr>
                       ))
                     )}
@@ -360,12 +409,13 @@ export function DetailBahanModal({
                       <th className="px-3 py-2 font-medium">Selisih</th>
                       <th className="px-3 py-2 font-medium">Alasan</th>
                       <th className="px-3 py-2 font-medium">Pencatat</th>
+                      {canDelete && <th className="px-3 py-2 text-right font-medium">Aksi</th>}
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#E2E6E3] bg-white">
                     {materialPenyesuaian.length === 0 ? (
                       <tr>
-                        <td colSpan={4} className="px-3 py-4 text-center text-[#4F5B54]">
+                        <td colSpan={canDelete ? 5 : 4} className="px-3 py-4 text-center text-[#4F5B54]">
                           Belum ada riwayat penyesuaian stok.
                         </td>
                       </tr>
@@ -382,6 +432,25 @@ export function DetailBahanModal({
                           <td className="whitespace-nowrap px-3 py-2.5 text-[#4F5B54]">
                             {adj.nama_pencatat || `#${adj.dicatat_oleh}`}
                           </td>
+                          {canDelete && (
+                            <td className="px-3 py-2.5 text-right">
+                              <button
+                                type="button"
+                                disabled={deletingId === adj.id}
+                                onClick={() =>
+                                  void handleDelete(
+                                    adj.id,
+                                    onDeletePenyesuaian,
+                                    `Hapus penyesuaian stok #${adj.id}? Penghapusan akan ditolak jika membuat stok minus.`,
+                                  )
+                                }
+                                className="inline-flex items-center gap-1 rounded-[6px] border border-red-200 px-2.5 py-1 text-[12px] font-semibold text-red-700 hover:bg-red-50 disabled:opacity-50"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                                Hapus
+                              </button>
+                            </td>
+                          )}
                         </tr>
                       ))
                     )}

@@ -1,7 +1,7 @@
 const API_BASE =
   process.env.NEXT_PUBLIC_API_URL?.replace(/\/$/, '') || 'http://localhost:3001';
 
-export type StockStatus = 'Aman' | 'Stok menipis';
+export type StockStatus = 'Aman' | 'Stok menipis' | 'Habis';
 export type BatchStatus = 'Habis' | 'Expired' | 'Mendekati expired' | 'Aman';
 
 export interface MaterialSummaryRow {
@@ -103,6 +103,7 @@ export interface DashboardResponse {
       sisa: number;
       stok_minimum: number;
       satuan: string;
+      status: StockStatus;
     }>;
     bahanMendekatiKedaluwarsa: BahanExpiryWarning[];
   };
@@ -114,6 +115,7 @@ export interface PerlengkapanMonitoringResponse {
   summary: {
     totalJenis: number;
     stokMenipis: number;
+    stokHabis: number;
     stokAman: number;
   };
   items: PerlengkapanMonitoringItem[];
@@ -240,6 +242,10 @@ export function createPerlengkapanMasuk(payload: {
   });
 }
 
+export function deletePerlengkapanMasuk(id: number) {
+  return request(`/perlengkapan/masuk/${id}`, { method: 'DELETE' });
+}
+
 export function createPerlengkapanPenyesuaian(payload: {
   tanggal: string;
   kode_perlengkapan: string;
@@ -250,6 +256,10 @@ export function createPerlengkapanPenyesuaian(payload: {
     method: 'POST',
     body: JSON.stringify(payload),
   });
+}
+
+export function deletePerlengkapanPenyesuaian(id: number) {
+  return request(`/perlengkapan/penyesuaian/${id}`, { method: 'DELETE' });
 }
 
 export function createMasterPerlengkapan(payload: {
@@ -277,6 +287,12 @@ export function updateMasterPerlengkapan(
   return request(`/perlengkapan/master/${encodeURIComponent(kode)}`, {
     method: 'PATCH',
     body: JSON.stringify(payload),
+  });
+}
+
+export function deleteMasterPerlengkapan(kode: string) {
+  return request(`/perlengkapan/master/${encodeURIComponent(kode)}`, {
+    method: 'DELETE',
   });
 }
 

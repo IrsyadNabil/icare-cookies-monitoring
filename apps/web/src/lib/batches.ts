@@ -88,7 +88,7 @@ export function loadLocalProduk(): MasterProduk[] {
     const raw = window.localStorage.getItem(PRODUK_STORAGE_KEY);
     if (!raw) return PRODUK_OPTIONS;
     const parsed = JSON.parse(raw);
-    if (Array.isArray(parsed) && parsed.length > 0) {
+    if (Array.isArray(parsed)) {
       return parsed;
     }
   } catch {
@@ -185,6 +185,16 @@ export async function createBatch(
     throw new Error(await parseErrorMessage(res));
   }
   return res.json();
+}
+
+export async function deleteBatch(kodeBatch: string): Promise<void> {
+  const res = await fetch(
+    `${API_URL}/batches/${encodeURIComponent(kodeBatch)}`,
+    { method: 'DELETE' },
+  );
+  if (!res.ok) {
+    throw new Error(await parseErrorMessage(res));
+  }
 }
 
 export async function updateBatchHasil(

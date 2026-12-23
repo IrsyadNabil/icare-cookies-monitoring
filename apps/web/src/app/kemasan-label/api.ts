@@ -22,6 +22,18 @@ export async function kirimData(path: string, role: string, data: object) {
   }
 }
 
+export async function hapusData(path: string, role: string) {
+  const res = await fetch(BASE_URL + path, {
+    method: 'DELETE',
+    headers: { 'x-user-role': role },
+  });
+
+  if (!res.ok) {
+    const error = await res.json().catch(() => null);
+    throw new Error(error?.message ?? 'Gagal menghapus data.');
+  }
+}
+
 export function hariIni() {
   return new Date().toLocaleDateString('en-CA');
 }

@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   Param,
   Patch,
@@ -30,5 +31,10 @@ export class ProductsController {
   @Patch(':kode_produk')
   update(@Param('kode_produk') kodeProduk: string, @Body() body: unknown) {
     return this.productsService.update(kodeProduk, body);
+  }
+
+  @Delete(':kode_produk')
+  delete(@Param('kode_produk') kodeProduk: string) {
+    return this.productsService.delete(kodeProduk);
   }
 }

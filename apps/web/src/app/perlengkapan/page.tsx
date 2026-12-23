@@ -1,13 +1,16 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { Search, X } from 'lucide-react';
+import { Search, Trash2, X } from 'lucide-react';
 import { AppShell } from '@/components/AppShell';
 import { StatusBadge } from '@/components/StatusBadge';
 import {
   createMasterPerlengkapan,
   createPerlengkapanMasuk,
   createPerlengkapanPenyesuaian,
+  deleteMasterPerlengkapan,
+  deletePerlengkapanMasuk,
+  deletePerlengkapanPenyesuaian,
   fetchPerlengkapan,
   fetchPerlengkapanMasuk,
   fetchPerlengkapanPemakaian,
@@ -98,6 +101,7 @@ export default function PerlengkapanPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
 
   const [kategori, setKategori] = useState('semua');
   const [search, setSearch] = useState('');
@@ -343,6 +347,68 @@ export default function PerlengkapanPage() {
     }
   };
 
+  const handleDeleteMaster = async (item: PerlengkapanMonitoringItem) => {
+    if (
+      !window.confirm(
+        `Hapus master ${item.kode_perlengkapan}? Penghapusan akan ditolak jika masih ada riwayat stok atau pemakaian.`,
+      )
+    ) {
+      return;
+    }
+    setActionError(null);
+    try {
+      await deleteMasterPerlengkapan(item.kode_perlengkapan);
+      setFeedback(`Master ${item.kode_perlengkapan} berhasil dihapus.`);
+      await loadAll();
+    } catch (err) {
+      setActionError(
+        err instanceof Error ? err.message : 'Gagal menghapus master perlengkapan.',
+      );
+    }
+  };
+
+  const handleDeleteMasuk = async (row: PerlengkapanMasukRow) => {
+    if (
+      !window.confirm(
+        `Hapus catatan barang masuk #${row.id}? Penghapusan akan ditolak jika membuat stok minus.`,
+      )
+    ) {
+      return;
+    }
+    setActionError(null);
+    try {
+      await deletePerlengkapanMasuk(row.id);
+      setFeedback(`Catatan barang masuk #${row.id} berhasil dihapus.`);
+      await loadAll();
+    } catch (err) {
+      setActionError(
+        err instanceof Error ? err.message : 'Gagal menghapus catatan barang masuk.',
+      );
+    }
+  };
+
+  const handleDeletePenyesuaian = async (
+    row: PenyesuaianPerlengkapanRow,
+  ) => {
+    if (
+      !window.confirm(
+        `Hapus penyesuaian stok #${row.id}? Penghapusan akan ditolak jika membuat stok minus.`,
+      )
+    ) {
+      return;
+    }
+    setActionError(null);
+    try {
+      await deletePerlengkapanPenyesuaian(row.id);
+      setFeedback(`Penyesuaian stok #${row.id} berhasil dihapus.`);
+      await loadAll();
+    } catch (err) {
+      setActionError(
+        err instanceof Error ? err.message : 'Gagal menghapus penyesuaian stok.',
+      );
+    }
+  };
+
   const allItems = monitoring?.items ?? [];
   const selectedMasukSatuan =
     allItems.find((i) => i.kode_perlengkapan === masukKode)?.satuan ?? 'pcs';
@@ -414,6 +480,15 @@ export default function PerlengkapanPage() {
             >
               <X className="h-5 w-5" aria-hidden="true" />
             </button>
+          </div>
+        )}
+
+        {actionError && (
+          <div
+            role="alert"
+            className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-[14px] text-red-800"
+          >
+            {actionError}
           </div>
         )}
 
@@ -566,6 +641,13 @@ export default function PerlengkapanPage() {
                       >
                         Edit Info
                       </button>
+                      <button
+                        type="button"
+                        onClick={() => void handleDeleteMaster(item)}
+                        className="min-h-[44px] rounded-lg border border-red-200 bg-white px-4 text-[14px] font-medium text-red-700 hover:bg-red-50"
+                      >
+                        Hapus
+                      </button>
                     </div>
                   </li>
                 ))}
@@ -653,6 +735,15 @@ export default function PerlengkapanPage() {
                               className="min-h-[40px] cursor-pointer rounded-full px-3 text-sm font-medium text-zinc-500 transition hover:bg-zinc-100 hover:text-zinc-900"
                             >
                               Edit Info
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => void handleDeleteMaster(item)}
+                              aria-label={`Hapus master ${item.kode_perlengkapan}`}
+                              className="inline-flex min-h-[44px] items-center gap-1 rounded-lg border border-red-200 bg-white px-3 text-[14px] font-medium text-red-700 hover:bg-red-50"
+                            >
+                              <Trash2 className="h-4 w-4" aria-hidden="true" />
+                              Hapus
                             </button>
                           </div>
                         </td>
@@ -756,6 +847,14 @@ export default function PerlengkapanPage() {
                           {formatDateId(row.tanggal)}
                           {row.catatan ? ` · ${row.catatan}` : ''}
                         </p>
+                        <button
+                          type="button"
+                          onClick={() => void handleDeleteMasuk(row)}
+                          className="mt-2 inline-flex min-h-[40px] items-center gap-1 rounded-lg border border-red-200 px-3 text-[14px] font-semibold text-red-700 hover:bg-red-50"
+                        >
+                          <Trash2 className="h-4 w-4" aria-hidden="true" />
+                          Hapus catatan
+                        </button>
                       </li>
                     ))}
                   </ul>
@@ -774,6 +873,7 @@ export default function PerlengkapanPage() {
                             Jumlah
                           </th>
                           <th className="px-6 py-4 font-semibold">Catatan</th>
+                          <th className="px-6 py-4 text-right font-semibold">Aksi</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-zinc-100">
@@ -902,6 +1002,14 @@ export default function PerlengkapanPage() {
                         <p className="mt-1 text-sm text-zinc-500">
                           {formatDateId(row.tanggal)} · {row.alasan}
                         </p>
+                        <button
+                          type="button"
+                          onClick={() => void handleDeletePenyesuaian(row)}
+                          className="mt-2 inline-flex min-h-[40px] items-center gap-1 rounded-lg border border-red-200 px-3 text-[14px] font-semibold text-red-700 hover:bg-red-50"
+                        >
+                          <Trash2 className="h-4 w-4" aria-hidden="true" />
+                          Hapus penyesuaian
+                        </button>
                       </li>
                     ))}
                   </ul>
@@ -920,6 +1028,7 @@ export default function PerlengkapanPage() {
                             Selisih
                           </th>
                           <th className="px-6 py-4 font-semibold">Alasan</th>
+                          <th className="px-6 py-4 text-right font-semibold">Aksi</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-zinc-100">

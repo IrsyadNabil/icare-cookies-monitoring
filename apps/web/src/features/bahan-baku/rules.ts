@@ -35,14 +35,14 @@ export function calculateStockBalance(params: {
 }
 
 /**
- * R-05: Sisa <= 0 -> Habis; Sisa < stok_minimum -> Stok menipis; selain itu Aman.
+ * Sisa <= 0 -> Habis; sisa sampai 10 unit di atas minimum -> Stok menipis.
  */
 export function getBahanStockStatus(
   sisa: number,
   stokMinimum: number,
 ): StockStatus {
   if (sisa <= 0) return 'Habis';
-  if (sisa < stokMinimum) return 'Stok menipis';
+  if (sisa <= stokMinimum + 10) return 'Stok menipis';
   return 'Aman';
 }
 
@@ -254,7 +254,7 @@ export function buildBahanNotifications(
         level: 'peringatan',
         kategori: 'stok_menipis',
         judul: `Stok ${row.nama_bahan} menipis`,
-        pesan: `Sisa ${formatNumberId(row.sisa)} ${row.satuan} di bawah batas minimum (${formatNumberId(row.stok_minimum)} ${row.satuan}).`,
+        pesan: `Sisa ${formatNumberId(row.sisa)} ${row.satuan}; batas minimum ${formatNumberId(row.stok_minimum)} ${row.satuan}.`,
       });
     }
 
