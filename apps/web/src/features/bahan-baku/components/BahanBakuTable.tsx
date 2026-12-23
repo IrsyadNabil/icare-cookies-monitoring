@@ -147,47 +147,62 @@ export function BahanBakuTable({
               <ListFilter className="h-5 w-5" aria-hidden="true" />
             </button>
 
-            {filterTerbuka && (
-              <div className={`absolute left-0 sm:left-auto sm:right-0 mt-2 z-20 w-72 space-y-4 rounded-xl border border-[#E1E8E4] bg-white p-4 ${bayangan}`}>
-                <label className="block text-base font-semibold">
-                  Urutan
-                  <select value={urutan} onChange={(e) => setUrutan(e.target.value as Urutan)} className="mt-1 w-full px-3 py-2 font-normal rounded-lg border border-[#E1E8E4] bg-white">
-                    <option value="terbaru">Terbaru diubah</option>
-                    <option value="terlama">Terlama diubah</option>
-                    <option value="sedikit">Sisa paling sedikit</option>
-                    <option value="nama">Nama A–Z</option>
-                    <option value="nama-za">Nama Z–A</option>
-                  </select>
-                </label>
-                <label className="block text-base font-semibold">
-                  Waktu diubah
-                  <select value={rentang} onChange={(e) => setRentang(e.target.value)} className="mt-1 w-full px-3 py-2 font-normal rounded-lg border border-[#E1E8E4] bg-white">
-                    <option value="semua">Kapan saja</option>
-                    <option value="1">Hari ini</option>
-                    <option value="7">7 hari terakhir</option>
-                    <option value="30">30 hari terakhir</option>
-                  </select>
-                </label>
-                <label className="block text-base font-semibold">
-                  Kedaluwarsa
-                  <select value={kedaluwarsa} onChange={(e) => setKedaluwarsa(e.target.value as Kedaluwarsa)} className="mt-1 w-full px-3 py-2 font-normal rounded-lg border border-[#E1E8E4] bg-white">
-                    <option value="semua">Semua</option>
-                    <option value="mendekati">Mendekati kedaluwarsa</option>
-                    <option value="kedaluwarsa">Sudah kedaluwarsa</option>
-                  </select>
-                </label>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setUrutan('terbaru');
-                    setRentang('semua');
-                    setKedaluwarsa('semua');
-                  }}
-                  className="w-full rounded-lg border border-[#075B46] py-2 text-base font-semibold text-[#075B46] hover:bg-gray-100"
-                >
-                  Reset filter
-                </button>
-              </div>
+                        {filterTerbuka && (
+              <>
+                {/* Klik di luar kotak untuk menutup */}
+                <div
+                  className="fixed inset-0 z-40"
+                  onClick={() => setFilterTerbuka(false)}
+                  aria-hidden="true"
+                />
+                <div className={`absolute left-0 sm:left-auto sm:right-0 mt-2 z-50 w-72 space-y-4 rounded-xl border border-[#E1E8E4] bg-white p-4 ${bayangan}`}>
+                  <label className="block text-base font-semibold">
+                    Urutan
+                    <select value={urutan} onChange={(e) => setUrutan(e.target.value as Urutan)} className="mt-1 w-full px-3 py-2 font-normal rounded-lg border border-[#E1E8E4] bg-white">
+                      <option value="terbaru">Terbaru diubah</option>
+                      <option value="terlama">Terlama diubah</option>
+                      <option value="sedikit">Sisa paling sedikit</option>
+                      <option value="nama">Nama A–Z</option>
+                      <option value="nama-za">Nama Z–A</option>
+                    </select>
+                  </label>
+                  <label className="block text-base font-semibold">
+                    Waktu diubah
+                    <select value={rentang} onChange={(e) => setRentang(e.target.value)} className="mt-1 w-full px-3 py-2 font-normal rounded-lg border border-[#E1E8E4] bg-white">
+                      <option value="semua">Kapan saja</option>
+                      <option value="1">Hari ini</option>
+                      <option value="7">7 hari terakhir</option>
+                      <option value="30">30 hari terakhir</option>
+                    </select>
+                  </label>
+                  <label className="block text-base font-semibold">
+                    Kedaluwarsa
+                    <select value={kedaluwarsa} onChange={(e) => setKedaluwarsa(e.target.value as Kedaluwarsa)} className="mt-1 w-full px-3 py-2 font-normal rounded-lg border border-[#E1E8E4] bg-white">
+                      <option value="semua">Semua</option>
+                      <option value="mendekati">Mendekati kedaluwarsa</option>
+                      <option value="kedaluwarsa">Sudah kedaluwarsa</option>
+                    </select>
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setUrutan('terbaru');
+                      setRentang('semua');
+                      setKedaluwarsa('semua');
+                    }}
+                    className="w-full rounded-lg border border-[#075B46] py-2 text-base font-semibold text-[#075B46] hover:bg-gray-100"
+                  >
+                    Reset filter
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setFilterTerbuka(false)}
+                    className="w-full rounded-lg bg-[#075B46] py-2 text-base font-semibold text-white hover:bg-[#07966D]"
+                  >
+                    Selesai
+                  </button>
+                </div>
+              </>
             )}
           </div>
           {actions}
