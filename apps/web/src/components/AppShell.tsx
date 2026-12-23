@@ -17,6 +17,7 @@ import {
   Package,
   Plus,
   Search,
+  Tags,
   Wrench,
   X,
   type LucideIcon,
@@ -61,6 +62,13 @@ const NAV_ITEMS: NavItem[] = [
     label: 'Perlengkapan',
     mobileLabel: 'Stok',
     icon: Wrench,
+    roles: ALL_ROLES,
+  },
+  {
+    href: '/kemasan-label',
+    label: 'Kemasan & Label',
+    mobileLabel: 'Kemasan',
+    icon: Tags,
     roles: ALL_ROLES,
   },
   {
