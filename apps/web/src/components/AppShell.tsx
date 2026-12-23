@@ -122,16 +122,14 @@ export function AppShell({
   children,
   modeBadge,
   allowedRoles,
-  lebar,
 }: {
   children: React.ReactNode;
   modeBadge?: 'demo' | 'database';
   allowedRoles?: PeranType[];
-  lebar?: boolean;
 }) {
   return (
     <AuthGuard allowedRoles={allowedRoles}>
-      <AppShellContent modeBadge={modeBadge} lebar={lebar}>{children}</AppShellContent>
+      <AppShellContent modeBadge={modeBadge}>{children}</AppShellContent>
     </AuthGuard>
   );
 }
@@ -139,11 +137,9 @@ export function AppShell({
 function AppShellContent({
   children,
   modeBadge,
-  lebar,
 }: {
   children: React.ReactNode;
   modeBadge?: 'demo' | 'database';
-  lebar?: boolean;
 }) {
   const pathname = usePathname();
   const router = useRouter();
@@ -392,7 +388,7 @@ function AppShellContent({
       <div className="flex min-h-screen flex-col lg:pl-64">
         {/* Topbar */}
         <header className="sticky top-0 z-30 border-b border-zinc-200/70 bg-white/95 backdrop-blur-xs">
-          <div className={`mx-auto flex ${lebar ? 'max-w-[1600px]' : 'max-w-6xl'} items-center justify-between gap-3 px-4 py-3 sm:px-6`}>
+          <div className={`mx-auto flex max-w-[1600px] items-center justify-between gap-3 px-4 py-3 sm:px-6`}>
             <div className="flex min-w-0 flex-1 items-center gap-3">
               <button
                 type="button"
@@ -556,7 +552,7 @@ function AppShellContent({
         </header>
 
         {/* Konten halaman */}
-        <main className={`mx-auto w-full ${lebar ? 'max-w-[1600px]' : 'max-w-6xl'} flex-1 px-4 py-6 pb-24 sm:px-6 sm:py-7 lg:pb-10`}>
+        <main className={`mx-auto w-full max-w-[1600px] flex-1 px-4 py-6 pb-24 sm:px-6 sm:py-7 lg:pb-10`}>
           {children}
         </main>
       </div>

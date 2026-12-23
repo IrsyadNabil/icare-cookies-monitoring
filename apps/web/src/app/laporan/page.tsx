@@ -62,7 +62,7 @@ export default function LaporanPage() {
   const set = (k: string, v: string) => setParams((p) => ({ ...p, [k]: v }));
 
   return (
-    <AppShell allowedRoles={['ADMIN', 'PENGURUS', 'PEMBINA']} lebar>
+    <AppShell allowedRoles={['ADMIN', 'PENGURUS', 'PEMBINA']}>
       <div className="space-y-6">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-zinc-900 sm:text-3xl">

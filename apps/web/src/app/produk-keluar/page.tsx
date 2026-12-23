@@ -83,7 +83,7 @@ export default function ProdukKeluarPage() {
         {/* Form Produk Keluar */}
         <form
           onSubmit={submit}
-          className="max-w-2xl space-y-5 rounded-3xl border border-zinc-200/80 bg-white p-5 sm:p-8"
+          className="space-y-5 rounded-3xl border border-zinc-200/80 bg-white p-5 sm:p-8"
         >
           <div>
             <h2 className="text-lg font-bold text-zinc-900">
