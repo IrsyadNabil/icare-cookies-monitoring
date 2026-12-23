@@ -23,16 +23,9 @@ export class PrismaService
       return;
     }
 
-    try {
-      await this.$connect();
-      this.useDemoMode = false;
-      this.logger.log('Terhubung ke database PostgreSQL via Prisma.');
-    } catch (error) {
-      this.useDemoMode = true;
-      this.logger.warn(
-        `Gagal terhubung ke PostgreSQL (${error instanceof Error ? error.message : 'unknown'}). Beralih sementara ke Contoh Data in-memory.`,
-      );
-    }
+    // Sengaja tanpa fallback demo: kalau koneksi gagal, API berhenti dengan error
+    await this.$connect();
+    this.logger.log('Terhubung ke database PostgreSQL via Prisma.');
   }
 
   async onModuleDestroy() {

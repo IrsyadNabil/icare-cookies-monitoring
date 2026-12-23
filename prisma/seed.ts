@@ -240,6 +240,35 @@ async function main() {
     });
   }
 
+  // 6. Master & stok awal Bahan Baku
+  const masterBahanData = [
+    { kode_bahan: 'TPG-01', nama_bahan: 'Tepung jagung', satuan: 'kg', stok_minimum: 10 },
+    { kode_bahan: 'GLA-01', nama_bahan: 'Gula', satuan: 'kg', stok_minimum: 5 },
+    { kode_bahan: 'MRG-01', nama_bahan: 'Margarin', satuan: 'kg', stok_minimum: 5 },
+    { kode_bahan: 'TLR-01', nama_bahan: 'Telur', satuan: 'kg', stok_minimum: 5 },
+    { kode_bahan: 'CHP-01', nama_bahan: 'Topping choco chips', satuan: 'kg', stok_minimum: 2 },
+  ];
+  for (const item of masterBahanData) {
+    await prisma.masterBahan.upsert({
+      where: { kode_bahan: item.kode_bahan },
+      update: {},
+      create: item,
+    });
+  }
+
+  if ((await prisma.bahanMasuk.count()) === 0) {
+    const stokAwal = [
+      { kode_bahan: 'TPG-01', tanggal: utcDate(2026, 10, 10), jumlah: 50, sumber: 'Hasil penepungan' },
+      { kode_bahan: 'GLA-01', tanggal: utcDate(2026, 10, 10), jumlah: 25, sumber: 'Pembelian' },
+      { kode_bahan: 'MRG-01', tanggal: utcDate(2026, 10, 12), jumlah: 20, sumber: 'Pembelian', tgl_kedaluwarsa: utcDate(2027, 2, 15) },
+      { kode_bahan: 'TLR-01', tanggal: utcDate(2026, 11, 10), jumlah: 20, sumber: 'Pembelian', tgl_kedaluwarsa: utcDate(2026, 11, 30) },
+      { kode_bahan: 'CHP-01', tanggal: utcDate(2026, 10, 12), jumlah: 10, sumber: 'Pembelian', tgl_kedaluwarsa: utcDate(2027, 3, 1) },
+    ];
+    await prisma.bahanMasuk.createMany({
+      data: stokAwal.map((r) => ({ ...r, dicatat_oleh: operator.id })),
+    });
+  }
+
   console.log(
     `Seed selesai: ${defaultUsers.length} Pengguna, ${masterProdukData.length} MasterProduk, ${batchProduksiData.length} BatchProduksi, dan ${masterPerlengkapanData.length} MasterPerlengkapan.`,
   );

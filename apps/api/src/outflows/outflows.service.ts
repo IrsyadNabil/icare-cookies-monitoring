@@ -58,7 +58,7 @@ export class OutflowsService {
       .sort((a, b) => b.id - a.id);
   }
 
-  async create(dto: CreateOutflowDto, penggunaId?: number) {
+  async create(dto: CreateOutflowDto, penggunaId: number) {
     const jumlah = Number(dto.jumlah);
     const t = new Date(dto.tanggal);
     if (!/^\d{4}-\d{2}-\d{2}$/.test(dto.tanggal ?? '') || Number.isNaN(t.getTime()) || day(t) !== dto.tanggal) throw new BadRequestException('Tanggal wajib diisi dengan benar.');
@@ -73,7 +73,7 @@ export class OutflowsService {
       const sisa = batch.jumlah_diproduksi - this.demo.produkKeluar.filter((k) => k.kode_batch === batch.kode_batch).reduce((a, k) => a + k.jumlah, 0);
       const cek = validateNonNegativeStock(sisa, -jumlah);
       if (!cek.valid) throw new BadRequestException(`Jumlah melebihi sisa batch (${sisa} pcs).`);
-      const row = { id: this.demo.nextKeluarId++, tanggal: dto.tanggal, kode_batch: batch.kode_batch, jumlah, tujuan: dto.tujuan, keterangan, dicatat_oleh: penggunaId ?? 2 };
+      const row = { id: this.demo.nextKeluarId++, tanggal: dto.tanggal, kode_batch: batch.kode_batch, jumlah, tujuan: dto.tujuan, keterangan, dicatat_oleh: penggunaId };
       this.demo.produkKeluar.push(row);
       batch.jumlah_keluar += jumlah;
       return row;
@@ -87,13 +87,10 @@ export class OutflowsService {
         if (dto.tanggal < day(batch.tanggal_produksi)) throw new BadRequestException(`Tanggal tidak boleh sebelum produksi (${day(batch.tanggal_produksi)}).`);
         const sisa = batch.jumlah_diproduksi - batch.keluar.reduce((a, k) => a + k.jumlah, 0);
         if (jumlah > sisa) throw new BadRequestException(`Jumlah melebihi sisa batch (${sisa} pcs).`);
-        // TODO(Albert): ganti dengan pengguna dari login
-        const pengguna = penggunaId ?? (await tx.pengguna.findFirst({ where: { peran: 'OPERATOR' } }))?.id;
-        if (!pengguna) throw new BadRequestException('Pengguna pencatat tidak ditemukan.');
         const row = await tx.produkKeluar.create({
-          data: { tanggal: new Date(dto.tanggal), kode_batch: batch.kode_batch, jumlah, tujuan: dto.tujuan, keterangan, dicatat_oleh: pengguna },
+          data: { tanggal: new Date(dto.tanggal), kode_batch: batch.kode_batch, jumlah, tujuan: dto.tujuan, keterangan, dicatat_oleh: penggunaId },
         });
-        await tx.logAktivitas.create({ data: { pengguna, aksi: 'produk_keluar.create', data_baru: { ...row, tanggal: dto.tanggal } } });
+        await tx.logAktivitas.create({ data: { pengguna: penggunaId, aksi: 'produk_keluar.create', data_baru: { ...row, tanggal: dto.tanggal } } });
         return { ...row, tanggal: dto.tanggal };
       },
       { isolationLevel: 'Serializable' },
