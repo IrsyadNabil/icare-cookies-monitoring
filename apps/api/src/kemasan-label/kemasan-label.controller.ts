@@ -1,4 +1,7 @@
-import { Body, Controller, Get, Headers, Param, Post } from '@nestjs/common';
+import { Body, Controller, Get, Headers, Param, Post, UseGuards } from '@nestjs/common';
+import type { AuthUser } from '@cookies/shared';
+import { CurrentUser } from '../auth/decorators/current-user.decorator';
+import { AuthenticatedGuard } from '../auth/guards/authenticated.guard';
 import { KemasanLabelService } from './kemasan-label.service';
 import type {
   CreateAdjustmentDto,
@@ -52,18 +55,22 @@ export class KemasanLabelController {
   }
 
   @Post('receipts')
+  @UseGuards(AuthenticatedGuard)
   createReceipt(
     @Headers('x-user-role') role: string | undefined,
     @Body() dto: CreateReceiptDto,
+    @CurrentUser() user: AuthUser,
   ) {
-    return this.service.createReceipt(this.parseRole(role), dto);
+    return this.service.createReceipt(this.parseRole(role), dto, user);
   }
 
   @Post('adjustments')
+  @UseGuards(AuthenticatedGuard)
   createAdjustment(
     @Headers('x-user-role') role: string | undefined,
     @Body() dto: CreateAdjustmentDto,
+    @CurrentUser() user: AuthUser,
   ) {
-    return this.service.createAdjustment(this.parseRole(role), dto);
+    return this.service.createAdjustment(this.parseRole(role), dto, user);
   }
 }

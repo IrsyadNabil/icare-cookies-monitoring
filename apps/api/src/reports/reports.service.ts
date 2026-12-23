@@ -196,7 +196,7 @@ export class ReportsService {
       },
       material: s.pemakaian.filter((p) => p.kode_batch === kode).map((p) => ({
         // D-09: lot hanya ditampilkan bila tercatat di id_bahan_masuk, tidak ditebak.
-        lot: (p.jenis === 'bahan' && s.lot.find((l) => l.id === p.id_bahan_masuk && l.kode_bahan === p.kode_material)) || null,
+        lot: (p.jenis === 'bahan' && s.lot.find((l) => l.id === p.id && l.kode_bahan === p.kode_material)) || null,
         jenis: p.jenis, kode_material: p.kode_material, nama: s.items.find((i) => i.jenis === p.jenis && i.kode === p.kode_material)?.nama ?? p.kode_material,
         jumlah_terpakai: p.jumlah_terpakai, jumlah_rusak: p.jumlah_rusak,
       })),
