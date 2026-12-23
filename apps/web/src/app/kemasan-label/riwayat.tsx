@@ -35,7 +35,7 @@ export default function Riwayat({ item, onClose }: Props) {
     new Date(nilai).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4">
+    <div className="fixed inset-0 z-[60] bg-black/40 flex items-center justify-center p-4">
       <div className="bg-[#F5F7F5] rounded-2xl overflow-hidden w-full max-w-lg max-h-[85vh] flex flex-col text-[#172B27]">
         {/* Kepala hijau */}
         <div className="bg-[#075B46] text-white p-5">
