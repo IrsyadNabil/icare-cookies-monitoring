@@ -62,7 +62,7 @@ export default function LaporanPage() {
   const set = (k: string, v: string) => setParams((p) => ({ ...p, [k]: v }));
 
   return (
-    <AppShell allowedRoles={['ADMIN', 'PENGURUS', 'PEMBINA']}>
+    <AppShell allowedRoles={['ADMIN', 'PENGURUS', 'PEMBINA']} lebar>
       <div className="space-y-6">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-zinc-900 sm:text-3xl">
@@ -190,11 +190,11 @@ export default function LaporanPage() {
             </div>
 
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[640px] text-left text-base">
+              <table className="w-full min-w-[640px] text-left text-sm">
                 <thead className="border-b border-zinc-200/80 bg-[#F7FAF8] text-xs uppercase tracking-wider text-zinc-500">
                   <tr>
                     {data.kolom.map((k) => (
-                      <th key={k.key} className="px-5 py-4 font-semibold">
+                      <th key={k.key} className="px-3 py-3 font-semibold">
                         {k.label}
                       </th>
                     ))}
@@ -207,7 +207,10 @@ export default function LaporanPage() {
                       className="transition hover:bg-emerald-50/35"
                     >
                       {data.kolom.map((k) => (
-                        <td key={k.key} className="px-5 py-4 text-zinc-700">
+                        <td
+                          key={k.key}
+                          className={`px-3 py-3 text-zinc-700 ${['nama', 'keterangan', 'material'].includes(k.key) ? '' : 'whitespace-nowrap'}`}
+                        >
                           {b[k.key]}
                         </td>
                       ))}
