@@ -36,4 +36,10 @@ describe('ReportsService (mode demo)', () => {
     expect((await toXlsx(report)).subarray(0, 2).toString()).toBe('PK');
     expect((await toPdf(report)).subarray(0, 4).toString()).toBe('%PDF');
   });
+
+  it('kartu stok bisa difilter per jenis material', async () => {
+    const r = await service.build('kartu-stok', { kategori: 'label' });
+    expect(r.baris.length).toBeGreaterThan(0);
+    expect(r.baris.every((b) => b.jenis === 'label')).toBe(true);
+  });
 });
