@@ -4,6 +4,7 @@ import { AppService } from './app.service';
 import { AuthModule } from './auth/auth.module';
 import { BatchesModule } from './batches/batches.module';
 import { DashboardModule } from './dashboard/dashboard.module';
+import { KemasanLabelModule } from './kemasan-label/kemasan-label.module';
 import { OutflowsModule } from './outflows/outflows.module';
 import { PerlengkapanModule } from './perlengkapan/perlengkapan.module';
 import { PrismaModule } from './prisma/prisma.module';
@@ -20,6 +21,7 @@ import { ReportsModule } from './reports/reports.module';
     DashboardModule,
     OutflowsModule,
     ReportsModule,
+    KemasanLabelModule,
   ],
   controllers: [AppController],
   providers: [AppService],
