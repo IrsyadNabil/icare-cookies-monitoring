@@ -165,7 +165,7 @@ export default function NewBatchPage() {
   }
 
   return (
-    <AppShell>
+    <AppShell allowedRoles={['ADMIN', 'OPERATOR', 'PENGURUS']}>
       <div className="mx-auto max-w-3xl space-y-6">
         <div>
           <Link

@@ -62,7 +62,7 @@ export default function LaporanPage() {
   const set = (k: string, v: string) => setParams((p) => ({ ...p, [k]: v }));
 
   return (
-    <AppShell>
+    <AppShell allowedRoles={['ADMIN', 'PENGURUS', 'PEMBINA']}>
       <div className="space-y-6">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-zinc-900 sm:text-3xl">
@@ -91,7 +91,7 @@ export default function LaporanPage() {
                   setJenis(l.jenis);
                   setParams({});
                 }}
-                className={`inline-flex min-h-[44px] shrink-0 items-center rounded-full px-4 text-sm font-semibold whitespace-nowrap transition ${
+                className={`inline-flex min-h-[44px] shrink-0 items-center rounded-full px-4 text-base font-semibold whitespace-nowrap transition ${
                   active
                     ? 'bg-[#155E3E] text-white'
                     : 'border border-zinc-200 bg-white text-zinc-700 hover:border-emerald-200 hover:text-emerald-800'
@@ -109,7 +109,7 @@ export default function LaporanPage() {
             {aktif.filter.map((f) => (
               <label
                 key={f}
-                className="block space-y-1.5 text-sm font-semibold text-zinc-800"
+                className="block space-y-1.5 text-base font-semibold text-zinc-800"
               >
                 <span>{LABEL[f]}</span>
                 {f === 'from' || f === 'to' ? (
@@ -158,13 +158,13 @@ export default function LaporanPage() {
           {data && (
             <div className="flex flex-wrap gap-2.5 border-t border-zinc-100 pt-4">
               <a
-                className="inline-flex min-h-[44px] items-center justify-center rounded-full bg-[#155E3E] px-5 text-sm font-semibold text-white transition hover:bg-[#104A31]"
+                className="inline-flex min-h-[44px] items-center justify-center rounded-full bg-[#155E3E] px-5 text-base font-semibold text-white transition hover:bg-[#104A31]"
                 href={reportDownloadUrl(jenis, params, 'xlsx')}
               >
                 Unduh Excel
               </a>
               <a
-                className="inline-flex min-h-[44px] items-center justify-center rounded-full border border-emerald-200 bg-white px-5 text-sm font-semibold text-[#155E3E] transition hover:bg-emerald-50"
+                className="inline-flex min-h-[44px] items-center justify-center rounded-full border border-emerald-200 bg-white px-5 text-base font-semibold text-[#155E3E] transition hover:bg-emerald-50"
                 href={reportDownloadUrl(jenis, params, 'pdf')}
               >
                 Unduh PDF
@@ -176,7 +176,7 @@ export default function LaporanPage() {
         {error && (
           <p
             role="alert"
-            className="rounded-2xl border border-rose-200 bg-rose-50 px-5 py-4 text-sm font-medium text-rose-800"
+            className="rounded-2xl border border-rose-200 bg-rose-50 px-5 py-4 text-base font-medium text-rose-800"
           >
             {error}
           </p>
