@@ -3,16 +3,21 @@ const BASE_URL = '/api/kemasan-label';
 
 // Ambil data
 export async function ambilData<T>(path: string): Promise<T> {
-  const res = await fetch(BASE_URL + path, { cache: 'no-store' });
+  const res = await fetch(BASE_URL + path, {
+    credentials: 'include',
+    cache: 'no-store',
+  });
   if (!res.ok) throw new Error('Gagal mengambil data. Pastikan API sudah jalan.');
   return res.json();
 }
 
 // Kirim data baru
 export async function kirimData(path: string, role: string, data: object) {
+  void role;
   const res = await fetch(BASE_URL + path, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'x-user-role': role },
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(data),
   });
 

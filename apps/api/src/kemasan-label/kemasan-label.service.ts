@@ -47,26 +47,33 @@ export class KemasanLabelService {
 
   private assertRole(role: UserRole, allowed: UserRole[]) {
     if (!allowed.includes(role)) {
-      throw new ForbiddenException(`Peran ${role} tidak memiliki akses untuk aksi ini.`);
+      throw new ForbiddenException(
+        `Peran ${role} tidak memiliki akses untuk aksi ini.`,
+      );
     }
   }
 
   async getStockSummary() {
-    const [kemasanList, labelList, pemakaianList, penyesuaianList, logs] = await Promise.all([
-      this.prisma.masterKemasan.findMany({ include: { masuk: true } }),
-      this.prisma.masterLabel.findMany({ include: { masuk: true } }),
-      this.prisma.pemakaianMaterialBatch.findMany({
-        where: { jenis: { in: ['kemasan', 'label'] } },
-        include: { batch: true },
-      }),
-      this.prisma.penyesuaianStok.findMany({
-        where: { jenis_item: { in: ['kemasan', 'label'] } },
-      }),
-      this.prisma.logAktivitas.findMany(),
-    ]);
+    const [kemasanList, labelList, pemakaianList, penyesuaianList, logs] =
+      await Promise.all([
+        this.prisma.masterKemasan.findMany({ include: { masuk: true } }),
+        this.prisma.masterLabel.findMany({ include: { masuk: true } }),
+        this.prisma.pemakaianMaterialBatch.findMany({
+          where: { jenis: { in: ['kemasan', 'label'] } },
+          include: { batch: true },
+        }),
+        this.prisma.penyesuaianStok.findMany({
+          where: { jenis_item: { in: ['kemasan', 'label'] } },
+        }),
+        this.prisma.logAktivitas.findMany(),
+      ]);
 
     // Kapan stok satu barang terakhir berubah (null kalau belum pernah)
-    const terakhirDiubah = (jenis: string, kode: string, tanggalMasuk: Date[]) => {
+    const terakhirDiubah = (
+      jenis: string,
+      kode: string,
+      tanggalMasuk: Date[],
+    ) => {
       const semua = [
         ...tanggalMasuk,
         ...penyesuaianList
@@ -83,19 +90,27 @@ export class KemasanLabelService {
           )
           .map((l) => l.waktu),
       ];
-      return semua.length ? new Date(Math.max(...semua.map((t) => t.getTime()))) : null;
+      return semua.length
+        ? new Date(Math.max(...semua.map((t) => t.getTime())))
+        : null;
     };
 
     const kemasanItems = kemasanList.map((k) => {
       const totalMasuk = k.masuk.reduce((sum, m) => sum + Number(m.jumlah), 0);
       const terpakai = pemakaianList
-        .filter((p) => p.jenis === 'kemasan' && p.kode_material === k.kode_kemasan)
+        .filter(
+          (p) => p.jenis === 'kemasan' && p.kode_material === k.kode_kemasan,
+        )
         .reduce((sum, p) => sum + Number(p.jumlah_terpakai), 0);
       const rusak = pemakaianList
-        .filter((p) => p.jenis === 'kemasan' && p.kode_material === k.kode_kemasan)
+        .filter(
+          (p) => p.jenis === 'kemasan' && p.kode_material === k.kode_kemasan,
+        )
         .reduce((sum, p) => sum + Number(p.jumlah_rusak), 0);
       const penyesuaian = penyesuaianList
-        .filter((a) => a.jenis_item === 'kemasan' && a.kode_item === k.kode_kemasan)
+        .filter(
+          (a) => a.jenis_item === 'kemasan' && a.kode_item === k.kode_kemasan,
+        )
         .reduce((sum, a) => sum + Number(a.selisih), 0);
 
       const sisa = totalMasuk - terpakai - rusak + penyesuaian;
@@ -105,7 +120,11 @@ export class KemasanLabelService {
         kode: k.kode_kemasan,
         nama: k.nama_ukuran,
         jenis: 'kemasan' as const,
-        terakhir_diubah: terakhirDiubah('kemasan', k.kode_kemasan, k.masuk.map((m) => m.tanggal)),
+        terakhir_diubah: terakhirDiubah(
+          'kemasan',
+          k.kode_kemasan,
+          k.masuk.map((m) => m.tanggal),
+        ),
         satuan: k.satuan,
         masuk: totalMasuk,
         terpakai,
@@ -137,7 +156,11 @@ export class KemasanLabelService {
         nama: l.nama_varian,
         ukuran: l.ukuran,
         jenis: 'label' as const,
-        terakhir_diubah: terakhirDiubah('label', l.kode_label, l.masuk.map((m) => m.tanggal)),
+        terakhir_diubah: terakhirDiubah(
+          'label',
+          l.kode_label,
+          l.masuk.map((m) => m.tanggal),
+        ),
         satuan: 'pcs',
         masuk: totalMasuk,
         terpakai,
@@ -158,7 +181,9 @@ export class KemasanLabelService {
       jenis === 'kemasan'
         ? this.prisma.kemasanMasuk.findMany({ where: { kode_kemasan: kode } })
         : this.prisma.labelMasuk.findMany({ where: { kode_label: kode } }),
-      this.prisma.penyesuaianStok.findMany({ where: { jenis_item: jenis, kode_item: kode } }),
+      this.prisma.penyesuaianStok.findMany({
+        where: { jenis_item: jenis, kode_item: kode },
+      }),
       this.prisma.pemakaianMaterialBatch.findMany({
         where: { jenis, kode_material: kode },
         include: { batch: true },
@@ -168,12 +193,19 @@ export class KemasanLabelService {
     // Jam dan peran pencatat diambil dari log aktivitas
     const logs = await this.prisma.logAktivitas.findMany({
       where: {
-        aksi: { in: [`STOK_MASUK_${jenis.toUpperCase()}`, `PENYESUAIAN_STOK_${jenis.toUpperCase()}`] },
+        aksi: {
+          in: [
+            `STOK_MASUK_${jenis.toUpperCase()}`,
+            `PENYESUAIAN_STOK_${jenis.toUpperCase()}`,
+          ],
+        },
       },
     });
     const cariLog = (awalan: string, id: number) => {
       const log = logs.find(
-        (l) => l.aksi.startsWith(awalan) && (l.data_baru as { id?: number } | null)?.id === id,
+        (l) =>
+          l.aksi.startsWith(awalan) &&
+          (l.data_baru as { id?: number } | null)?.id === id,
       );
       return {
         waktu: log?.waktu ?? null,
@@ -238,7 +270,8 @@ export class KemasanLabelService {
         kode_batch: b.kode_batch,
         tanggal_produksi: b.tanggal_produksi,
         produk: b.produk.nama_produk,
-        kode_kemasan: b.material.find((m) => m.jenis === 'kemasan')?.kode_material ?? null,
+        kode_kemasan:
+          b.material.find((m) => m.jenis === 'kemasan')?.kode_material ?? null,
         kemasan_terisi: kemasanTerisi,
         label_terpakai: labelTerpakai,
         selisih,
@@ -250,7 +283,9 @@ export class KemasanLabelService {
   async createMasterKemasan(role: UserRole, dto: CreateMasterKemasanDto) {
     this.assertRole(role, ['ADMIN']);
     if (!dto.kode_kemasan?.trim() || !dto.nama_ukuran?.trim()) {
-      throw new BadRequestException('kode_kemasan dan nama_ukuran wajib diisi.');
+      throw new BadRequestException(
+        'kode_kemasan dan nama_ukuran wajib diisi.',
+      );
     }
     return this.prisma.masterKemasan.create({
       data: {
@@ -286,10 +321,16 @@ export class KemasanLabelService {
 
     const where =
       dto.jenis === 'kemasan'
-        ? this.prisma.masterKemasan.findUnique({ where: { kode_kemasan: dto.kode } })
-        : this.prisma.masterLabel.findUnique({ where: { kode_label: dto.kode } });
+        ? this.prisma.masterKemasan.findUnique({
+            where: { kode_kemasan: dto.kode },
+          })
+        : this.prisma.masterLabel.findUnique({
+            where: { kode_label: dto.kode },
+          });
     if (!(await where)) {
-      throw new NotFoundException(`Item ${dto.jenis} ${dto.kode} tidak ditemukan.`);
+      throw new NotFoundException(
+        `Item ${dto.jenis} ${dto.kode} tidak ditemukan.`,
+      );
     }
 
     const data = {
@@ -303,8 +344,12 @@ export class KemasanLabelService {
     return this.prisma.$transaction(async (tx) => {
       const masuk =
         dto.jenis === 'kemasan'
-          ? await tx.kemasanMasuk.create({ data: { ...data, kode_kemasan: dto.kode } })
-          : await tx.labelMasuk.create({ data: { ...data, kode_label: dto.kode } });
+          ? await tx.kemasanMasuk.create({
+              data: { ...data, kode_kemasan: dto.kode },
+            })
+          : await tx.labelMasuk.create({
+              data: { ...data, kode_label: dto.kode },
+            });
 
       await tx.logAktivitas.create({
         data: {
@@ -322,19 +367,29 @@ export class KemasanLabelService {
     this.assertRole(role, ['ADMIN', 'PENGURUS']);
     const selisih = Number(dto.selisih);
     if (!selisih || Number.isNaN(selisih)) {
-      throw new BadRequestException('Selisih opname harus berupa angka selain 0.');
+      throw new BadRequestException(
+        'Selisih opname harus berupa angka selain 0.',
+      );
     }
     if (!dto.alasan?.trim()) {
-      throw new BadRequestException('Alasan penyesuaian wajib diisi (Aturan R-10).');
+      throw new BadRequestException(
+        'Alasan penyesuaian wajib diisi (Aturan R-10).',
+      );
     }
 
     const summary = await this.getStockSummary();
-    const current = summary.find((item) => item.jenis === dto.jenis && item.kode === dto.kode);
+    const current = summary.find(
+      (item) => item.jenis === dto.jenis && item.kode === dto.kode,
+    );
     if (!current) {
-      throw new NotFoundException(`Item ${dto.jenis} ${dto.kode} tidak ditemukan.`);
+      throw new NotFoundException(
+        `Item ${dto.jenis} ${dto.kode} tidak ditemukan.`,
+      );
     }
     if (current.sisa + selisih < 0) {
-      throw new BadRequestException('Ditolak (R-02): Sisa stok tidak boleh negatif.');
+      throw new BadRequestException(
+        'Ditolak (R-02): Sisa stok tidak boleh negatif.',
+      );
     }
 
     const tanggal = dto.tanggal ? new Date(dto.tanggal) : new Date();

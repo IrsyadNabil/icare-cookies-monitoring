@@ -15,9 +15,15 @@ describe('batches.utils', () => {
 
   it('calculates remaining days relative to reference date', () => {
     const refDate = new Date(Date.UTC(2026, 10, 23)); // 2026-11-23
-    expect(calculateRemainingDays(new Date(Date.UTC(2026, 10, 14)), refDate)).toBe(-9);
-    expect(calculateRemainingDays(new Date(Date.UTC(2026, 11, 1)), refDate)).toBe(8);
-    expect(calculateRemainingDays(new Date(Date.UTC(2026, 11, 16)), refDate)).toBe(23);
+    expect(
+      calculateRemainingDays(new Date(Date.UTC(2026, 10, 14)), refDate),
+    ).toBe(-9);
+    expect(
+      calculateRemainingDays(new Date(Date.UTC(2026, 11, 1)), refDate),
+    ).toBe(8);
+    expect(
+      calculateRemainingDays(new Date(Date.UTC(2026, 11, 16)), refDate),
+    ).toBe(23);
   });
 
   it('computes batch status matching requirement.md Contoh Data (R-04)', () => {
@@ -25,16 +31,36 @@ describe('batches.utils', () => {
     const batasHari = 10;
 
     expect(
-      calculateBatchStatus(25, new Date(Date.UTC(2026, 10, 14)), batasHari, refDate),
+      calculateBatchStatus(
+        25,
+        new Date(Date.UTC(2026, 10, 14)),
+        batasHari,
+        refDate,
+      ),
     ).toBe('Expired');
     expect(
-      calculateBatchStatus(90, new Date(Date.UTC(2026, 11, 1)), batasHari, refDate),
+      calculateBatchStatus(
+        90,
+        new Date(Date.UTC(2026, 11, 1)),
+        batasHari,
+        refDate,
+      ),
     ).toBe('Mendekati expired');
     expect(
-      calculateBatchStatus(100, new Date(Date.UTC(2026, 11, 16)), batasHari, refDate),
+      calculateBatchStatus(
+        100,
+        new Date(Date.UTC(2026, 11, 16)),
+        batasHari,
+        refDate,
+      ),
     ).toBe('Aman');
     expect(
-      calculateBatchStatus(0, new Date(Date.UTC(2026, 11, 20)), batasHari, refDate),
+      calculateBatchStatus(
+        0,
+        new Date(Date.UTC(2026, 11, 20)),
+        batasHari,
+        refDate,
+      ),
     ).toBe('Habis');
   });
 

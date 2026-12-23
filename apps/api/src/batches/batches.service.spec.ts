@@ -134,7 +134,9 @@ describe('BatchesService', () => {
     });
 
     expect(result.kode_batch).toBe('CKJ-261222-01');
-    expect(result.tanggal_expired.toISOString().slice(0, 10)).toBe('2027-01-21');
+    expect(result.tanggal_expired.toISOString().slice(0, 10)).toBe(
+      '2027-01-21',
+    );
     expect(result.total_keluar).toBe(0);
     expect(result.sisa_stok).toBe(80);
   });

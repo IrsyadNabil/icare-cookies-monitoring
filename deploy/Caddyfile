@@ -1,0 +1,25 @@
+# Reverse proxy produksi dengan HTTPS otomatis (Let's Encrypt) via Caddy.
+# Ganti {$APP_DOMAIN} dengan domain aplikasi saat deploy ke VPS, misal:
+# APP_DOMAIN=monitoring.brmp-diy.go.id
+
+{$APP_DOMAIN:localhost} {
+  encode zstd gzip
+
+  header {
+    Strict-Transport-Security "max-age=31536000; includeSubDomains; preload"
+    X-Content-Type-Options "nosniff"
+    X-Frame-Options "DENY"
+    Referrer-Policy "strict-origin-when-cross-origin"
+    -Server
+  }
+
+  # Teruskan API ke NestJS (port 3001)
+  handle_path /api/* {
+    reverse_proxy api:3001
+  }
+
+  # Teruskan halaman web ke Next.js (port 3000)
+  handle {
+    reverse_proxy web:3000
+  }
+}

@@ -11,7 +11,9 @@
     "build": "npm run build -w @cookies/shared && npm run build -w api && npm run build -w web",
     "db:migrate": "prisma migrate dev",
     "db:generate": "prisma generate",
-    "db:seed": "tsx prisma/seed.ts"
+    "db:seed": "tsx prisma/seed.ts",
+    "db:backup": "powershell -ExecutionPolicy Bypass -File scripts/backup-db.ps1",
+    "db:restore": "powershell -ExecutionPolicy Bypass -File scripts/restore-db.ps1"
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"

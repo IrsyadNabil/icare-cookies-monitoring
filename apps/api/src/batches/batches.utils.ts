@@ -2,11 +2,7 @@ export const DEFAULT_BATAS_PERINGATAN_HARI = 10;
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 
-export type StatusBatch =
-  | 'Aman'
-  | 'Mendekati expired'
-  | 'Expired'
-  | 'Habis';
+export type StatusBatch = 'Aman' | 'Mendekati expired' | 'Expired' | 'Habis';
 
 export function toUtcDateOnly(date: Date): Date {
   return new Date(

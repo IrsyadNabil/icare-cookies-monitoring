@@ -1,24 +1,21 @@
-import { Body, Controller, Get, Headers, Param, Post } from '@nestjs/common';
+import { Body, Controller, Get, Param, Post, UseGuards } from '@nestjs/common';
+import type { AuthUser } from '@cookies/shared';
+import { CurrentUser } from '../auth/decorators/current-user.decorator';
+import { Roles } from '../auth/decorators/roles.decorator';
+import { AuthenticatedGuard } from '../auth/guards/authenticated.guard';
+import { RolesGuard } from '../auth/guards/roles.guard';
 import { KemasanLabelService } from './kemasan-label.service';
 import type {
   CreateAdjustmentDto,
   CreateMasterKemasanDto,
   CreateMasterLabelDto,
   CreateReceiptDto,
-  UserRole,
 } from './kemasan-label.service';
 
+@UseGuards(AuthenticatedGuard, RolesGuard)
 @Controller('kemasan-label')
 export class KemasanLabelController {
   constructor(private readonly service: KemasanLabelService) {}
-
-  private parseRole(headerRole?: string): UserRole {
-    const upper = (headerRole || 'PENGURUS').toUpperCase();
-    if (upper === 'ADMIN' || upper === 'PENGURUS' || upper === 'OPERATOR' || upper === 'PEMBINA') {
-      return upper;
-    }
-    return 'PEMBINA';
-  }
 
   @Get('stock')
   getStock() {
@@ -27,7 +24,10 @@ export class KemasanLabelController {
 
   @Get('history/:jenis/:kode')
   getHistory(@Param('jenis') jenis: string, @Param('kode') kode: string) {
-    return this.service.getHistory(jenis === 'label' ? 'label' : 'kemasan', kode);
+    return this.service.getHistory(
+      jenis === 'label' ? 'label' : 'kemasan',
+      kode,
+    );
   }
 
   @Get('reconciliation')
@@ -36,34 +36,35 @@ export class KemasanLabelController {
   }
 
   @Post('master/kemasan')
+  @Roles('ADMIN')
   createMasterKemasan(
-    @Headers('x-user-role') role: string | undefined,
+    @CurrentUser() user: AuthUser,
     @Body() dto: CreateMasterKemasanDto,
   ) {
-    return this.service.createMasterKemasan(this.parseRole(role), dto);
+    return this.service.createMasterKemasan(user.peran, dto);
   }
 
   @Post('master/label')
+  @Roles('ADMIN')
   createMasterLabel(
-    @Headers('x-user-role') role: string | undefined,
+    @CurrentUser() user: AuthUser,
     @Body() dto: CreateMasterLabelDto,
   ) {
-    return this.service.createMasterLabel(this.parseRole(role), dto);
+    return this.service.createMasterLabel(user.peran, dto);
   }
 
   @Post('receipts')
-  createReceipt(
-    @Headers('x-user-role') role: string | undefined,
-    @Body() dto: CreateReceiptDto,
-  ) {
-    return this.service.createReceipt(this.parseRole(role), dto);
+  @Roles('ADMIN', 'OPERATOR', 'PENGURUS')
+  createReceipt(@CurrentUser() user: AuthUser, @Body() dto: CreateReceiptDto) {
+    return this.service.createReceipt(user.peran, dto);
   }
 
   @Post('adjustments')
+  @Roles('ADMIN', 'PENGURUS')
   createAdjustment(
-    @Headers('x-user-role') role: string | undefined,
+    @CurrentUser() user: AuthUser,
     @Body() dto: CreateAdjustmentDto,
   ) {
-    return this.service.createAdjustment(this.parseRole(role), dto);
+    return this.service.createAdjustment(user.peran, dto);
   }
 }

@@ -1,6 +1,8 @@
-import { Controller, Get, Query } from '@nestjs/common';
+import { Controller, Get, Query, UseGuards } from '@nestjs/common';
+import { AuthenticatedGuard } from '../auth/guards/authenticated.guard';
 import { DashboardService } from './dashboard.service';
 
+@UseGuards(AuthenticatedGuard)
 @Controller('dashboard')
 export class DashboardController {
   constructor(private readonly dashboardService: DashboardService) {}

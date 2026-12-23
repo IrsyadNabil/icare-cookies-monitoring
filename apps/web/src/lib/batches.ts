@@ -152,6 +152,7 @@ export async function fetchBatches(params?: {
   if (params?.kode_produk) query.set('kode_produk', params.kode_produk);
   const qs = query.toString();
   const res = await fetch(`${API_URL}/batches${qs ? `?${qs}` : ''}`, {
+    credentials: 'include',
     cache: 'no-store',
   });
   if (!res.ok) {
@@ -165,7 +166,7 @@ export async function fetchBatchDetail(
 ): Promise<BatchProduksi> {
   const res = await fetch(
     `${API_URL}/batches/${encodeURIComponent(kodeBatch)}`,
-    { cache: 'no-store' },
+    { credentials: 'include', cache: 'no-store' },
   );
   if (!res.ok) {
     throw new Error(await parseErrorMessage(res));
@@ -178,6 +179,7 @@ export async function createBatch(
 ): Promise<BatchProduksi> {
   const res = await fetch(`${API_URL}/batches`, {
     method: 'POST',
+    credentials: 'include',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
   });
@@ -199,6 +201,7 @@ export async function updateBatchHasil(
     `${API_URL}/batches/${encodeURIComponent(kodeBatch)}/hasil`,
     {
       method: 'PATCH',
+      credentials: 'include',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
     },

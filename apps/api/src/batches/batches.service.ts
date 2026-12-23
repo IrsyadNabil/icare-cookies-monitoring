@@ -82,7 +82,9 @@ export class BatchesService {
    */
   async findAll(query: ListBatchesQuery = {}) {
     const batasHari =
-      query.batas_hari && Number.isFinite(query.batas_hari) && query.batas_hari >= 0
+      query.batas_hari &&
+      Number.isFinite(query.batas_hari) &&
+      query.batas_hari >= 0
         ? Math.floor(query.batas_hari)
         : DEFAULT_BATAS_PERINGATAN_HARI;
 
@@ -120,7 +122,10 @@ export class BatchesService {
   /**
    * D-05, D-09: detail batch beserta material terpakai dan riwayat produk keluar.
    */
-  async findOne(kodeBatch: string, batasHari: number = DEFAULT_BATAS_PERINGATAN_HARI) {
+  async findOne(
+    kodeBatch: string,
+    batasHari: number = DEFAULT_BATAS_PERINGATAN_HARI,
+  ) {
     const batch = await this.prisma.batchProduksi.findUnique({
       where: { kode_batch: kodeBatch },
       include: {
@@ -179,7 +184,10 @@ export class BatchesService {
       tanggalProduksi,
       produk.masa_simpan_hari,
     );
-    const status = calculateBatchStatus(input.jumlah_diproduksi, tanggalExpired);
+    const status = calculateBatchStatus(
+      input.jumlah_diproduksi,
+      tanggalExpired,
+    );
 
     const created = await this.prisma.$transaction(async (tx) => {
       return tx.batchProduksi.create({
@@ -266,8 +274,7 @@ export class BatchesService {
       data: {
         jumlah_diproduksi: nextJumlahDiproduksi,
         jumlah_reject: input.jumlah_reject ?? existing.jumlah_reject,
-        catatan:
-          input.catatan !== undefined ? input.catatan : existing.catatan,
+        catatan: input.catatan !== undefined ? input.catatan : existing.catatan,
         status: nextStatus,
       },
       include: {

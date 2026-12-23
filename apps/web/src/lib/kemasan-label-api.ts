@@ -28,11 +28,12 @@ export interface BatchReconciliation {
 }
 
 async function request<T>(path: string, role: UserRole, options?: RequestInit): Promise<T> {
+  void role;
   const res = await fetch(`${API_BASE}${path}`, {
     ...options,
+    credentials: 'include',
     headers: {
       'Content-Type': 'application/json',
-      'x-user-role': role,
       ...options?.headers,
     },
   });

@@ -6,9 +6,14 @@ import {
   Patch,
   Post,
   Query,
+  UseGuards,
 } from '@nestjs/common';
+import { Roles } from '../auth/decorators/roles.decorator';
+import { AuthenticatedGuard } from '../auth/guards/authenticated.guard';
+import { RolesGuard } from '../auth/guards/roles.guard';
 import { BatchesService } from './batches.service';
 
+@UseGuards(AuthenticatedGuard, RolesGuard)
 @Controller('batches')
 export class BatchesController {
   constructor(private readonly batchesService: BatchesService) {}
@@ -47,11 +52,13 @@ export class BatchesController {
   }
 
   @Post()
+  @Roles('ADMIN', 'OPERATOR', 'PENGURUS')
   create(@Body() body: unknown) {
     return this.batchesService.create(body);
   }
 
   @Patch(':kode_batch/hasil')
+  @Roles('ADMIN', 'OPERATOR', 'PENGURUS')
   updateHasil(@Param('kode_batch') kodeBatch: string, @Body() body: unknown) {
     return this.batchesService.updateHasil(kodeBatch, body);
   }
