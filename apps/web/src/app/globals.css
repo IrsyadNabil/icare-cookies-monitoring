@@ -1,7 +1,7 @@
 @import "tailwindcss";
 
 @theme inline {
-  --font-sans: var(--font-plus-jakarta), system-ui, -apple-system, sans-serif;
+  --font-sans: var(--font-satoshi), system-ui, -apple-system, sans-serif;
 }
 
 @layer base {
@@ -43,5 +43,11 @@
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
+  }
+}
+
+@media (min-width: 1024px) {
+  html {
+    font-size: 80%;
   }
 }

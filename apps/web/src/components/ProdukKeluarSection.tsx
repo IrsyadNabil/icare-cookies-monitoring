@@ -14,7 +14,7 @@ import {
 } from '@/lib/api';
 
 const field =
-  'min-h-[44px] w-full rounded-xl border border-zinc-300 bg-white px-4 text-base text-zinc-900 focus:border-emerald-600 focus:outline-none';
+  'min-h-[48px] w-full rounded-xl border border-zinc-300 bg-white px-4 text-base text-zinc-900 focus:border-emerald-600 focus:outline-none';
 
 export function ProdukKeluarSection() {
   const [batches, setBatches] = useState<BatchSisaRow[]>([]);
@@ -31,7 +31,12 @@ export function ProdukKeluarSection() {
     const [b, r] = await Promise.all([fetchBatchSisa(), fetchProdukKeluar()]);
     setBatches(b);
     setRiwayat(r);
-    setKode((cur) => cur || b.find((x) => x.sisa > 0)?.kode_batch || '');
+    setKode(
+      (cur) =>
+        cur ||
+        b.find((x) => x.sisa > 0 && x.status !== 'Expired')?.kode_batch ||
+        '',
+    );
   }, []);
 
   useEffect(() => {
@@ -72,12 +77,12 @@ export function ProdukKeluarSection() {
           <h2 className="text-lg font-bold text-zinc-900">
             Catat Pengeluaran Baru
           </h2>
-          <p className="text-sm text-zinc-500">
+          <p className="mt-1 text-base text-zinc-600">
             Batch dengan tanggal kedaluwarsa terdekat muncul paling atas.
           </p>
         </div>
 
-        <label className="block space-y-1.5 text-sm font-semibold text-zinc-800">
+        <label className="block space-y-1.5 text-base font-semibold text-zinc-800">
           <span>Batch (expired terdekat di atas)</span>
           <select
             className={field}
@@ -85,6 +90,9 @@ export function ProdukKeluarSection() {
             onChange={(e) => setKode(e.target.value)}
             required
           >
+            <option value="" disabled>
+              Pilih batch
+            </option>
             {batches
               .filter((b) => b.sisa > 0)
               .map((b) => (
@@ -96,7 +104,7 @@ export function ProdukKeluarSection() {
         </label>
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <label className="block space-y-1.5 text-sm font-semibold text-zinc-800">
+          <label className="block space-y-1.5 text-base font-semibold text-zinc-800">
             <span>Jumlah (pcs)</span>
             <input
               className={field}
@@ -109,7 +117,7 @@ export function ProdukKeluarSection() {
               required
             />
           </label>
-          <label className="block space-y-1.5 text-sm font-semibold text-zinc-800">
+          <label className="block space-y-1.5 text-base font-semibold text-zinc-800">
             <span>Tujuan</span>
             <select
               className={field}
@@ -126,7 +134,7 @@ export function ProdukKeluarSection() {
         </div>
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <label className="block space-y-1.5 text-sm font-semibold text-zinc-800">
+          <label className="block space-y-1.5 text-base font-semibold text-zinc-800">
             <span>Tanggal</span>
             <input
               className={field}
@@ -136,7 +144,7 @@ export function ProdukKeluarSection() {
               required
             />
           </label>
-          <label className="block space-y-1.5 text-sm font-semibold text-zinc-800">
+          <label className="block space-y-1.5 text-base font-semibold text-zinc-800">
             <span>
               Keterangan{' '}
               <span className="font-normal text-zinc-500">(opsional)</span>
@@ -153,7 +161,7 @@ export function ProdukKeluarSection() {
         {error && (
           <p
             role="alert"
-            className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-800"
+            className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-base font-medium text-rose-800"
           >
             {error}
           </p>
@@ -161,7 +169,7 @@ export function ProdukKeluarSection() {
         {ok && (
           <p
             role="status"
-            className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800"
+            className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-base font-medium text-emerald-800"
           >
             {ok}
           </p>
@@ -169,7 +177,7 @@ export function ProdukKeluarSection() {
 
         <button
           type="submit"
-          className="inline-flex min-h-[46px] w-full items-center justify-center rounded-full bg-[#155E3E] px-6 text-base font-semibold text-white transition hover:bg-[#104A31] sm:w-auto"
+          className="inline-flex min-h-[48px] w-full items-center justify-center rounded-full bg-[#155E3E] px-6 text-base font-semibold text-white transition hover:bg-[#104A31] sm:w-auto"
         >
           Simpan Produk Keluar
         </button>
@@ -192,19 +200,19 @@ export function ProdukKeluarSection() {
                   <p className="font-mono text-base font-bold text-zinc-900">
                     {b.kode_batch}
                   </p>
-                  <p className="text-sm text-zinc-500">
+                  <p className="text-base text-zinc-600">
                     Exp {formatDateId(b.tanggal_expired)}
                   </p>
                 </div>
                 <StatusBadge status={b.status} />
               </div>
-              <div className="flex items-center justify-between text-sm text-zinc-600">
+              <div className="flex items-center justify-between text-base text-zinc-600">
                 <span className="tabular-nums">
                   Sisa <strong className="text-zinc-900">{b.sisa} pcs</strong>{' '}
                   (dari {b.jumlah_diproduksi})
                 </span>
                 <Link
-                  className="font-semibold text-[#155E3E] hover:underline"
+                  className="inline-flex min-h-[44px] items-center font-semibold text-[#155E3E] hover:underline"
                   href={`/batch/${b.kode_batch}`}
                 >
                   Telusuri
@@ -217,7 +225,7 @@ export function ProdukKeluarSection() {
         {/* Desktop */}
         <div className="hidden overflow-x-auto md:block">
           <table className="w-full text-left text-base">
-            <thead className="border-b border-zinc-200/80 bg-[#F7FAF8] text-xs uppercase tracking-wider text-zinc-500">
+            <thead className="border-b border-zinc-200/80 bg-[#F7FAF8] text-sm uppercase tracking-wider text-zinc-600">
               <tr>
                 <th className="px-6 py-4 font-semibold">Batch</th>
                 <th className="px-4 py-4 text-right font-semibold">
@@ -248,7 +256,7 @@ export function ProdukKeluarSection() {
                   <td className="px-4 py-4 text-right font-bold tabular-nums text-zinc-900">
                     {b.sisa}
                   </td>
-                  <td className="px-4 py-4 text-sm tabular-nums text-zinc-600">
+                  <td className="px-4 py-4 text-base tabular-nums text-zinc-600">
                     {formatDateId(b.tanggal_expired)}
                   </td>
                   <td className="px-4 py-4">
@@ -256,7 +264,7 @@ export function ProdukKeluarSection() {
                   </td>
                   <td className="px-6 py-4">
                     <Link
-                      className="text-sm font-semibold text-[#155E3E] hover:underline"
+                      className="inline-flex min-h-[44px] items-center text-base font-semibold text-[#155E3E] hover:underline"
                       href={`/batch/${b.kode_batch}`}
                     >
                       Telusuri
@@ -279,7 +287,7 @@ export function ProdukKeluarSection() {
 
         <div className="overflow-x-auto">
           <table className="w-full min-w-[520px] text-left text-base">
-            <thead className="border-b border-zinc-200/80 bg-[#F7FAF8] text-xs uppercase tracking-wider text-zinc-500">
+            <thead className="border-b border-zinc-200/80 bg-[#F7FAF8] text-sm uppercase tracking-wider text-zinc-600">
               <tr>
                 <th className="px-6 py-4 font-semibold">Tanggal</th>
                 <th className="px-4 py-4 font-semibold">Batch</th>
@@ -291,7 +299,7 @@ export function ProdukKeluarSection() {
             <tbody className="divide-y divide-zinc-100">
               {riwayat.map((r) => (
                 <tr key={r.id} className="transition hover:bg-emerald-50/35">
-                  <td className="px-6 py-4 text-sm tabular-nums text-zinc-600">
+                  <td className="px-6 py-4 text-base tabular-nums text-zinc-600">
                     {formatDateId(r.tanggal)}
                   </td>
                   <td className="px-4 py-4 font-mono font-semibold text-zinc-900">

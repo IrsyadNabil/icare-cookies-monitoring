@@ -181,7 +181,11 @@ export class BatchesService {
     );
     const status = calculateBatchStatus(input.jumlah_diproduksi, tanggalExpired);
 
+    // Serializable: dua orang yang menyimpan bersamaan tidak bisa membuat stok minus
     const created = await this.prisma.$transaction(async (tx) => {
+      // R-02: tolak kalau kemasan atau label tidak cukup
+      await this.cekStokKemasanLabel(tx, input.material ?? []);
+
       return tx.batchProduksi.create({
         data: {
           kode_batch: kodeBatch,
@@ -214,7 +218,7 @@ export class BatchesService {
           },
         },
       });
-    });
+    }, { isolationLevel: 'Serializable' });
 
     return this.enrichBatch(created);
   }
@@ -280,6 +284,49 @@ export class BatchesService {
     });
 
     return this.enrichBatch(updated);
+  }
+
+  // R-01: sisa = masuk - terpakai - rusak + penyesuaian
+  private async cekStokKemasanLabel(
+    tx: Prisma.TransactionClient,
+    material: CreateBatchInput['material'],
+  ) {
+    // Jumlahkan dulu, karena barang yang sama bisa diisi di dua baris
+    const dibutuhkan = new Map<string, { jenis: 'kemasan' | 'label'; kode: string; jumlah: number }>();
+    for (const m of material) {
+      if (m.jenis !== 'kemasan' && m.jenis !== 'label') continue;
+      const kunci = `${m.jenis}:${m.kode_material}`;
+      const jumlah = m.jumlah_terpakai + (m.jumlah_rusak ?? 0);
+      const lama = dibutuhkan.get(kunci)?.jumlah ?? 0;
+      dibutuhkan.set(kunci, { jenis: m.jenis, kode: m.kode_material, jumlah: lama + jumlah });
+    }
+
+    for (const { jenis, kode, jumlah } of dibutuhkan.values()) {
+      const masuk =
+        jenis === 'kemasan'
+          ? await tx.kemasanMasuk.aggregate({ where: { kode_kemasan: kode }, _sum: { jumlah: true } })
+          : await tx.labelMasuk.aggregate({ where: { kode_label: kode }, _sum: { jumlah: true } });
+      const pakai = await tx.pemakaianMaterialBatch.aggregate({
+        where: { jenis, kode_material: kode },
+        _sum: { jumlah_terpakai: true, jumlah_rusak: true },
+      });
+      const koreksi = await tx.penyesuaianStok.aggregate({
+        where: { jenis_item: jenis, kode_item: kode },
+        _sum: { selisih: true },
+      });
+
+      const sisa =
+        Number(masuk._sum.jumlah ?? 0) -
+        Number(pakai._sum.jumlah_terpakai ?? 0) -
+        Number(pakai._sum.jumlah_rusak ?? 0) +
+        Number(koreksi._sum.selisih ?? 0);
+
+      if (jumlah > sisa) {
+        throw new BadRequestException(
+          `Stok ${jenis} ${kode} tidak cukup. Dibutuhkan ${jumlah}, sisa ${sisa}.`,
+        );
+      }
+    }
   }
 
   private async generateNextKodeBatch(tanggalProduksi: Date): Promise<string> {

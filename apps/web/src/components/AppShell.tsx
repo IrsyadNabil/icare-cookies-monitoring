@@ -1,36 +1,88 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import Image from 'next/image';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
+import { PERAN_LABELS, type PeranType } from '@cookies/shared';
 import {
   ArrowUpRight,
   Bell,
-  Cookie,
   FileBarChart2,
   LayoutDashboard,
   Layers,
+  LogOut,
   Menu,
   Package,
   Search,
+  Tags,
   Wrench,
   X,
+  type LucideIcon,
 } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import {
+  AuthGuard,
+  useLogoutMutation,
+  useSessionQuery,
+} from '@/features/auth';
 import { fetchNotifications, type InAppNotification } from '@/lib/api';
 
-const NAV_ITEMS = [
-  { href: '/', label: 'Dashboard', icon: LayoutDashboard },
-  { href: '/batches', label: 'Batch Produksi', icon: Layers },
-  { href: '/produk', label: 'Produk', icon: Package },
-  { href: '/perlengkapan', label: 'Perlengkapan', icon: Wrench },
-  { href: '/laporan', label: 'Laporan', icon: FileBarChart2 },
-];
+interface NavItem {
+  href: string;
+  label: string;
+  mobileLabel: string;
+  icon: LucideIcon;
+  roles: PeranType[];
+}
 
-const MOBILE_BOTTOM_ITEMS = [
-  { href: '/', label: 'Dashboard', icon: LayoutDashboard },
-  { href: '/batches', label: 'Batch', icon: Layers },
-  { href: '/produk', label: 'Produk', icon: Package },
-  { href: '/laporan', label: 'Laporan', icon: FileBarChart2 },
+const ALL_ROLES: PeranType[] = ['ADMIN', 'OPERATOR', 'PENGURUS', 'PEMBINA'];
+const PRODUCTION_ROLES: PeranType[] = ['ADMIN', 'OPERATOR', 'PENGURUS'];
+const REPORT_ROLES: PeranType[] = ['ADMIN', 'PENGURUS', 'PEMBINA'];
+
+const NAV_ITEMS: NavItem[] = [
+  {
+    href: '/',
+    label: 'Beranda',
+    mobileLabel: 'Beranda',
+    icon: LayoutDashboard,
+    roles: ALL_ROLES,
+  },
+  {
+    href: '/batches',
+    label: 'Batch Produksi',
+    mobileLabel: 'Batch',
+    icon: Layers,
+    roles: ALL_ROLES,
+  },
+  {
+    href: '/perlengkapan',
+    label: 'Perlengkapan',
+    mobileLabel: 'Stok',
+    icon: Wrench,
+    roles: ALL_ROLES,
+  },
+  {
+    href: '/kemasan-label',
+    label: 'Kemasan & Label',
+    mobileLabel: 'Kemasan',
+    icon: Tags,
+    roles: ALL_ROLES,
+  },
+  {
+    href: '/produk',
+    label: 'Produk',
+    mobileLabel: 'Produk',
+    icon: Package,
+    roles: PRODUCTION_ROLES,
+  },
+  {
+    href: '/laporan',
+    label: 'Laporan',
+    mobileLabel: 'Laporan',
+    icon: FileBarChart2,
+    roles: REPORT_ROLES,
+  },
 ];
 
 function isNavActive(pathname: string, href: string): boolean {
@@ -53,7 +105,30 @@ function toKedaluwarsaText(text: string): string {
     .replaceAll('(FEFO)', '(Jual lebih dulu)');
 }
 
+function getInitials(nama: string): string {
+  const parts = nama.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return 'U';
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+}
+
 export function AppShell({
+  children,
+  modeBadge,
+  allowedRoles,
+}: {
+  children: React.ReactNode;
+  modeBadge?: 'demo' | 'database';
+  allowedRoles?: PeranType[];
+}) {
+  return (
+    <AuthGuard allowedRoles={allowedRoles}>
+      <AppShellContent modeBadge={modeBadge}>{children}</AppShellContent>
+    </AuthGuard>
+  );
+}
+
+function AppShellContent({
   children,
   modeBadge,
 }: {
@@ -62,6 +137,9 @@ export function AppShell({
 }) {
   const pathname = usePathname();
   const router = useRouter();
+  const { data: user } = useSessionQuery();
+  const logoutMutation = useLogoutMutation();
+
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [notifOpen, setNotifOpen] = useState(false);
@@ -69,6 +147,16 @@ export function AppShell({
   const [notifLoading, setNotifLoading] = useState(false);
   const [notifError, setNotifError] = useState<string | null>(null);
   const popoverRef = useRef<HTMLDivElement>(null);
+
+  const visibleNavItems = useMemo(() => {
+    if (!user) return NAV_ITEMS;
+    return NAV_ITEMS.filter((item) => item.roles.includes(user.peran));
+  }, [user]);
+
+  const mobileBottomItems = useMemo(
+    () => visibleNavItems.slice(0, 4),
+    [visibleNavItems],
+  );
 
   const loadNotifications = async () => {
     setNotifLoading(true);
@@ -126,7 +214,11 @@ export function AppShell({
       router.push(`/batches/${encodeURIComponent(upper)}`);
       return;
     }
-    if (q.toLowerCase().includes('produk')) {
+    if (
+      q.toLowerCase().includes('produk') &&
+      user &&
+      PRODUCTION_ROLES.includes(user.peran)
+    ) {
       router.push('/produk');
       return;
     }
@@ -134,15 +226,27 @@ export function AppShell({
       router.push('/perlengkapan');
       return;
     }
-    if (q.toLowerCase().includes('laporan')) {
+    if (
+      q.toLowerCase().includes('laporan') &&
+      user &&
+      REPORT_ROLES.includes(user.peran)
+    ) {
       router.push('/laporan');
       return;
     }
     router.push('/batches');
   }
 
+  function handleLogout() {
+    logoutMutation.mutate(undefined, {
+      onSettled: () => {
+        router.replace('/login');
+      },
+    });
+  }
+
   return (
-    <div className="min-h-screen bg-[#F4F6F5] text-zinc-900">
+    <div className="min-h-screen bg-[#F4F6F5] text-[#1D1D1F]">
       {/* Overlay sidebar mobile */}
       {sidebarOpen && (
         <div
@@ -155,23 +259,27 @@ export function AppShell({
       {/* Sidebar Kiri (Desktop fixed, Mobile slide-over) */}
       <aside
         aria-label="Navigasi samping"
-        className={`fixed inset-y-0 left-0 z-50 flex w-64 flex-col justify-between border-r border-zinc-200/80 bg-white transition-transform duration-200 lg:translate-x-0 ${
+        className={`fixed inset-y-0 left-0 z-50 flex w-72 flex-col justify-between border-r border-zinc-200/80 bg-white transition-transform duration-200 lg:w-64 lg:translate-x-0 ${
           sidebarOpen ? 'translate-x-0' : '-translate-x-full'
         }`}
       >
-        <div className="flex flex-col">
-          {/* Brand */}
-          <div className="flex items-center justify-between px-5 py-5">
-            <Link href="/" className="flex items-center gap-3 min-w-0">
-              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-[#0F5132] to-[#198754] text-white">
-                <Cookie className="h-5 w-5" aria-hidden="true" />
-              </span>
+        <div className="flex flex-col overflow-y-auto">
+          {/* Brand iCare BRMP + Logo Kementerian Pertanian RI */}
+          <div className="flex items-center justify-between gap-2 px-5 py-4">
+            <Link href="/" className="flex min-w-0 items-center gap-3 py-1">
+              <Image
+                src="/images/logo-kementan.svg"
+                alt="Logo Kementerian Pertanian Republik Indonesia"
+                width={38}
+                height={38}
+                className="h-9 w-9 shrink-0 object-contain"
+              />
               <span className="min-w-0">
-                <span className="block truncate text-[17px] font-bold tracking-tight text-zinc-900">
-                  CookiesJagung
+                <span className="block truncate text-[17px] font-bold tracking-tight text-[#1D1D1F]">
+                  iCare BRMP
                 </span>
-                <span className="block truncate text-xs text-zinc-500">
-                  KWT Dahlia Indah
+                <span className="block truncate text-[14px] text-[#6E6E73]">
+                  Kementerian Pertanian RI
                 </span>
               </span>
             </Link>
@@ -180,19 +288,19 @@ export function AppShell({
               type="button"
               onClick={() => setSidebarOpen(false)}
               aria-label="Tutup menu"
-              className="inline-flex h-10 w-10 items-center justify-center rounded-full text-zinc-500 hover:bg-zinc-100 lg:hidden"
+              className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-zinc-600 hover:bg-zinc-100 lg:hidden"
             >
               <X className="h-5 w-5" aria-hidden="true" />
             </button>
           </div>
 
-          {/* Menu */}
+          {/* Menu sesuai hak akses peran */}
           <div className="mt-2 px-3">
-            <p className="px-3 pb-2 text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
+            <p className="px-3 pb-2 text-[13px] font-semibold uppercase tracking-wider text-zinc-500">
               Menu
             </p>
             <nav aria-label="Navigasi utama" className="space-y-1">
-              {NAV_ITEMS.map((item) => {
+              {visibleNavItems.map((item) => {
                 const Icon = item.icon;
                 const active = isNavActive(pathname, item.href);
                 return (
@@ -200,21 +308,21 @@ export function AppShell({
                     key={item.href}
                     href={item.href}
                     aria-current={active ? 'page' : undefined}
-                    className={`relative flex min-h-[44px] items-center gap-3 rounded-xl px-3.5 text-[15px] font-medium transition ${
+                    className={`relative flex min-h-[44px] items-center gap-3 rounded-xl px-3.5 text-[16px] font-medium transition ${
                       active
-                        ? 'bg-emerald-50/90 text-[#115E3B] font-semibold'
-                        : 'text-zinc-600 hover:bg-zinc-50 hover:text-zinc-900'
+                        ? 'bg-emerald-50/90 font-semibold text-[#115E3B]'
+                        : 'text-zinc-700 hover:bg-zinc-50 hover:text-zinc-900'
                     }`}
                   >
                     {active && (
                       <span
-                        className="absolute left-0 top-2.5 bottom-2.5 w-1 rounded-r-full bg-[#155E3E]"
+                        className="absolute bottom-2.5 left-0 top-2.5 w-1 rounded-r-full bg-[#155E3E]"
                         aria-hidden="true"
                       />
                     )}
                     <Icon
                       className={`h-5 w-5 shrink-0 ${
-                        active ? 'text-[#155E3E]' : 'text-zinc-400'
+                        active ? 'text-[#155E3E]' : 'text-zinc-500'
                       }`}
                       aria-hidden="true"
                     />
@@ -225,13 +333,38 @@ export function AppShell({
             </nav>
           </div>
         </div>
+
+        {/* Info akun & Keluar khusus mobile */}
+        {user && (
+          <div className="border-t border-zinc-100 p-4 lg:hidden">
+            <div className="rounded-2xl border border-zinc-200/80 bg-[#F4F6F5] p-3">
+              <p className="truncate text-[16px] font-semibold text-[#1D1D1F]">
+                {user.nama}
+              </p>
+              <p className="mt-0.5 text-[14px] text-[#6E6E73]">
+                {PERAN_LABELS[user.peran]}
+              </p>
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                disabled={logoutMutation.isPending}
+                onClick={handleLogout}
+                className="mt-3 w-full"
+              >
+                <LogOut className="h-4 w-4" aria-hidden="true" />
+                Keluar
+              </Button>
+            </div>
+          </div>
+        )}
       </aside>
 
       {/* Area Konten Utama */}
       <div className="flex min-h-screen flex-col lg:pl-64">
         {/* Topbar */}
         <header className="sticky top-0 z-30 border-b border-zinc-200/70 bg-white/95 backdrop-blur-xs">
-          <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
+          <div className="mx-auto flex max-w-[1600px] items-center justify-between gap-3 px-4 py-3 sm:px-6">
             <div className="flex min-w-0 flex-1 items-center gap-3">
               <button
                 type="button"
@@ -256,14 +389,14 @@ export function AppShell({
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="Cari kode batch (mis. CKJ-261116-01)..."
                   aria-label="Cari kode batch"
-                  className="min-h-[42px] w-full rounded-full border border-zinc-200/80 bg-[#F4F6F5] pl-10 pr-4 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-emerald-600 focus:bg-white focus:outline-none"
+                  className="min-h-[44px] w-full rounded-full border border-zinc-200/80 bg-[#F4F6F5] pl-10 pr-4 text-[16px] text-zinc-900 placeholder:text-zinc-500 focus:border-emerald-600 focus:bg-white focus:outline-none"
                 />
               </form>
             </div>
 
-            <div className="flex items-center gap-2.5 sm:gap-3">
+            <div className="flex items-center gap-2 sm:gap-3">
               {modeBadge === 'demo' && (
-                <span className="hidden rounded-full border border-amber-200 bg-amber-50 px-3 py-1 text-xs font-medium text-amber-800 sm:inline-flex">
+                <span className="hidden rounded-full border border-amber-200 bg-amber-50 px-3 py-1 text-[14px] font-medium text-amber-800 sm:inline-flex">
                   Data contoh
                 </span>
               )}
@@ -283,7 +416,7 @@ export function AppShell({
                 >
                   <Bell className="h-5 w-5" aria-hidden="true" />
                   {notifications.length > 0 && (
-                    <span className="absolute -right-0.5 -top-0.5 inline-flex min-w-[20px] items-center justify-center rounded-full bg-[#155E3E] px-1.5 py-0.5 text-[11px] font-bold leading-none text-white">
+                    <span className="absolute -right-0.5 -top-0.5 inline-flex min-w-[20px] items-center justify-center rounded-full bg-[#155E3E] px-1.5 py-0.5 text-[12px] font-bold leading-none text-white">
                       {notifications.length}
                     </span>
                   )}
@@ -293,43 +426,43 @@ export function AppShell({
                   <div
                     role="dialog"
                     aria-label="Daftar notifikasi"
-                    className="fixed inset-x-4 top-[68px] z-50 overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-lg sm:absolute sm:inset-x-auto sm:right-0 sm:top-13 sm:w-[390px]"
+                    className="fixed inset-x-4 top-[68px] z-50 overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-lg sm:absolute sm:inset-x-auto sm:right-0 sm:top-13 sm:w-[400px]"
                   >
                     <div className="flex items-center justify-between gap-2 border-b border-zinc-200/80 px-4 py-3">
-                      <h2 className="text-base font-semibold text-zinc-900">
+                      <h2 className="text-[16px] font-semibold text-zinc-900">
                         Notifikasi
                       </h2>
                       <button
                         type="button"
                         onClick={() => setNotifOpen(false)}
                         aria-label="Tutup panel notifikasi"
-                        className="inline-flex h-9 w-9 items-center justify-center rounded-full text-zinc-500 hover:bg-zinc-100"
+                        className="inline-flex h-11 w-11 items-center justify-center rounded-full text-zinc-600 hover:bg-zinc-100"
                       >
-                        <X className="h-4 w-4" aria-hidden="true" />
+                        <X className="h-5 w-5" aria-hidden="true" />
                       </button>
                     </div>
 
                     {notifLoading ? (
-                      <p className="px-4 py-6 text-center text-sm text-zinc-500">
+                      <p className="px-4 py-6 text-center text-[16px] text-zinc-500">
                         Memuat notifikasi...
                       </p>
                     ) : notifError ? (
-                      <div className="p-4 text-sm text-rose-700">
+                      <div className="p-4 text-[16px] text-rose-700">
                         <p>{notifError}</p>
                         <button
                           type="button"
                           onClick={() => void loadNotifications()}
-                          className="mt-2 font-semibold text-emerald-800 underline"
+                          className="mt-2 min-h-[44px] font-semibold text-emerald-800 underline"
                         >
                           Coba lagi
                         </button>
                       </div>
                     ) : notifications.length === 0 ? (
                       <div className="px-4 py-6 text-center text-zinc-500">
-                        <p className="text-sm font-semibold text-zinc-900">
+                        <p className="text-[16px] font-semibold text-zinc-900">
                           Semua stok dan batch aman
                         </p>
-                        <p className="mt-1 text-xs">
+                        <p className="mt-1 text-[14px]">
                           Belum ada peringatan saat ini.
                         </p>
                       </div>
@@ -340,17 +473,17 @@ export function AppShell({
                             <Link
                               href={n.targetPath}
                               onClick={() => setNotifOpen(false)}
-                              className="flex items-start justify-between gap-3 px-4 py-3.5 hover:bg-emerald-50/40"
+                              className="flex items-start justify-between gap-3 px-4 py-4 hover:bg-emerald-50/40"
                             >
                               <div className="min-w-0">
-                                <p className="text-sm font-semibold text-zinc-900">
+                                <p className="text-[16px] font-semibold text-zinc-900">
                                   {toKedaluwarsaText(n.judul)}
                                 </p>
-                                <p className="mt-0.5 text-xs text-zinc-600">
+                                <p className="mt-1 text-[14px] text-zinc-600">
                                   {toKedaluwarsaText(n.pesan)}
                                 </p>
                               </div>
-                              <ArrowUpRight className="mt-0.5 h-4 w-4 shrink-0 text-zinc-400" />
+                              <ArrowUpRight className="mt-0.5 h-5 w-5 shrink-0 text-zinc-400" />
                             </Link>
                           </li>
                         ))}
@@ -360,35 +493,58 @@ export function AppShell({
                 )}
               </div>
 
-              {/* Profil / Mitra */}
-              <div className="hidden items-center gap-2.5 rounded-full border border-zinc-200/80 bg-[#F4F6F5] py-1 pl-1.5 pr-3.5 sm:flex">
-                <span className="flex h-8 w-8 items-center justify-center rounded-full bg-emerald-700 text-xs font-bold text-white">
-                  KJ
-                </span>
-                <div className="leading-tight">
-                  <p className="text-xs font-semibold text-zinc-900">
-                    KWT Dahlia Indah
-                  </p>
-                  <p className="text-[11px] text-zinc-500">ICARE BRMP</p>
+              {/* Profil pengguna aktif & peran */}
+              {user && (
+                <div className="hidden items-center gap-2.5 rounded-full border border-zinc-200/80 bg-[#F4F6F5] py-1 pl-1.5 pr-3 sm:flex">
+                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#155E3E] text-[13px] font-bold text-white">
+                    {getInitials(user.nama)}
+                  </span>
+                  <div className="max-w-[140px] leading-tight">
+                    <p className="truncate text-[14px] font-semibold text-zinc-900">
+                      {user.nama}
+                    </p>
+                    <p className="truncate text-[12px] text-zinc-600">
+                      {PERAN_LABELS[user.peran]}
+                    </p>
+                  </div>
                 </div>
-              </div>
+              )}
+
+              {/* Tombol Keluar */}
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                disabled={logoutMutation.isPending}
+                onClick={handleLogout}
+                aria-label="Keluar dari akun"
+                className="px-3 sm:px-4"
+              >
+                <LogOut className="h-4 w-4" aria-hidden="true" />
+                <span className="hidden sm:inline">Keluar</span>
+              </Button>
             </div>
           </div>
         </header>
 
         {/* Konten halaman */}
-        <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 pb-24 sm:px-6 sm:py-7 lg:pb-10">
+        <main className="mx-auto w-full max-w-[1600px] flex-1 px-4 py-6 pb-24 sm:px-6 sm:py-7 lg:pb-10">
           {children}
         </main>
       </div>
 
-      {/* Bottom Navigation Mobile */}
+      {/* Bottom Navigation Mobile (menyesuaikan hak akses peran) */}
       <nav
         aria-label="Navigasi bawah ponsel"
         className="fixed inset-x-0 bottom-0 z-30 border-t border-zinc-200/80 bg-white/95 px-2 py-1.5 backdrop-blur-xs md:hidden"
       >
-        <div className="mx-auto grid max-w-md grid-cols-4 gap-1">
-          {MOBILE_BOTTOM_ITEMS.map((item) => {
+        <div
+          className="mx-auto grid max-w-md gap-1"
+          style={{
+            gridTemplateColumns: `repeat(${Math.max(1, mobileBottomItems.length)}, minmax(0, 1fr))`,
+          }}
+        >
+          {mobileBottomItems.map((item) => {
             const Icon = item.icon;
             const active = isNavActive(pathname, item.href);
             return (
@@ -396,14 +552,14 @@ export function AppShell({
                 key={item.href}
                 href={item.href}
                 aria-current={active ? 'page' : undefined}
-                className={`flex min-h-[48px] flex-col items-center justify-center gap-0.5 rounded-xl px-1 text-[11px] font-medium transition ${
+                className={`flex min-h-[48px] flex-col items-center justify-center gap-0.5 rounded-xl px-1 text-[13px] font-medium transition ${
                   active
                     ? 'bg-emerald-50 font-semibold text-[#155E3E]'
-                    : 'text-zinc-500 hover:text-zinc-900'
+                    : 'text-zinc-600 hover:text-zinc-900'
                 }`}
               >
                 <Icon className="h-5 w-5" aria-hidden="true" />
-                <span className="truncate">{item.label}</span>
+                <span className="truncate">{item.mobileLabel}</span>
               </Link>
             );
           })}

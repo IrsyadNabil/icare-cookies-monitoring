@@ -93,7 +93,9 @@ export class PerlengkapanService {
       return true;
     });
 
-    const menipisCount = filtered.filter((i) => i.status === 'Stok menipis').length;
+    const menipisCount = filtered.filter(
+      (i) => i.status === 'Stok menipis',
+    ).length;
 
     return {
       mode: this.prisma.useDemoMode ? 'demo' : 'database',
@@ -117,7 +119,10 @@ export class PerlengkapanService {
           p.jenis === 'perlengkapan' &&
           p.kode_material === master.kode_perlengkapan,
       );
-      const totalTerpakai = pemakaian.reduce((acc, r) => acc + r.jumlah_terpakai, 0);
+      const totalTerpakai = pemakaian.reduce(
+        (acc, r) => acc + r.jumlah_terpakai,
+        0,
+      );
       const totalRusak = pemakaian.reduce((acc, r) => acc + r.jumlah_rusak, 0);
 
       const totalPenyesuaian = this.demo.penyesuaianStok
@@ -148,23 +153,26 @@ export class PerlengkapanService {
   }
 
   private async computeDbMonitoring(): Promise<PerlengkapanMonitoringItem[]> {
-    const [masters, masukRows, pemakaianRows, penyesuaianRows] = await Promise.all([
-      this.prisma.masterPerlengkapan.findMany({ orderBy: { kode_perlengkapan: 'asc' } }),
-      this.prisma.perlengkapanMasuk.groupBy({
-        by: ['kode_perlengkapan'],
-        _sum: { jumlah: true },
-      }),
-      this.prisma.pemakaianMaterialBatch.groupBy({
-        by: ['kode_material'],
-        where: { jenis: JenisMaterial.perlengkapan },
-        _sum: { jumlah_terpakai: true, jumlah_rusak: true },
-      }),
-      this.prisma.penyesuaianStok.groupBy({
-        by: ['kode_item'],
-        where: { jenis_item: JenisMaterial.perlengkapan },
-        _sum: { selisih: true },
-      }),
-    ]);
+    const [masters, masukRows, pemakaianRows, penyesuaianRows] =
+      await Promise.all([
+        this.prisma.masterPerlengkapan.findMany({
+          orderBy: { kode_perlengkapan: 'asc' },
+        }),
+        this.prisma.perlengkapanMasuk.groupBy({
+          by: ['kode_perlengkapan'],
+          _sum: { jumlah: true },
+        }),
+        this.prisma.pemakaianMaterialBatch.groupBy({
+          by: ['kode_material'],
+          where: { jenis: JenisMaterial.perlengkapan },
+          _sum: { jumlah_terpakai: true, jumlah_rusak: true },
+        }),
+        this.prisma.penyesuaianStok.groupBy({
+          by: ['kode_item'],
+          where: { jenis_item: JenisMaterial.perlengkapan },
+          _sum: { selisih: true },
+        }),
+      ]);
 
     const masukMap = new Map(
       masukRows.map((r) => [r.kode_perlengkapan, Number(r._sum.jumlah ?? 0)]),
@@ -184,7 +192,10 @@ export class PerlengkapanService {
 
     return masters.map((m) => {
       const totalMasuk = masukMap.get(m.kode_perlengkapan) ?? 0;
-      const usage = pemakaianMap.get(m.kode_perlengkapan) ?? { terpakai: 0, rusak: 0 };
+      const usage = pemakaianMap.get(m.kode_perlengkapan) ?? {
+        terpakai: 0,
+        rusak: 0,
+      };
       const totalPenyesuaian = penyesuaianMap.get(m.kode_perlengkapan) ?? 0;
       const stokMinimum = Number(m.stok_minimum);
 
@@ -244,8 +255,12 @@ export class PerlengkapanService {
     }
 
     if (this.prisma.useDemoMode) {
-      if (this.demo.masterPerlengkapan.some((m) => m.kode_perlengkapan === kode)) {
-        throw new ConflictException(`Kode perlengkapan ${kode} sudah terdaftar.`);
+      if (
+        this.demo.masterPerlengkapan.some((m) => m.kode_perlengkapan === kode)
+      ) {
+        throw new ConflictException(
+          `Kode perlengkapan ${kode} sudah terdaftar.`,
+        );
       }
       const created = {
         kode_perlengkapan: kode,
@@ -297,10 +312,12 @@ export class PerlengkapanService {
       if (!target) {
         throw new NotFoundException(`Perlengkapan ${kode} tidak ditemukan.`);
       }
-      if (dto.nama_perlengkapan?.trim()) target.nama_perlengkapan = dto.nama_perlengkapan.trim();
+      if (dto.nama_perlengkapan?.trim())
+        target.nama_perlengkapan = dto.nama_perlengkapan.trim();
       if (dto.kategori?.trim()) target.kategori = dto.kategori.trim();
       if (dto.satuan?.trim()) target.satuan = dto.satuan.trim();
-      if (dto.stok_minimum !== undefined) target.stok_minimum = Number(dto.stok_minimum);
+      if (dto.stok_minimum !== undefined)
+        target.stok_minimum = Number(dto.stok_minimum);
       return target;
     }
 
@@ -314,7 +331,8 @@ export class PerlengkapanService {
     const updated = await this.prisma.masterPerlengkapan.update({
       where: { kode_perlengkapan: kode },
       data: {
-        nama_perlengkapan: dto.nama_perlengkapan?.trim() || existing.nama_perlengkapan,
+        nama_perlengkapan:
+          dto.nama_perlengkapan?.trim() || existing.nama_perlengkapan,
         kategori: dto.kategori?.trim() || existing.kategori,
         satuan: dto.satuan?.trim() || existing.satuan,
         stok_minimum:
@@ -339,7 +357,8 @@ export class PerlengkapanService {
           );
           return {
             ...row,
-            nama_perlengkapan: master?.nama_perlengkapan ?? row.kode_perlengkapan,
+            nama_perlengkapan:
+              master?.nama_perlengkapan ?? row.kode_perlengkapan,
             satuan: master?.satuan ?? 'pcs',
           };
         });
@@ -367,7 +386,8 @@ export class PerlengkapanService {
   async createMasuk(dto: CreatePerlengkapanMasukDto) {
     const kode = dto.kode_perlengkapan?.trim().toUpperCase();
     const jumlah = Number(dto.jumlah);
-    const tanggalStr = dto.tanggal?.trim() || new Date().toISOString().slice(0, 10);
+    const tanggalStr =
+      dto.tanggal?.trim() || new Date().toISOString().slice(0, 10);
     const dicatatOleh = dto.dicatat_oleh ?? 2;
 
     if (!kode) {
@@ -393,7 +413,11 @@ export class PerlengkapanService {
         dicatat_oleh: dicatatOleh,
       };
       this.demo.perlengkapanMasuk.push(created);
-      return { ...created, nama_perlengkapan: master.nama_perlengkapan, satuan: master.satuan };
+      return {
+        ...created,
+        nama_perlengkapan: master.nama_perlengkapan,
+        satuan: master.satuan,
+      };
     }
 
     const master = await this.prisma.masterPerlengkapan.findUnique({
@@ -492,7 +516,8 @@ export class PerlengkapanService {
     const kode = dto.kode_perlengkapan?.trim().toUpperCase();
     const selisih = Number(dto.selisih);
     const alasan = dto.alasan?.trim();
-    const tanggalStr = dto.tanggal?.trim() || new Date().toISOString().slice(0, 10);
+    const tanggalStr =
+      dto.tanggal?.trim() || new Date().toISOString().slice(0, 10);
     const dicatatOleh = dto.dicatat_oleh ?? 3; // default Pengurus
 
     if (!kode) {
@@ -502,11 +527,15 @@ export class PerlengkapanService {
       throw new BadRequestException('Selisih penyesuaian tidak boleh 0.');
     }
     if (!alasan || alasan.length < 3) {
-      throw new BadRequestException('Alasan penyesuaian wajib diisi (minimal 3 karakter).');
+      throw new BadRequestException(
+        'Alasan penyesuaian wajib diisi (minimal 3 karakter).',
+      );
     }
 
     const monitoring = await this.getMonitoring();
-    const currentItem = monitoring.items.find((i) => i.kode_perlengkapan === kode);
+    const currentItem = monitoring.items.find(
+      (i) => i.kode_perlengkapan === kode,
+    );
     if (!currentItem) {
       throw new NotFoundException(`Perlengkapan ${kode} tidak ditemukan.`);
     }
@@ -551,7 +580,12 @@ export class PerlengkapanService {
           pengguna: dicatatOleh,
           aksi: 'PENYESUAIAN_STOK_PERLENGKAPAN',
           data_lama: { kode_item: kode, sisa: currentItem.sisa },
-          data_baru: { kode_item: kode, selisih, sisa: check.nextBalance, alasan },
+          data_baru: {
+            kode_item: kode,
+            selisih,
+            sisa: check.nextBalance,
+            alasan,
+          },
         },
       });
       return row;
@@ -582,7 +616,9 @@ export class PerlengkapanService {
           const master = this.demo.masterPerlengkapan.find(
             (m) => m.kode_perlengkapan === p.kode_material,
           );
-          const batch = this.demo.batches.find((b) => b.kode_batch === p.kode_batch);
+          const batch = this.demo.batches.find(
+            (b) => b.kode_batch === p.kode_batch,
+          );
           return {
             id: p.id,
             kode_batch: p.kode_batch,

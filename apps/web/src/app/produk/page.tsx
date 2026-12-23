@@ -306,7 +306,7 @@ function ProdukPageContent() {
 
 export default function ProdukPage() {
   return (
-    <AppShell>
+    <AppShell allowedRoles={['ADMIN', 'OPERATOR', 'PENGURUS']}>
       <Suspense
         fallback={
           <div className="rounded-3xl border border-zinc-200/80 bg-white p-10 text-center text-base text-zinc-500">
