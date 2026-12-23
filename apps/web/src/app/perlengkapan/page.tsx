@@ -28,10 +28,56 @@ import {
 type ActiveModal =
   | null
   | { type: 'masuk'; kode?: string }
-  | { type: 'penyesuaian'; kode?: string }
+  | { type: 'penyesuaian'; item: PerlengkapanMonitoringItem }
   | { type: 'master'; editItem?: PerlengkapanMonitoringItem };
 
 type HistoryTab = 'masuk' | 'pemakaian' | 'penyesuaian';
+
+const INTEGER_UNIT_OPTIONS = [
+  'pcs',
+  'pasang',
+  'lembar',
+  'pack',
+  'box',
+  'roll',
+  'buah',
+] as const;
+
+const DECIMAL_UNIT_OPTIONS = [
+  'meter',
+  'cm',
+  'kg',
+  'gram',
+  'liter',
+  'ml',
+] as const;
+
+const KNOWN_UNIT_OPTIONS = new Set<string>([
+  ...INTEGER_UNIT_OPTIONS,
+  ...DECIMAL_UNIT_OPTIONS,
+]);
+
+const DECIMAL_ALLOWED_UNITS = new Set([
+  'kg',
+  'kilogram',
+  'g',
+  'gr',
+  'gram',
+  'mg',
+  'liter',
+  'l',
+  'ltr',
+  'ml',
+  'meter',
+  'm',
+  'cm',
+  'mm',
+]);
+
+// Countable units (pcs, buah, pasang, etc.) must be whole numbers; measurement units allow decimals
+function allowsDecimalForUnit(satuan: string): boolean {
+  return DECIMAL_ALLOWED_UNITS.has(satuan.trim().toLowerCase());
+}
 
 function formatKategoriLabel(kategori: string): string {
   if (kategori.toLowerCase() === 'apd/higiene') return 'APD / Higiene';
@@ -71,7 +117,6 @@ export default function PerlengkapanPage() {
   const [masukJumlah, setMasukJumlah] = useState('');
   const [masukCatatan, setMasukCatatan] = useState('');
 
-  const [opnameKode, setOpnameKode] = useState('');
   const [opnameTanggal, setOpnameTanggal] = useState(todayIso);
   const [opnameSelisih, setOpnameSelisih] = useState('');
   const [opnameAlasan, setOpnameAlasan] = useState('');
@@ -142,15 +187,12 @@ export default function PerlengkapanPage() {
     setModal({ type: 'masuk', kode: defaultKode });
   };
 
-  const openPenyesuaianModal = (kode?: string) => {
-    const defaultKode =
-      kode || monitoring?.items[0]?.kode_perlengkapan || 'MSK-01';
-    setOpnameKode(defaultKode);
+  const openPenyesuaianModal = (item: PerlengkapanMonitoringItem) => {
     setOpnameTanggal(todayIso);
     setOpnameSelisih('');
     setOpnameAlasan('');
     setFormError(null);
-    setModal({ type: 'penyesuaian', kode: defaultKode });
+    setModal({ type: 'penyesuaian', item });
   };
 
   const openMasterModal = (editItem?: PerlengkapanMonitoringItem) => {
@@ -175,8 +217,19 @@ export default function PerlengkapanPage() {
     e.preventDefault();
     setFormError(null);
     const jumlahNum = Number(masukJumlah);
+    const selectedItem = allItems.find(
+      (i) => i.kode_perlengkapan === masukKode,
+    );
+    const satuan = selectedItem?.satuan ?? 'pcs';
+
     if (!Number.isFinite(jumlahNum) || jumlahNum <= 0) {
       setFormError('Masukkan jumlah masuk lebih dari 0.');
+      return;
+    }
+    if (!allowsDecimalForUnit(satuan) && !Number.isInteger(jumlahNum)) {
+      setFormError(
+        `Jumlah masuk untuk satuan ${satuan} harus berupa bilangan bulat (tidak boleh desimal).`,
+      );
       return;
     }
 
@@ -202,14 +255,24 @@ export default function PerlengkapanPage() {
 
   const handlePenyesuaianSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (modal?.type !== 'penyesuaian') return;
     setFormError(null);
     const selisihNum = Number(opnameSelisih);
+    const targetItem = modal.item;
+    const satuan = targetItem.satuan;
+
     if (!Number.isFinite(selisihNum) || selisihNum === 0) {
       setFormError('Selisih harus berupa angka positif atau negatif (tidak 0).');
       return;
     }
+    if (!allowsDecimalForUnit(satuan) && !Number.isInteger(selisihNum)) {
+      setFormError(
+        `Selisih stok untuk satuan ${satuan} harus berupa bilangan bulat (tidak boleh desimal).`,
+      );
+      return;
+    }
     if (opnameAlasan.trim().length < 3) {
-      setFormError('Alasan penyesuaian wajib diisi.');
+      setFormError('Alasan perubahan stok wajib diisi.');
       return;
     }
 
@@ -217,16 +280,16 @@ export default function PerlengkapanPage() {
     try {
       await createPerlengkapanPenyesuaian({
         tanggal: opnameTanggal,
-        kode_perlengkapan: opnameKode,
+        kode_perlengkapan: targetItem.kode_perlengkapan,
         selisih: selisihNum,
         alasan: opnameAlasan.trim(),
       });
       setModal(null);
-      setFeedback('Penyesuaian stok (opname) berhasil disimpan.');
+      setFeedback(`Stok ${targetItem.nama_perlengkapan} berhasil diperbarui.`);
       await loadAll();
     } catch (err) {
       setFormError(
-        err instanceof Error ? err.message : 'Gagal menyimpan penyesuaian stok.',
+        err instanceof Error ? err.message : 'Gagal menyimpan perubahan stok.',
       );
     } finally {
       setSubmitting(false);
@@ -237,12 +300,19 @@ export default function PerlengkapanPage() {
     e.preventDefault();
     setFormError(null);
     const minNum = Number(masterMin);
-    if (!masterKode.trim() || !masterNama.trim() || !masterSatuan.trim()) {
+    const satuanTrimmed = masterSatuan.trim();
+    if (!masterKode.trim() || !masterNama.trim() || !satuanTrimmed) {
       setFormError('Kode, nama, dan satuan perlengkapan wajib diisi.');
       return;
     }
     if (!Number.isFinite(minNum) || minNum < 0) {
       setFormError('Stok minimum harus berupa angka 0 atau lebih.');
+      return;
+    }
+    if (!allowsDecimalForUnit(satuanTrimmed) && !Number.isInteger(minNum)) {
+      setFormError(
+        `Stok minimum untuk satuan ${satuanTrimmed} harus berupa bilangan bulat (tidak boleh desimal).`,
+      );
       return;
     }
 
@@ -252,25 +322,25 @@ export default function PerlengkapanPage() {
         await updateMasterPerlengkapan(modal.editItem.kode_perlengkapan, {
           nama_perlengkapan: masterNama.trim(),
           kategori: masterKategori,
-          satuan: masterSatuan.trim(),
+          satuan: satuanTrimmed,
           stok_minimum: minNum,
         });
-        setFeedback(`Master ${modal.editItem.kode_perlengkapan} berhasil diperbarui.`);
+        setFeedback(`Info ${modal.editItem.nama_perlengkapan} berhasil diperbarui.`);
       } else {
         await createMasterPerlengkapan({
           kode_perlengkapan: masterKode.trim().toUpperCase(),
           nama_perlengkapan: masterNama.trim(),
           kategori: masterKategori,
-          satuan: masterSatuan.trim(),
+          satuan: satuanTrimmed,
           stok_minimum: minNum,
         });
-        setFeedback(`Master ${masterKode.trim().toUpperCase()} berhasil ditambahkan.`);
+        setFeedback(`Jenis ${masterNama.trim()} berhasil ditambahkan.`);
       }
       setModal(null);
       await loadAll();
     } catch (err) {
       setFormError(
-        err instanceof Error ? err.message : 'Gagal menyimpan master perlengkapan.',
+        err instanceof Error ? err.message : 'Gagal menyimpan data perlengkapan.',
       );
     } finally {
       setSubmitting(false);
@@ -340,42 +410,58 @@ export default function PerlengkapanPage() {
   };
 
   const allItems = monitoring?.items ?? [];
+  const selectedMasukSatuan =
+    allItems.find((i) => i.kode_perlengkapan === masukKode)?.satuan ?? 'pcs';
+  const masukAllowDecimal = allowsDecimalForUnit(selectedMasukSatuan);
+
+  const opnameTargetItem = modal?.type === 'penyesuaian' ? modal.item : null;
+  const selectedOpnameSatuan = opnameTargetItem?.satuan ?? 'pcs';
+  const opnameAllowDecimal = allowsDecimalForUnit(selectedOpnameSatuan);
+  const parsedOpnameSelisih =
+    opnameSelisih.trim() === '' ? null : Number(opnameSelisih);
+  const opnamePreviewNext =
+    opnameTargetItem &&
+    parsedOpnameSelisih !== null &&
+    Number.isFinite(parsedOpnameSelisih) &&
+    parsedOpnameSelisih !== 0
+      ? Math.round((opnameTargetItem.sisa + parsedOpnameSelisih) * 100) / 100
+      : null;
+
+  const masterSatuanTrimmed = masterSatuan.trim() || 'pcs';
+  const masterAllowDecimal = allowsDecimalForUnit(masterSatuanTrimmed);
+  const hasCustomMasterSatuan =
+    Boolean(masterSatuanTrimmed) &&
+    !KNOWN_UNIT_OPTIONS.has(masterSatuanTrimmed.toLowerCase());
 
   return (
     <AppShell modeBadge={monitoring?.mode}>
-      <div className="space-y-8">
-        {/* Header ringkas: 1 tombol utama hitam */}
-        <section className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+      <div className="space-y-6">
+        {/* Header & tombol aksi utama (rata dan sejajar di HP maupun desktop) */}
+        <section className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <h1 className="text-[28px] font-bold leading-tight tracking-tight text-[#1D1D1F]">
+            <h1 className="text-2xl font-bold tracking-tight text-zinc-900 sm:text-3xl">
               Perlengkapan
             </h1>
-            <p className="mt-2 text-[16px] text-[#6E6E73]">
+            <p className="mt-1 text-sm text-zinc-500 sm:text-base">
               Masker, baking paper, handglove, dan headcap produksi.
             </p>
           </div>
 
-          <div className="flex flex-wrap gap-2">
+          <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
             <button
               type="button"
               onClick={() => openMasukModal()}
-              className="inline-flex min-h-[44px] items-center justify-center rounded-lg bg-[#155E3E] px-6 text-[16px] font-semibold text-white hover:bg-[#104A31]"
+              className="inline-flex min-h-[44px] cursor-pointer items-center justify-center rounded-2xl bg-[#155E3E] px-4 text-sm font-semibold text-white transition hover:bg-[#104A31] active:bg-[#0D3C27] sm:rounded-full sm:px-5 sm:text-base"
             >
-              Catat Barang Masuk
-            </button>
-            <button
-              type="button"
-              onClick={() => openPenyesuaianModal()}
-              className="inline-flex min-h-[44px] items-center justify-center rounded-lg border border-zinc-200/80 bg-white px-4 text-[16px] font-medium text-[#1D1D1F] hover:bg-emerald-50"
-            >
-              Opname
+              <span className="sm:hidden">Catat Barang Masuk</span>
+              <span className="hidden sm:inline">Catat Barang Masuk</span>
             </button>
             <button
               type="button"
               onClick={() => openMasterModal()}
-              className="inline-flex min-h-[44px] items-center justify-center rounded-lg border border-zinc-200/80 bg-white px-4 text-[16px] font-medium text-[#1D1D1F] hover:bg-emerald-50"
+              className="inline-flex min-h-[44px] cursor-pointer items-center justify-center rounded-2xl border border-zinc-200 bg-white px-4 text-sm font-semibold text-zinc-900 transition hover:bg-zinc-50 active:bg-zinc-100 sm:rounded-full sm:px-5 sm:text-base"
             >
-              Tambah Master
+              Tambah Jenis
             </button>
           </div>
         </section>
@@ -383,14 +469,14 @@ export default function PerlengkapanPage() {
         {feedback && (
           <div
             role="status"
-            className="flex items-center justify-between gap-4 rounded-lg border border-zinc-200/80 px-4 py-3 text-[#1D1D1F]"
+            className="flex items-center justify-between gap-4 rounded-2xl border border-emerald-200 bg-emerald-50/70 px-4 py-3 text-emerald-950"
           >
-            <span className="text-[16px]">{feedback}</span>
+            <span className="text-sm font-medium sm:text-base">{feedback}</span>
             <button
               type="button"
               onClick={() => setFeedback(null)}
               aria-label="Tutup pesan"
-              className="inline-flex h-11 w-11 items-center justify-center rounded-lg text-[#6E6E73] hover:bg-emerald-50"
+              className="inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full text-emerald-800 hover:bg-emerald-100"
             >
               <X className="h-5 w-5" aria-hidden="true" />
             </button>
@@ -406,164 +492,154 @@ export default function PerlengkapanPage() {
           </div>
         )}
 
-        {/* Baris ringkasan tipis + Filter */}
-        <section className="flex flex-col gap-4 border-y border-zinc-200/80 py-4 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-[14px]">
-            <div>
-              <span className="text-[#6E6E73]">Total jenis </span>
-              <span className="font-semibold tabular-nums text-[#1D1D1F]">
-                {monitoring?.summary.totalJenis ?? 0}
-              </span>
-            </div>
-            <div>
-              <span className="text-[#6E6E73]">Stok menipis </span>
-              <span
-                className={`font-semibold tabular-nums ${
-                  (monitoring?.summary.stokMenipis ?? 0) > 0
-                    ? 'text-[#92400E]'
-                    : 'text-[#1D1D1F]'
-                }`}
-              >
-                {monitoring?.summary.stokMenipis ?? 0}
-              </span>
-            </div>
-            <div>
-              <span className="text-[#6E6E73]">Habis </span>
-              <span
-                className={`font-semibold tabular-nums ${
-                  (monitoring?.summary.stokHabis ?? 0) > 0
-                    ? 'text-rose-700'
-                    : 'text-[#1D1D1F]'
-                }`}
-              >
-                {monitoring?.summary.stokHabis ?? 0}
-              </span>
-            </div>
+        {/* 2 Kartu Ringkasan (tegas per kontainer, tanpa menambah metrik baru) */}
+        <section
+          aria-label="Ringkasan perlengkapan"
+          className="grid grid-cols-2 gap-3 sm:gap-4"
+        >
+          <div className="flex flex-col justify-between rounded-3xl bg-gradient-to-br from-[#0B3D26] via-[#0F5132] to-[#198754] p-5 text-white sm:p-6">
+            <span className="text-sm font-medium text-emerald-100">
+              Total Jenis
+            </span>
+            <p className="mt-3 text-3xl font-bold tabular-nums sm:text-4xl">
+              {monitoring?.summary.totalJenis ?? 0}
+            </p>
           </div>
 
-          <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-            <div className="relative">
-              <Search
-                className="pointer-events-none absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-[#6E6E73]"
-                aria-hidden="true"
-              />
-              <label htmlFor="cari-perlengkapan" className="sr-only">
-                Cari nama atau kode perlengkapan
-              </label>
-              <input
-                id="cari-perlengkapan"
-                type="search"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Cari perlengkapan..."
-                className="min-h-[44px] w-full rounded-lg border border-zinc-200/80 bg-white pl-10 pr-4 text-[16px] text-[#1D1D1F] placeholder:text-[#6E6E73] sm:w-56"
-              />
-            </div>
-
-            <label htmlFor="filter-kategori" className="sr-only">
-              Filter kategori perlengkapan
-            </label>
-            <select
-              id="filter-kategori"
-              value={kategori}
-              onChange={(e) => setKategori(e.target.value)}
-              className="min-h-[44px] rounded-lg border border-zinc-200/80 bg-white px-4 text-[16px] text-[#1D1D1F]"
+          <div className="flex flex-col justify-between rounded-3xl border border-zinc-200/80 bg-white p-5 sm:p-6">
+            <span className="text-sm font-medium text-zinc-600">
+              Stok Menipis
+            </span>
+            <p
+              className={`mt-3 text-3xl font-bold tabular-nums sm:text-4xl ${
+                (monitoring?.summary.stokMenipis ?? 0) > 0
+                  ? 'text-yellow-800'
+                  : 'text-zinc-900'
+              }`}
             >
-              <option value="semua">Semua kategori</option>
-              <option value="APD/higiene">APD/higiene</option>
-              <option value="pendukung produksi">Pendukung produksi</option>
-            </select>
+              {monitoring?.summary.stokMenipis ?? 0}
+            </p>
           </div>
         </section>
 
         {error && (
           <section
             role="alert"
-            className="rounded-lg border border-zinc-200/80 p-6"
+            className="rounded-3xl border border-rose-200 bg-rose-50 p-6"
           >
-            <p className="text-[16px] font-semibold text-[#B91C1C]">
+            <p className="text-base font-semibold text-rose-800">
               Gagal memuat data perlengkapan
             </p>
-            <p className="mt-2 text-[16px] text-[#1D1D1F]">{error}</p>
+            <p className="mt-1 text-sm text-rose-700">{error}</p>
             <button
               type="button"
               onClick={() => void loadAll()}
-              className="mt-4 inline-flex min-h-[44px] items-center rounded-lg border border-zinc-200/80 bg-white px-4 text-[16px] font-semibold text-[#1D1D1F] hover:bg-emerald-50"
+              className="mt-4 inline-flex min-h-[44px] cursor-pointer items-center rounded-2xl border border-rose-300 bg-white px-5 text-sm font-semibold text-rose-800 hover:bg-rose-100 sm:rounded-full"
             >
               Coba lagi
             </button>
           </section>
         )}
 
-        {/* Stok Perlengkapan Saat Ini */}
-        <section aria-labelledby="heading-stok-perlengkapan" className="space-y-4">
-          <h2
-            id="heading-stok-perlengkapan"
-            className="text-[20px] font-semibold tracking-tight text-[#1D1D1F]"
-          >
-            Stok saat ini
-          </h2>
+        {/* Kontainer Stok Perlengkapan Saat Ini */}
+        <section
+          aria-labelledby="heading-stok-perlengkapan"
+          className="overflow-hidden rounded-3xl border border-zinc-200/80 bg-white"
+        >
+          <div className="flex flex-col gap-4 border-b border-zinc-200/80 p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6">
+            <h2
+              id="heading-stok-perlengkapan"
+              className="text-lg font-bold text-zinc-900"
+            >
+              Stok Saat Ini
+            </h2>
+
+            <div className="grid grid-cols-1 gap-2 sm:flex sm:items-center">
+              <div className="relative">
+                <Search
+                  className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400"
+                  aria-hidden="true"
+                />
+                <label htmlFor="cari-perlengkapan" className="sr-only">
+                  Cari nama atau kode perlengkapan
+                </label>
+                <input
+                  id="cari-perlengkapan"
+                  type="search"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder="Cari perlengkapan..."
+                  className="min-h-[44px] w-full rounded-2xl border border-zinc-200 bg-white pl-10 pr-4 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-emerald-600 focus:outline-none sm:w-56 sm:rounded-full"
+                />
+              </div>
+
+              <label htmlFor="filter-kategori" className="sr-only">
+                Filter kategori perlengkapan
+              </label>
+              <select
+                id="filter-kategori"
+                value={kategori}
+                onChange={(e) => setKategori(e.target.value)}
+                className="min-h-[44px] w-full rounded-2xl border border-zinc-200 bg-white px-4 text-sm text-zinc-900 focus:border-emerald-600 focus:outline-none sm:w-auto sm:rounded-full"
+              >
+                <option value="semua">Semua kategori</option>
+                <option value="APD/higiene">APD / Higiene</option>
+                <option value="pendukung produksi">Pendukung produksi</option>
+              </select>
+            </div>
+          </div>
 
           {loading && !monitoring ? (
-            <p className="py-6 text-[16px] text-[#6E6E73]">
+            <p className="p-8 text-center text-base text-zinc-500">
               Memuat stok perlengkapan...
             </p>
           ) : allItems.length === 0 ? (
-            <p className="rounded-lg border border-zinc-200/80 p-4 text-[16px] text-[#6E6E73]">
+            <p className="p-8 text-center text-base text-zinc-500">
               Tidak ada perlengkapan yang sesuai dengan pencarian.
             </p>
           ) : (
             <>
-              {/* Mobile list (375px) */}
-              <ul className="divide-y divide-zinc-100 border-y border-zinc-200/80 md:hidden">
+              {/* Mobile list */}
+              <ul className="divide-y divide-zinc-100 md:hidden">
                 {allItems.map((item) => (
-                  <li key={item.kode_perlengkapan} className="py-4">
-                    <div className="flex items-baseline justify-between gap-2">
-                      <p className="text-[16px] font-semibold text-[#1D1D1F]">
+                  <li key={item.kode_perlengkapan} className="space-y-3 p-5">
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="min-w-0 truncate text-base font-semibold text-zinc-900">
                         {item.nama_perlengkapan}
                       </p>
-                      <p className="shrink-0 text-[16px] font-semibold tabular-nums text-[#1D1D1F]">
+                      <p className="shrink-0 text-base font-bold tabular-nums text-zinc-900">
                         {formatNumberId(item.sisa)} {item.satuan}
                       </p>
                     </div>
 
-                    <div className="mt-1 flex items-baseline justify-between gap-2 text-[14px]">
-                      <span className="text-[#6E6E73] tabular-nums">
+                    <div className="flex items-center justify-between gap-2 text-sm">
+                      <span className="min-w-0 text-zinc-500 tabular-nums">
                         Min {formatNumberId(item.stok_minimum)} {item.satuan} ·{' '}
                         {formatKategoriLabel(item.kategori)}
                       </span>
                       <StatusBadge status={item.status} />
                     </div>
 
-                    <p className="mt-2 text-[14px] tabular-nums text-[#6E6E73]">
+                    <p className="rounded-xl bg-zinc-50 px-3 py-2 text-xs tabular-nums text-zinc-600">
                       Masuk {formatNumberId(item.total_masuk)} · Terpakai{' '}
                       {formatNumberId(item.total_terpakai)} · Rusak{' '}
                       {formatNumberId(item.total_rusak)}
                     </p>
 
-                    <div className="mt-4 flex flex-wrap gap-2">
+                    <div className="grid grid-cols-2 gap-2">
                       <button
                         type="button"
-                        onClick={() => openMasukModal(item.kode_perlengkapan)}
-                        className="min-h-[44px] flex-1 rounded-lg border border-zinc-200/80 bg-white px-4 text-[14px] font-semibold text-[#1D1D1F] hover:bg-emerald-50"
+                        onClick={() => openPenyesuaianModal(item)}
+                        className="min-h-[44px] cursor-pointer rounded-xl border border-zinc-200 bg-white px-3 text-sm font-semibold text-zinc-900 transition hover:bg-zinc-50 active:bg-zinc-100"
                       >
-                        Masuk
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          openPenyesuaianModal(item.kode_perlengkapan)
-                        }
-                        className="min-h-[44px] flex-1 rounded-lg border border-zinc-200/80 bg-white px-4 text-[14px] font-medium text-[#1D1D1F] hover:bg-emerald-50"
-                      >
-                        Opname
+                        Edit Stok
                       </button>
                       <button
                         type="button"
                         onClick={() => openMasterModal(item)}
-                        className="min-h-[44px] rounded-lg border border-zinc-200/80 bg-white px-4 text-[14px] font-medium text-[#6E6E73] hover:bg-emerald-50 hover:text-[#1D1D1F]"
+                        className="min-h-[44px] cursor-pointer rounded-xl border border-zinc-200 bg-white px-3 text-sm font-medium text-zinc-600 transition hover:bg-zinc-50 active:bg-zinc-100"
                       >
-                        Ubah
+                        Edit Info
                       </button>
                       <button
                         type="button"
@@ -577,97 +653,88 @@ export default function PerlengkapanPage() {
                 ))}
               </ul>
 
-              {/* Desktop table (1440px) */}
-              <div className="hidden md:block">
-                <table className="w-full border-collapse text-left">
-                  <thead>
-                    <tr className="border-b border-zinc-200/80 text-[14px] font-medium text-[#6E6E73]">
-                      <th className="py-3 pr-6">Perlengkapan</th>
-                      <th className="py-3 px-3 text-right whitespace-nowrap">
+              {/* Desktop table */}
+              <div className="hidden overflow-x-auto md:block">
+                <table className="w-full text-left text-base">
+                  <thead className="border-b border-zinc-200/80 bg-[#F7FAF8] text-xs uppercase tracking-wider text-zinc-500">
+                    <tr>
+                      <th className="px-6 py-4 font-semibold">Perlengkapan</th>
+                      <th className="px-4 py-4 text-right font-semibold whitespace-nowrap">
                         Masuk
                       </th>
-                      <th className="py-3 px-3 text-right whitespace-nowrap">
+                      <th className="px-4 py-4 text-right font-semibold whitespace-nowrap">
                         Terpakai
                       </th>
-                      <th className="py-3 px-3 text-right whitespace-nowrap">
+                      <th className="px-4 py-4 text-right font-semibold whitespace-nowrap">
                         Rusak
                       </th>
-                      <th className="py-3 px-3 text-right whitespace-nowrap">
+                      <th className="px-4 py-4 text-right font-semibold whitespace-nowrap">
                         Sisa
                       </th>
-                      <th className="py-3 px-3 text-right whitespace-nowrap">
+                      <th className="px-4 py-4 text-right font-semibold whitespace-nowrap">
                         Min
                       </th>
-                      <th className="py-3 pl-3 pr-6 whitespace-nowrap">
+                      <th className="px-4 py-4 font-semibold whitespace-nowrap">
                         Satuan
                       </th>
-                      <th className="py-3 pr-6 whitespace-nowrap">Status</th>
-                      <th className="py-3 text-right whitespace-nowrap">
+                      <th className="px-4 py-4 font-semibold whitespace-nowrap">
+                        Status
+                      </th>
+                      <th className="px-6 py-4 text-right font-semibold whitespace-nowrap">
                         Tindakan
                       </th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-zinc-100 text-[16px]">
+                  <tbody className="divide-y divide-zinc-100">
                     {allItems.map((item) => (
                       <tr
                         key={item.kode_perlengkapan}
-                        className="align-middle hover:bg-emerald-50/35"
+                        className="align-middle transition hover:bg-emerald-50/35"
                       >
-                        <td className="py-4 pr-6">
-                          <div className="font-medium text-[#1D1D1F]">
+                        <td className="px-6 py-4">
+                          <div className="font-medium text-zinc-900">
                             {item.nama_perlengkapan}
                           </div>
-                          <div className="text-[14px] text-[#6E6E73]">
+                          <div className="text-xs text-zinc-500">
                             {formatKategoriLabel(item.kategori)}
                           </div>
                         </td>
-                        <td className="py-4 px-3 text-right tabular-nums text-[#6E6E73] whitespace-nowrap">
+                        <td className="px-4 py-4 text-right tabular-nums text-zinc-500 whitespace-nowrap">
                           {formatNumberId(item.total_masuk)}
                         </td>
-                        <td className="py-4 px-3 text-right tabular-nums text-[#6E6E73] whitespace-nowrap">
+                        <td className="px-4 py-4 text-right tabular-nums text-zinc-500 whitespace-nowrap">
                           {formatNumberId(item.total_terpakai)}
                         </td>
-                        <td className="py-4 px-3 text-right tabular-nums text-[#6E6E73] whitespace-nowrap">
+                        <td className="px-4 py-4 text-right tabular-nums text-zinc-500 whitespace-nowrap">
                           {formatNumberId(item.total_rusak)}
                         </td>
-                        <td className="py-4 px-3 text-right font-semibold tabular-nums text-[#1D1D1F] whitespace-nowrap">
+                        <td className="px-4 py-4 text-right font-bold tabular-nums text-zinc-900 whitespace-nowrap">
                           {formatNumberId(item.sisa)}
                         </td>
-                        <td className="py-4 px-3 text-right tabular-nums text-[#6E6E73] whitespace-nowrap">
+                        <td className="px-4 py-4 text-right tabular-nums text-zinc-500 whitespace-nowrap">
                           {formatNumberId(item.stok_minimum)}
                         </td>
-                        <td className="py-4 pl-3 pr-6 text-[14px] text-[#6E6E73] whitespace-nowrap">
+                        <td className="px-4 py-4 text-sm text-zinc-500 whitespace-nowrap">
                           {item.satuan}
                         </td>
-                        <td className="py-4 pr-6 whitespace-nowrap">
+                        <td className="px-4 py-4 whitespace-nowrap">
                           <StatusBadge status={item.status} />
                         </td>
-                        <td className="py-4 text-right whitespace-nowrap">
-                          <div className="inline-flex items-center gap-2">
+                        <td className="px-6 py-4 text-right whitespace-nowrap">
+                          <div className="inline-flex items-center gap-1.5">
                             <button
                               type="button"
-                              onClick={() =>
-                                openMasukModal(item.kode_perlengkapan)
-                              }
-                              className="min-h-[44px] rounded-lg border border-zinc-200/80 bg-white px-3 text-[14px] font-semibold text-[#1D1D1F] hover:bg-emerald-50"
+                              onClick={() => openPenyesuaianModal(item)}
+                              className="min-h-[40px] cursor-pointer rounded-full border border-zinc-200 bg-white px-3.5 text-sm font-semibold text-zinc-900 transition hover:bg-zinc-50"
                             >
-                              Masuk
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() =>
-                                openPenyesuaianModal(item.kode_perlengkapan)
-                              }
-                              className="min-h-[44px] rounded-lg border border-zinc-200/80 bg-white px-3 text-[14px] font-medium text-[#1D1D1F] hover:bg-emerald-50"
-                            >
-                              Opname
+                              Edit Stok
                             </button>
                             <button
                               type="button"
                               onClick={() => openMasterModal(item)}
-                              className="min-h-[44px] rounded-lg px-2 text-[14px] font-medium text-[#6E6E73] hover:text-[#1D1D1F]"
+                              className="min-h-[40px] cursor-pointer rounded-full px-3 text-sm font-medium text-zinc-500 transition hover:bg-zinc-100 hover:text-zinc-900"
                             >
-                              Ubah
+                              Edit Info
                             </button>
                             <button
                               type="button"
@@ -689,31 +756,45 @@ export default function PerlengkapanPage() {
           )}
         </section>
 
-        {/* Riwayat Transaksi */}
-        <section aria-labelledby="heading-riwayat" className="space-y-4">
-          <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+        {/* Kontainer Riwayat Transaksi */}
+        <section
+          aria-labelledby="heading-riwayat"
+          className="overflow-hidden rounded-3xl border border-zinc-200/80 bg-white"
+        >
+          <div className="flex flex-col gap-4 border-b border-zinc-200/80 p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6">
             <h2
               id="heading-riwayat"
-              className="text-[20px] font-semibold tracking-tight text-[#1D1D1F]"
+              className="text-lg font-bold text-zinc-900"
             >
-              Riwayat transaksi
+              {historyTab === 'masuk' && 'Riwayat Barang Masuk'}
+              {historyTab === 'pemakaian' && 'Riwayat Pemakaian'}
+              {historyTab === 'penyesuaian' && 'Riwayat Edit Stok'}
             </h2>
 
             <div
               role="tablist"
               aria-label="Jenis riwayat perlengkapan"
-              className="flex flex-wrap gap-2"
+              className="grid grid-cols-3 gap-2 sm:flex sm:flex-wrap"
             >
               {(
                 [
-                  { key: 'masuk', label: `Masuk (${riwayatMasuk.length})` },
+                  {
+                    key: 'masuk',
+                    mobileLabel: 'Masuk',
+                    desktopLabel: 'Masuk',
+                    count: riwayatMasuk.length,
+                  },
                   {
                     key: 'pemakaian',
-                    label: `Pemakaian (${riwayatPemakaian.length})`,
+                    mobileLabel: 'Pakai',
+                    desktopLabel: 'Pemakaian',
+                    count: riwayatPemakaian.length,
                   },
                   {
                     key: 'penyesuaian',
-                    label: `Opname (${riwayatPenyesuaian.length})`,
+                    mobileLabel: 'Edit Stok',
+                    desktopLabel: 'Edit Stok',
+                    count: riwayatPenyesuaian.length,
                   },
                 ] as const
               ).map((tab) => {
@@ -725,256 +806,258 @@ export default function PerlengkapanPage() {
                     role="tab"
                     aria-selected={active}
                     onClick={() => setHistoryTab(tab.key)}
-                    className={`min-h-[44px] rounded-lg px-4 text-[14px] font-semibold ${
+                    className={`inline-flex min-h-[44px] cursor-pointer items-center justify-center rounded-2xl px-2 text-xs font-semibold whitespace-nowrap transition sm:rounded-full sm:px-4 sm:text-sm ${
                       active
-                        ? 'border border-[#155E3E] bg-[#155E3E] text-white'
-                        : 'border border-zinc-200/80 bg-white text-[#6E6E73] hover:text-[#1D1D1F]'
+                        ? 'bg-[#155E3E] text-white'
+                        : 'border border-zinc-200 bg-white text-zinc-600 hover:border-emerald-200 hover:text-emerald-800'
                     }`}
                   >
-                    {tab.label}
+                    <span className="sm:hidden">
+                      {tab.mobileLabel} ({tab.count})
+                    </span>
+                    <span className="hidden sm:inline">
+                      {tab.desktopLabel} ({tab.count})
+                    </span>
                   </button>
                 );
               })}
             </div>
           </div>
 
-          {historyTab === 'masuk' &&
-            (riwayatMasuk.length === 0 ? (
-              <p className="rounded-lg border border-zinc-200/80 p-4 text-[16px] text-[#6E6E73]">
-                Belum ada riwayat barang masuk.
-              </p>
-            ) : (
-              <>
-                <ul className="divide-y divide-zinc-100 border-y border-zinc-200/80 md:hidden">
-                  {riwayatMasuk.map((row) => (
-                    <li key={row.id} className="py-4">
-                      <div className="flex items-baseline justify-between gap-2">
-                        <p className="text-[16px] font-semibold text-[#1D1D1F]">
-                          {row.nama_perlengkapan}
-                        </p>
-                        <p className="shrink-0 text-[16px] font-semibold tabular-nums text-[#1D1D1F]">
-                          +{formatNumberId(row.jumlah)} {row.satuan}
-                        </p>
-                      </div>
-                      <p className="mt-1 text-[14px] text-[#6E6E73]">
-                        {formatDateId(row.tanggal)}
-                        {row.catatan ? ` · ${row.catatan}` : ''}
-                      </p>
-                      <button
-                        type="button"
-                        onClick={() => void handleDeleteMasuk(row)}
-                        className="mt-2 inline-flex min-h-[40px] items-center gap-1 rounded-lg border border-red-200 px-3 text-[14px] font-semibold text-red-700 hover:bg-red-50"
-                      >
-                        <Trash2 className="h-4 w-4" aria-hidden="true" />
-                        Hapus catatan
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-
-                <div className="hidden md:block">
-                  <table className="w-full border-collapse text-left">
-                    <thead>
-                      <tr className="border-b border-zinc-200/80 text-[14px] font-medium text-[#6E6E73]">
-                        <th className="w-[150px] py-3 pr-6 whitespace-nowrap">
-                          Tanggal
-                        </th>
-                        <th className="w-[220px] py-3 pr-6">Perlengkapan</th>
-                        <th className="w-[140px] py-3 pr-8 text-right whitespace-nowrap">
-                          Jumlah
-                        </th>
-                        <th className="py-3">Catatan</th>
-                        <th className="py-3 text-right">Aksi</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-zinc-100 text-[16px]">
-                      {riwayatMasuk.map((row) => (
-                        <tr key={row.id} className="hover:bg-emerald-50/35">
-                          <td className="py-4 pr-6 tabular-nums text-[#6E6E73] whitespace-nowrap">
-                            {formatDateId(row.tanggal)}
-                          </td>
-                          <td className="py-4 pr-6 font-medium text-[#1D1D1F]">
+          <div key={historyTab} className="animate-tab-enter min-h-[220px]">
+            {historyTab === 'masuk' &&
+              (riwayatMasuk.length === 0 ? (
+                <p className="p-8 text-center text-base text-zinc-500">
+                  Belum ada riwayat barang masuk.
+                </p>
+              ) : (
+                <>
+                  <ul className="divide-y divide-zinc-100 md:hidden">
+                    {riwayatMasuk.map((row) => (
+                      <li key={row.id} className="p-5">
+                        <div className="flex items-center justify-between gap-2">
+                          <p className="min-w-0 truncate text-base font-semibold text-zinc-900">
                             {row.nama_perlengkapan}
-                          </td>
-                          <td className="py-4 pr-8 text-right font-semibold tabular-nums text-[#1D1D1F] whitespace-nowrap">
+                          </p>
+                          <p className="shrink-0 text-base font-bold tabular-nums text-zinc-900">
                             +{formatNumberId(row.jumlah)} {row.satuan}
-                          </td>
-                          <td className="py-4 text-[#6E6E73]">
-                            {row.catatan || '-'}
-                          </td>
-                          <td className="py-4 text-right">
-                            <button
-                              type="button"
-                              onClick={() => void handleDeleteMasuk(row)}
-                              aria-label={`Hapus catatan barang masuk #${row.id}`}
-                              className="inline-flex min-h-[40px] items-center gap-1 rounded-lg border border-red-200 px-3 text-[14px] font-semibold text-red-700 hover:bg-red-50"
-                            >
-                              <Trash2 className="h-4 w-4" aria-hidden="true" />
-                              Hapus
-                            </button>
-                          </td>
+                          </p>
+                        </div>
+                        <p className="mt-1 text-sm text-zinc-500">
+                          {formatDateId(row.tanggal)}
+                          {row.catatan ? ` · ${row.catatan}` : ''}
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => void handleDeleteMasuk(row)}
+                          className="mt-2 inline-flex min-h-[40px] items-center gap-1 rounded-lg border border-red-200 px-3 text-[14px] font-semibold text-red-700 hover:bg-red-50"
+                        >
+                          <Trash2 className="h-4 w-4" aria-hidden="true" />
+                          Hapus catatan
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+
+                  <div className="hidden overflow-x-auto md:block">
+                    <table className="w-full text-left text-base">
+                      <thead className="border-b border-zinc-200/80 bg-[#F7FAF8] text-xs uppercase tracking-wider text-zinc-500">
+                        <tr>
+                          <th className="w-[160px] px-6 py-4 font-semibold whitespace-nowrap">
+                            Tanggal
+                          </th>
+                          <th className="w-[220px] px-4 py-4 font-semibold">
+                            Perlengkapan
+                          </th>
+                          <th className="w-[140px] px-4 py-4 text-right font-semibold whitespace-nowrap">
+                            Jumlah
+                          </th>
+                          <th className="px-6 py-4 font-semibold">Catatan</th>
+                          <th className="px-6 py-4 text-right font-semibold">Aksi</th>
                         </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </>
-            ))}
+                      </thead>
+                      <tbody className="divide-y divide-zinc-100">
+                        {riwayatMasuk.map((row) => (
+                          <tr
+                            key={row.id}
+                            className="transition hover:bg-emerald-50/35"
+                          >
+                            <td className="px-6 py-4 tabular-nums text-zinc-500 whitespace-nowrap">
+                              {formatDateId(row.tanggal)}
+                            </td>
+                            <td className="px-4 py-4 font-medium text-zinc-900">
+                              {row.nama_perlengkapan}
+                            </td>
+                            <td className="px-4 py-4 text-right font-bold tabular-nums text-zinc-900 whitespace-nowrap">
+                              +{formatNumberId(row.jumlah)} {row.satuan}
+                            </td>
+                            <td className="px-6 py-4 text-sm text-zinc-600">
+                              {row.catatan || '-'}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </>
+              ))}
 
-          {historyTab === 'pemakaian' &&
-            (riwayatPemakaian.length === 0 ? (
-              <p className="rounded-lg border border-zinc-200/80 p-4 text-[16px] text-[#6E6E73]">
-                Belum ada riwayat pemakaian dari batch produksi.
-              </p>
-            ) : (
-              <>
-                <ul className="divide-y divide-zinc-100 border-y border-zinc-200/80 md:hidden">
-                  {riwayatPemakaian.map((row) => (
-                    <li key={row.id} className="py-4">
-                      <div className="flex items-baseline justify-between gap-2">
-                        <p className="text-[16px] font-semibold text-[#1D1D1F]">
-                          {row.nama_perlengkapan}
-                        </p>
-                        <p className="shrink-0 text-[16px] font-semibold tabular-nums text-[#1D1D1F]">
-                          {formatNumberId(row.jumlah_terpakai)} {row.satuan}
-                        </p>
-                      </div>
-                      <p className="mt-1 text-[14px] text-[#6E6E73]">
-                        {row.kode_batch} · {formatDateId(row.tanggal_produksi)}
-                        {row.jumlah_rusak > 0
-                          ? ` · Rusak ${formatNumberId(row.jumlah_rusak)}`
-                          : ''}
-                      </p>
-                    </li>
-                  ))}
-                </ul>
-
-                <div className="hidden md:block">
-                  <table className="w-full border-collapse text-left">
-                    <thead>
-                      <tr className="border-b border-zinc-200/80 text-[14px] font-medium text-[#6E6E73]">
-                        <th className="w-[170px] py-3 pr-6 whitespace-nowrap">
-                          Batch
-                        </th>
-                        <th className="w-[150px] py-3 pr-6 whitespace-nowrap">
-                          Tanggal
-                        </th>
-                        <th className="py-3 pr-6">Perlengkapan</th>
-                        <th className="w-[140px] py-3 px-4 text-right whitespace-nowrap">
-                          Terpakai
-                        </th>
-                        <th className="w-[120px] py-3 pl-4 text-right whitespace-nowrap">
-                          Rusak
-                        </th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-zinc-100 text-[16px]">
-                      {riwayatPemakaian.map((row) => (
-                        <tr key={row.id} className="hover:bg-emerald-50/35">
-                          <td className="py-4 pr-6 font-medium text-[#1D1D1F] whitespace-nowrap">
-                            {row.kode_batch}
-                          </td>
-                          <td className="py-4 pr-6 tabular-nums text-[#6E6E73] whitespace-nowrap">
-                            {formatDateId(row.tanggal_produksi)}
-                          </td>
-                          <td className="py-4 pr-6 text-[#1D1D1F]">
+            {historyTab === 'pemakaian' &&
+              (riwayatPemakaian.length === 0 ? (
+                <p className="p-8 text-center text-base text-zinc-500">
+                  Belum ada riwayat pemakaian dari batch produksi.
+                </p>
+              ) : (
+                <>
+                  <ul className="divide-y divide-zinc-100 md:hidden">
+                    {riwayatPemakaian.map((row) => (
+                      <li key={row.id} className="p-5">
+                        <div className="flex items-center justify-between gap-2">
+                          <p className="min-w-0 truncate text-base font-semibold text-zinc-900">
                             {row.nama_perlengkapan}
-                          </td>
-                          <td className="py-4 px-4 text-right tabular-nums text-[#1D1D1F] whitespace-nowrap">
+                          </p>
+                          <p className="shrink-0 text-base font-bold tabular-nums text-zinc-900">
                             {formatNumberId(row.jumlah_terpakai)} {row.satuan}
-                          </td>
-                          <td className="py-4 pl-4 text-right tabular-nums text-[#6E6E73] whitespace-nowrap">
-                            {formatNumberId(row.jumlah_rusak)} {row.satuan}
-                          </td>
+                          </p>
+                        </div>
+                        <p className="mt-1 text-sm text-zinc-500">
+                          {row.kode_batch} · {formatDateId(row.tanggal_produksi)}
+                          {row.jumlah_rusak > 0
+                            ? ` · Rusak ${formatNumberId(row.jumlah_rusak)}`
+                            : ''}
+                        </p>
+                      </li>
+                    ))}
+                  </ul>
+
+                  <div className="hidden overflow-x-auto md:block">
+                    <table className="w-full text-left text-base">
+                      <thead className="border-b border-zinc-200/80 bg-[#F7FAF8] text-xs uppercase tracking-wider text-zinc-500">
+                        <tr>
+                          <th className="w-[170px] px-6 py-4 font-semibold whitespace-nowrap">
+                            Batch
+                          </th>
+                          <th className="w-[150px] px-4 py-4 font-semibold whitespace-nowrap">
+                            Tanggal
+                          </th>
+                          <th className="px-4 py-4 font-semibold">
+                            Perlengkapan
+                          </th>
+                          <th className="w-[140px] px-4 py-4 text-right font-semibold whitespace-nowrap">
+                            Terpakai
+                          </th>
+                          <th className="w-[120px] px-6 py-4 text-right font-semibold whitespace-nowrap">
+                            Rusak
+                          </th>
                         </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </>
-            ))}
+                      </thead>
+                      <tbody className="divide-y divide-zinc-100">
+                        {riwayatPemakaian.map((row) => (
+                          <tr
+                            key={row.id}
+                            className="transition hover:bg-emerald-50/35"
+                          >
+                            <td className="px-6 py-4 font-mono font-semibold text-zinc-900 whitespace-nowrap">
+                              {row.kode_batch}
+                            </td>
+                            <td className="px-4 py-4 tabular-nums text-zinc-500 whitespace-nowrap">
+                              {formatDateId(row.tanggal_produksi)}
+                            </td>
+                            <td className="px-4 py-4 text-zinc-900">
+                              {row.nama_perlengkapan}
+                            </td>
+                            <td className="px-4 py-4 text-right font-bold tabular-nums text-zinc-900 whitespace-nowrap">
+                              {formatNumberId(row.jumlah_terpakai)} {row.satuan}
+                            </td>
+                            <td className="px-6 py-4 text-right tabular-nums text-zinc-500 whitespace-nowrap">
+                              {formatNumberId(row.jumlah_rusak)} {row.satuan}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </>
+              ))}
 
-          {historyTab === 'penyesuaian' &&
-            (riwayatPenyesuaian.length === 0 ? (
-              <p className="rounded-lg border border-zinc-200/80 p-4 text-[16px] text-[#6E6E73]">
-                Belum ada riwayat opname.
-              </p>
-            ) : (
-              <>
-                <ul className="divide-y divide-zinc-100 border-y border-zinc-200/80 md:hidden">
-                  {riwayatPenyesuaian.map((row) => (
-                    <li key={row.id} className="py-4">
-                      <div className="flex items-baseline justify-between gap-2">
-                        <p className="text-[16px] font-semibold text-[#1D1D1F]">
-                          {row.nama_perlengkapan}
-                        </p>
-                        <p className="shrink-0 text-[16px] font-semibold tabular-nums text-[#1D1D1F]">
-                          {row.selisih > 0 ? '+' : ''}
-                          {formatNumberId(row.selisih)} {row.satuan}
-                        </p>
-                      </div>
-                      <p className="mt-1 text-[14px] text-[#6E6E73]">
-                        {formatDateId(row.tanggal)} · {row.alasan}
-                      </p>
-                      <button
-                        type="button"
-                        onClick={() => void handleDeletePenyesuaian(row)}
-                        className="mt-2 inline-flex min-h-[40px] items-center gap-1 rounded-lg border border-red-200 px-3 text-[14px] font-semibold text-red-700 hover:bg-red-50"
-                      >
-                        <Trash2 className="h-4 w-4" aria-hidden="true" />
-                        Hapus penyesuaian
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-
-                <div className="hidden md:block">
-                  <table className="w-full border-collapse text-left">
-                    <thead>
-                      <tr className="border-b border-zinc-200/80 text-[14px] font-medium text-[#6E6E73]">
-                        <th className="w-[150px] py-3 pr-6 whitespace-nowrap">
-                          Tanggal
-                        </th>
-                        <th className="w-[220px] py-3 pr-6">Perlengkapan</th>
-                        <th className="w-[140px] py-3 pr-8 text-right whitespace-nowrap">
-                          Selisih
-                        </th>
-                        <th className="py-3">Alasan</th>
-                        <th className="py-3 text-right">Aksi</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-zinc-100 text-[16px]">
-                      {riwayatPenyesuaian.map((row) => (
-                        <tr key={row.id} className="hover:bg-emerald-50/35">
-                          <td className="py-4 pr-6 tabular-nums text-[#6E6E73] whitespace-nowrap">
-                            {formatDateId(row.tanggal)}
-                          </td>
-                          <td className="py-4 pr-6 font-medium text-[#1D1D1F]">
+            {historyTab === 'penyesuaian' &&
+              (riwayatPenyesuaian.length === 0 ? (
+                <p className="p-8 text-center text-base text-zinc-500">
+                  Belum ada riwayat perubahan stok.
+                </p>
+              ) : (
+                <>
+                  <ul className="divide-y divide-zinc-100 md:hidden">
+                    {riwayatPenyesuaian.map((row) => (
+                      <li key={row.id} className="p-5">
+                        <div className="flex items-center justify-between gap-2">
+                          <p className="min-w-0 truncate text-base font-semibold text-zinc-900">
                             {row.nama_perlengkapan}
-                          </td>
-                          <td className="py-4 pr-8 text-right font-semibold tabular-nums text-[#1D1D1F] whitespace-nowrap">
+                          </p>
+                          <p className="shrink-0 text-base font-bold tabular-nums text-zinc-900">
                             {row.selisih > 0 ? '+' : ''}
                             {formatNumberId(row.selisih)} {row.satuan}
-                          </td>
-                          <td className="py-4 text-[#6E6E73]">{row.alasan}</td>
-                          <td className="py-4 text-right">
-                            <button
-                              type="button"
-                              onClick={() => void handleDeletePenyesuaian(row)}
-                              aria-label={`Hapus penyesuaian stok #${row.id}`}
-                              className="inline-flex min-h-[40px] items-center gap-1 rounded-lg border border-red-200 px-3 text-[14px] font-semibold text-red-700 hover:bg-red-50"
-                            >
-                              <Trash2 className="h-4 w-4" aria-hidden="true" />
-                              Hapus
-                            </button>
-                          </td>
+                          </p>
+                        </div>
+                        <p className="mt-1 text-sm text-zinc-500">
+                          {formatDateId(row.tanggal)} · {row.alasan}
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => void handleDeletePenyesuaian(row)}
+                          className="mt-2 inline-flex min-h-[40px] items-center gap-1 rounded-lg border border-red-200 px-3 text-[14px] font-semibold text-red-700 hover:bg-red-50"
+                        >
+                          <Trash2 className="h-4 w-4" aria-hidden="true" />
+                          Hapus penyesuaian
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+
+                  <div className="hidden overflow-x-auto md:block">
+                    <table className="w-full text-left text-base">
+                      <thead className="border-b border-zinc-200/80 bg-[#F7FAF8] text-xs uppercase tracking-wider text-zinc-500">
+                        <tr>
+                          <th className="w-[160px] px-6 py-4 font-semibold whitespace-nowrap">
+                            Tanggal
+                          </th>
+                          <th className="w-[220px] px-4 py-4 font-semibold">
+                            Perlengkapan
+                          </th>
+                          <th className="w-[140px] px-4 py-4 text-right font-semibold whitespace-nowrap">
+                            Selisih
+                          </th>
+                          <th className="px-6 py-4 font-semibold">Alasan</th>
+                          <th className="px-6 py-4 text-right font-semibold">Aksi</th>
                         </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </>
-            ))}
+                      </thead>
+                      <tbody className="divide-y divide-zinc-100">
+                        {riwayatPenyesuaian.map((row) => (
+                          <tr
+                            key={row.id}
+                            className="transition hover:bg-emerald-50/35"
+                          >
+                            <td className="px-6 py-4 tabular-nums text-zinc-500 whitespace-nowrap">
+                              {formatDateId(row.tanggal)}
+                            </td>
+                            <td className="px-4 py-4 font-medium text-zinc-900">
+                              {row.nama_perlengkapan}
+                            </td>
+                            <td className="px-4 py-4 text-right font-bold tabular-nums text-zinc-900 whitespace-nowrap">
+                              {row.selisih > 0 ? '+' : ''}
+                              {formatNumberId(row.selisih)} {row.satuan}
+                            </td>
+                            <td className="px-6 py-4 text-sm text-zinc-600">
+                              {row.alasan}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </>
+              ))}
+          </div>
         </section>
       </div>
 
@@ -988,21 +1071,22 @@ export default function PerlengkapanPage() {
             if (e.target === e.currentTarget) setModal(null);
           }}
         >
-          <div className="w-full max-w-lg rounded-lg border border-zinc-200/80 bg-white p-6">
+          <div className="w-full max-w-lg rounded-3xl border border-zinc-200/80 bg-white p-6 shadow-xl">
             <div className="mb-4 flex items-center justify-between gap-2 border-b border-zinc-200/80 pb-4">
-              <h2 className="text-[20px] font-semibold text-[#1D1D1F]">
+              <h2 className="text-lg font-bold text-zinc-900">
                 {modal.type === 'masuk' && 'Catat Barang Masuk'}
-                {modal.type === 'penyesuaian' && 'Penyesuaian Stok (Opname)'}
+                {modal.type === 'penyesuaian' &&
+                  `Edit Stok — ${modal.item.nama_perlengkapan}`}
                 {modal.type === 'master' &&
                   (modal.editItem
-                    ? `Ubah ${modal.editItem.nama_perlengkapan}`
-                    : 'Tambah Master Perlengkapan')}
+                    ? `Edit Info ${modal.editItem.nama_perlengkapan}`
+                    : 'Tambah Jenis Perlengkapan')}
               </h2>
               <button
                 type="button"
                 onClick={() => setModal(null)}
                 aria-label="Tutup form"
-                className="inline-flex h-11 w-11 items-center justify-center rounded-lg text-[#6E6E73] hover:bg-emerald-50"
+                className="inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full text-zinc-500 hover:bg-zinc-100"
               >
                 <X className="h-5 w-5" aria-hidden="true" />
               </button>
@@ -1011,7 +1095,7 @@ export default function PerlengkapanPage() {
             {formError && (
               <div
                 role="alert"
-                className="mb-4 rounded-lg border border-[#B91C1C] p-4 text-[14px] font-medium text-[#B91C1C]"
+                className="mb-4 rounded-2xl border border-rose-200 bg-rose-50 p-4 text-sm font-medium text-rose-800"
               >
                 {formError}
               </div>
@@ -1022,7 +1106,7 @@ export default function PerlengkapanPage() {
                 <div>
                   <label
                     htmlFor="masuk-kode"
-                    className="mb-2 block text-[14px] font-semibold text-[#1D1D1F]"
+                    className="mb-2 block text-sm font-semibold text-zinc-900"
                   >
                     Jenis perlengkapan
                   </label>
@@ -1030,7 +1114,7 @@ export default function PerlengkapanPage() {
                     id="masuk-kode"
                     value={masukKode}
                     onChange={(e) => setMasukKode(e.target.value)}
-                    className="min-h-[44px] w-full rounded-lg border border-zinc-200/80 bg-white px-4 text-[16px] text-[#1D1D1F]"
+                    className="min-h-[44px] w-full rounded-2xl border border-zinc-200 bg-white px-4 text-sm text-zinc-900 focus:border-emerald-600 focus:outline-none sm:text-base"
                   >
                     {allItems.map((item) => (
                       <option
@@ -1047,7 +1131,7 @@ export default function PerlengkapanPage() {
                   <div>
                     <label
                       htmlFor="masuk-tanggal"
-                      className="mb-2 block text-[14px] font-semibold text-[#1D1D1F]"
+                      className="mb-2 block text-sm font-semibold text-zinc-900"
                     >
                       Tanggal
                     </label>
@@ -1057,34 +1141,42 @@ export default function PerlengkapanPage() {
                       required
                       value={masukTanggal}
                       onChange={(e) => setMasukTanggal(e.target.value)}
-                      className="min-h-[44px] w-full rounded-lg border border-zinc-200/80 px-4 text-[16px] text-[#1D1D1F]"
+                      className="min-h-[44px] w-full rounded-2xl border border-zinc-200 px-4 text-sm text-zinc-900 focus:border-emerald-600 focus:outline-none sm:text-base"
                     />
                   </div>
                   <div>
                     <label
                       htmlFor="masuk-jumlah"
-                      className="mb-2 block text-[14px] font-semibold text-[#1D1D1F]"
+                      className="mb-2 block text-sm font-semibold text-zinc-900"
                     >
                       Jumlah masuk
                     </label>
                     <input
                       id="masuk-jumlah"
                       type="number"
-                      step="0.01"
-                      min="0.01"
+                      step={masukAllowDecimal ? '0.01' : '1'}
+                      min={masukAllowDecimal ? '0.01' : '1'}
+                      inputMode={masukAllowDecimal ? 'decimal' : 'numeric'}
                       required
                       value={masukJumlah}
                       onChange={(e) => setMasukJumlah(e.target.value)}
-                      placeholder="Contoh: 50"
-                      className="min-h-[44px] w-full rounded-lg border border-zinc-200/80 px-4 text-[16px] text-[#1D1D1F]"
+                      placeholder={
+                        masukAllowDecimal ? 'Contoh: 2.5' : 'Contoh: 50'
+                      }
+                      className="min-h-[44px] w-full rounded-2xl border border-zinc-200 px-4 text-sm text-zinc-900 focus:border-emerald-600 focus:outline-none sm:text-base"
                     />
+                    <p className="mt-1 text-xs text-zinc-500">
+                      {masukAllowDecimal
+                        ? `Satuan ${selectedMasukSatuan} boleh memakai desimal.`
+                        : `Satuan ${selectedMasukSatuan} harus angka bulat.`}
+                    </p>
                   </div>
                 </div>
 
                 <div>
                   <label
                     htmlFor="masuk-catatan"
-                    className="mb-2 block text-[14px] font-semibold text-[#1D1D1F]"
+                    className="mb-2 block text-sm font-semibold text-zinc-900"
                   >
                     Catatan (opsional)
                   </label>
@@ -1094,22 +1186,22 @@ export default function PerlengkapanPage() {
                     value={masukCatatan}
                     onChange={(e) => setMasukCatatan(e.target.value)}
                     placeholder="Contoh: Pembelian toko alat dapur"
-                    className="min-h-[44px] w-full rounded-lg border border-zinc-200/80 px-4 text-[16px] text-[#1D1D1F]"
+                    className="min-h-[44px] w-full rounded-2xl border border-zinc-200 px-4 text-sm text-zinc-900 focus:border-emerald-600 focus:outline-none sm:text-base"
                   />
                 </div>
 
-                <div className="flex justify-end gap-2 pt-2">
+                <div className="grid grid-cols-2 gap-2 pt-2 sm:flex sm:justify-end">
                   <button
                     type="button"
                     onClick={() => setModal(null)}
-                    className="min-h-[44px] rounded-lg border border-zinc-200/80 px-4 text-[16px] font-medium text-[#1D1D1F] hover:bg-emerald-50"
+                    className="min-h-[44px] cursor-pointer rounded-2xl border border-zinc-200 px-5 text-sm font-medium text-zinc-800 hover:bg-zinc-50 sm:rounded-full sm:text-base"
                   >
                     Batal
                   </button>
                   <button
                     type="submit"
                     disabled={submitting}
-                    className="min-h-[44px] rounded-lg bg-[#155E3E] px-6 text-[16px] font-semibold text-white hover:bg-[#104A31] disabled:opacity-60"
+                    className="min-h-[44px] cursor-pointer rounded-2xl bg-[#155E3E] px-6 text-sm font-semibold text-white hover:bg-[#104A31] disabled:opacity-60 sm:rounded-full sm:text-base"
                   >
                     {submitting ? 'Menyimpan...' : 'Simpan'}
                   </button>
@@ -1119,38 +1211,20 @@ export default function PerlengkapanPage() {
 
             {modal.type === 'penyesuaian' && (
               <form onSubmit={handlePenyesuaianSubmit} className="space-y-4">
-                <div>
-                  <label
-                    htmlFor="opname-kode"
-                    className="mb-2 block text-[14px] font-semibold text-[#1D1D1F]"
-                  >
-                    Jenis perlengkapan
-                  </label>
-                  <select
-                    id="opname-kode"
-                    value={opnameKode}
-                    onChange={(e) => setOpnameKode(e.target.value)}
-                    className="min-h-[44px] w-full rounded-lg border border-zinc-200/80 bg-white px-4 text-[16px] text-[#1D1D1F]"
-                  >
-                    {allItems.map((item) => (
-                      <option
-                        key={item.kode_perlengkapan}
-                        value={item.kode_perlengkapan}
-                      >
-                        {item.nama_perlengkapan} (Sisa:{' '}
-                        {formatNumberId(item.sisa)} {item.satuan})
-                      </option>
-                    ))}
-                  </select>
+                <div className="flex items-center justify-between rounded-2xl bg-zinc-50 px-4 py-3 text-sm">
+                  <span className="text-zinc-600">Stok saat ini</span>
+                  <span className="font-bold tabular-nums text-zinc-900">
+                    {formatNumberId(modal.item.sisa)} {modal.item.satuan}
+                  </span>
                 </div>
 
                 <div className="grid gap-4 sm:grid-cols-2">
                   <div>
                     <label
                       htmlFor="opname-tanggal"
-                      className="mb-2 block text-[14px] font-semibold text-[#1D1D1F]"
+                      className="mb-2 block text-sm font-semibold text-zinc-900"
                     >
-                      Tanggal opname
+                      Tanggal
                     </label>
                     <input
                       id="opname-tanggal"
@@ -1158,35 +1232,64 @@ export default function PerlengkapanPage() {
                       required
                       value={opnameTanggal}
                       onChange={(e) => setOpnameTanggal(e.target.value)}
-                      className="min-h-[44px] w-full rounded-lg border border-zinc-200/80 px-4 text-[16px] text-[#1D1D1F]"
+                      className="min-h-[44px] w-full rounded-2xl border border-zinc-200 px-4 text-sm text-zinc-900 focus:border-emerald-600 focus:outline-none sm:text-base"
                     />
                   </div>
                   <div>
                     <label
                       htmlFor="opname-selisih"
-                      className="mb-2 block text-[14px] font-semibold text-[#1D1D1F]"
+                      className="mb-2 block text-sm font-semibold text-zinc-900"
                     >
                       Selisih (+ tambah / - kurang)
                     </label>
                     <input
                       id="opname-selisih"
                       type="number"
-                      step="0.01"
+                      step={opnameAllowDecimal ? '0.01' : '1'}
+                      inputMode={opnameAllowDecimal ? 'decimal' : 'numeric'}
                       required
                       value={opnameSelisih}
                       onChange={(e) => setOpnameSelisih(e.target.value)}
-                      placeholder="Contoh: -5 atau 10"
-                      className="min-h-[44px] w-full rounded-lg border border-zinc-200/80 px-4 text-[16px] text-[#1D1D1F]"
+                      placeholder={
+                        opnameAllowDecimal
+                          ? 'Contoh: -1.5 atau 2.5'
+                          : 'Contoh: -5 atau 10'
+                      }
+                      className="min-h-[44px] w-full rounded-2xl border border-zinc-200 px-4 text-sm text-zinc-900 focus:border-emerald-600 focus:outline-none sm:text-base"
                     />
+                    <p className="mt-1 text-xs text-zinc-500">
+                      {opnameAllowDecimal
+                        ? `Satuan ${selectedOpnameSatuan} boleh memakai desimal.`
+                        : `Satuan ${selectedOpnameSatuan} harus angka bulat.`}
+                    </p>
                   </div>
                 </div>
+
+                {opnamePreviewNext !== null && (
+                  <div
+                    className={`flex items-center justify-between rounded-2xl border px-4 py-3 text-sm ${
+                      opnamePreviewNext < 0
+                        ? 'border-rose-200 bg-rose-50 text-rose-800'
+                        : 'border-emerald-200 bg-emerald-50/70 text-emerald-950'
+                    }`}
+                  >
+                    <span>
+                      {opnamePreviewNext < 0
+                        ? 'Stok tidak boleh kurang dari 0'
+                        : 'Stok setelah diubah'}
+                    </span>
+                    <span className="font-bold tabular-nums">
+                      {formatNumberId(opnamePreviewNext)} {modal.item.satuan}
+                    </span>
+                  </div>
+                )}
 
                 <div>
                   <label
                     htmlFor="opname-alasan"
-                    className="mb-2 block text-[14px] font-semibold text-[#1D1D1F]"
+                    className="mb-2 block text-sm font-semibold text-zinc-900"
                   >
-                    Alasan penyesuaian (wajib)
+                    Alasan perubahan stok (wajib)
                   </label>
                   <input
                     id="opname-alasan"
@@ -1195,24 +1298,24 @@ export default function PerlengkapanPage() {
                     value={opnameAlasan}
                     onChange={(e) => setOpnameAlasan(e.target.value)}
                     placeholder="Contoh: Hasil hitung fisik gudang"
-                    className="min-h-[44px] w-full rounded-lg border border-zinc-200/80 px-4 text-[16px] text-[#1D1D1F]"
+                    className="min-h-[44px] w-full rounded-2xl border border-zinc-200 px-4 text-sm text-zinc-900 focus:border-emerald-600 focus:outline-none sm:text-base"
                   />
                 </div>
 
-                <div className="flex justify-end gap-2 pt-2">
+                <div className="grid grid-cols-2 gap-2 pt-2 sm:flex sm:justify-end">
                   <button
                     type="button"
                     onClick={() => setModal(null)}
-                    className="min-h-[44px] rounded-lg border border-zinc-200/80 px-4 text-[16px] font-medium text-[#1D1D1F] hover:bg-emerald-50"
+                    className="min-h-[44px] cursor-pointer rounded-2xl border border-zinc-200 px-5 text-sm font-medium text-zinc-800 hover:bg-zinc-50 sm:rounded-full sm:text-base"
                   >
                     Batal
                   </button>
                   <button
                     type="submit"
                     disabled={submitting}
-                    className="min-h-[44px] rounded-lg bg-[#155E3E] px-6 text-[16px] font-semibold text-white hover:bg-[#104A31] disabled:opacity-60"
+                    className="min-h-[44px] cursor-pointer rounded-2xl bg-[#155E3E] px-6 text-sm font-semibold text-white hover:bg-[#104A31] disabled:opacity-60 sm:rounded-full sm:text-base"
                   >
-                    {submitting ? 'Menyimpan...' : 'Simpan Opname'}
+                    {submitting ? 'Menyimpan...' : 'Simpan'}
                   </button>
                 </div>
               </form>
@@ -1224,7 +1327,7 @@ export default function PerlengkapanPage() {
                   <div>
                     <label
                       htmlFor="master-kode"
-                      className="mb-2 block text-[14px] font-semibold text-[#1D1D1F]"
+                      className="mb-2 block text-sm font-semibold text-zinc-900"
                     >
                       Kode
                     </label>
@@ -1236,13 +1339,13 @@ export default function PerlengkapanPage() {
                       value={masterKode}
                       onChange={(e) => setMasterKode(e.target.value)}
                       placeholder="Contoh: APR-01"
-                      className="min-h-[44px] w-full rounded-lg border border-zinc-200/80 px-4 text-[16px] text-[#1D1D1F] disabled:bg-[#F5F5F7]"
+                      className="min-h-[44px] w-full rounded-2xl border border-zinc-200 px-4 text-sm text-zinc-900 focus:border-emerald-600 focus:outline-none disabled:bg-zinc-100 sm:text-base"
                     />
                   </div>
                   <div>
                     <label
                       htmlFor="master-nama"
-                      className="mb-2 block text-[14px] font-semibold text-[#1D1D1F]"
+                      className="mb-2 block text-sm font-semibold text-zinc-900"
                     >
                       Nama perlengkapan
                     </label>
@@ -1253,7 +1356,7 @@ export default function PerlengkapanPage() {
                       value={masterNama}
                       onChange={(e) => setMasterNama(e.target.value)}
                       placeholder="Contoh: Apron sekali pakai"
-                      className="min-h-[44px] w-full rounded-lg border border-zinc-200/80 px-4 text-[16px] text-[#1D1D1F]"
+                      className="min-h-[44px] w-full rounded-2xl border border-zinc-200 px-4 text-sm text-zinc-900 focus:border-emerald-600 focus:outline-none sm:text-base"
                     />
                   </div>
                 </div>
@@ -1262,7 +1365,7 @@ export default function PerlengkapanPage() {
                   <div>
                     <label
                       htmlFor="master-kategori"
-                      className="mb-2 block text-[14px] font-semibold text-[#1D1D1F]"
+                      className="mb-2 block text-sm font-semibold text-zinc-900"
                     >
                       Kategori
                     </label>
@@ -1270,9 +1373,9 @@ export default function PerlengkapanPage() {
                       id="master-kategori"
                       value={masterKategori}
                       onChange={(e) => setMasterKategori(e.target.value)}
-                      className="min-h-[44px] w-full rounded-lg border border-zinc-200/80 bg-white px-3 text-[16px] text-[#1D1D1F]"
+                      className="min-h-[44px] w-full rounded-2xl border border-zinc-200 bg-white px-3 text-sm text-zinc-900 focus:border-emerald-600 focus:outline-none sm:text-base"
                     >
-                      <option value="APD/higiene">APD/higiene</option>
+                      <option value="APD/higiene">APD / Higiene</option>
                       <option value="pendukung produksi">
                         Pendukung produksi
                       </option>
@@ -1281,52 +1384,74 @@ export default function PerlengkapanPage() {
                   <div>
                     <label
                       htmlFor="master-satuan"
-                      className="mb-2 block text-[14px] font-semibold text-[#1D1D1F]"
+                      className="mb-2 block text-sm font-semibold text-zinc-900"
                     >
                       Satuan
                     </label>
-                    <input
+                    <select
                       id="master-satuan"
-                      type="text"
                       required
                       value={masterSatuan}
                       onChange={(e) => setMasterSatuan(e.target.value)}
-                      placeholder="pcs / meter"
-                      className="min-h-[44px] w-full rounded-lg border border-zinc-200/80 px-4 text-[16px] text-[#1D1D1F]"
-                    />
+                      className="min-h-[44px] w-full rounded-2xl border border-zinc-200 bg-white px-3 text-sm text-zinc-900 focus:border-emerald-600 focus:outline-none sm:text-base"
+                    >
+                      {hasCustomMasterSatuan && (
+                        <option value={masterSatuan}>{masterSatuan}</option>
+                      )}
+                      <optgroup label="Satuan bulat">
+                        {INTEGER_UNIT_OPTIONS.map((unit) => (
+                          <option key={unit} value={unit}>
+                            {unit}
+                          </option>
+                        ))}
+                      </optgroup>
+                      <optgroup label="Satuan desimal">
+                        {DECIMAL_UNIT_OPTIONS.map((unit) => (
+                          <option key={unit} value={unit}>
+                            {unit}
+                          </option>
+                        ))}
+                      </optgroup>
+                    </select>
                   </div>
                   <div>
                     <label
                       htmlFor="master-min"
-                      className="mb-2 block text-[14px] font-semibold text-[#1D1D1F]"
+                      className="mb-2 block text-sm font-semibold text-zinc-900"
                     >
                       Stok minimum
                     </label>
                     <input
                       id="master-min"
                       type="number"
-                      step="0.01"
+                      step={masterAllowDecimal ? '0.01' : '1'}
                       min="0"
+                      inputMode={masterAllowDecimal ? 'decimal' : 'numeric'}
                       required
                       value={masterMin}
                       onChange={(e) => setMasterMin(e.target.value)}
-                      className="min-h-[44px] w-full rounded-lg border border-zinc-200/80 px-4 text-[16px] text-[#1D1D1F]"
+                      className="min-h-[44px] w-full rounded-2xl border border-zinc-200 px-4 text-sm text-zinc-900 focus:border-emerald-600 focus:outline-none sm:text-base"
                     />
+                    <p className="mt-1 text-xs text-zinc-500">
+                      {masterAllowDecimal
+                        ? `Satuan ${masterSatuanTrimmed} boleh desimal.`
+                        : `Satuan ${masterSatuanTrimmed} harus angka bulat.`}
+                    </p>
                   </div>
                 </div>
 
-                <div className="flex justify-end gap-2 pt-2">
+                <div className="grid grid-cols-2 gap-2 pt-2 sm:flex sm:justify-end">
                   <button
                     type="button"
                     onClick={() => setModal(null)}
-                    className="min-h-[44px] rounded-lg border border-zinc-200/80 px-4 text-[16px] font-medium text-[#1D1D1F] hover:bg-emerald-50"
+                    className="min-h-[44px] cursor-pointer rounded-2xl border border-zinc-200 px-5 text-sm font-medium text-zinc-800 hover:bg-zinc-50 sm:rounded-full sm:text-base"
                   >
                     Batal
                   </button>
                   <button
                     type="submit"
                     disabled={submitting}
-                    className="min-h-[44px] rounded-lg bg-[#155E3E] px-6 text-[16px] font-semibold text-white hover:bg-[#104A31] disabled:opacity-60"
+                    className="min-h-[44px] cursor-pointer rounded-2xl bg-[#155E3E] px-6 text-sm font-semibold text-white hover:bg-[#104A31] disabled:opacity-60 sm:rounded-full sm:text-base"
                   >
                     {submitting ? 'Menyimpan...' : 'Simpan'}
                   </button>

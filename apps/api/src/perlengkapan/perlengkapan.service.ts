@@ -14,6 +14,40 @@ import {
   validateNonNegativeStock,
 } from '../common/stock-rules';
 
+const DECIMAL_ALLOWED_UNITS = new Set([
+  'kg',
+  'kilogram',
+  'g',
+  'gr',
+  'gram',
+  'mg',
+  'liter',
+  'l',
+  'ltr',
+  'ml',
+  'meter',
+  'm',
+  'cm',
+  'mm',
+]);
+
+// O(1) unit check: countable units (pcs, pasang, etc.) require whole numbers, while measurement units allow decimals
+export function allowsDecimalForUnit(satuan: string): boolean {
+  return DECIMAL_ALLOWED_UNITS.has(satuan.trim().toLowerCase());
+}
+
+function assertValidQuantityForUnit(
+  value: number,
+  satuan: string,
+  fieldLabel: string,
+): void {
+  if (!allowsDecimalForUnit(satuan) && !Number.isInteger(value)) {
+    throw new BadRequestException(
+      `${fieldLabel} untuk satuan ${satuan} harus berupa bilangan bulat (tidak boleh desimal).`,
+    );
+  }
+}
+
 export interface CreateMasterPerlengkapanDto {
   kode_perlengkapan: string;
   nama_perlengkapan: string;
@@ -255,6 +289,7 @@ export class PerlengkapanService {
     if (!Number.isFinite(stokMin) || stokMin < 0) {
       throw new BadRequestException('Stok minimum harus berupa angka >= 0.');
     }
+    assertValidQuantityForUnit(stokMin, satuan, 'Stok minimum');
 
     if (this.prisma.useDemoMode) {
       if (
@@ -314,12 +349,18 @@ export class PerlengkapanService {
       if (!target) {
         throw new NotFoundException(`Perlengkapan ${kode} tidak ditemukan.`);
       }
+      const nextSatuan = dto.satuan?.trim() || target.satuan;
+      const nextStokMin =
+        dto.stok_minimum !== undefined
+          ? Number(dto.stok_minimum)
+          : target.stok_minimum;
+      assertValidQuantityForUnit(nextStokMin, nextSatuan, 'Stok minimum');
+
       if (dto.nama_perlengkapan?.trim())
         target.nama_perlengkapan = dto.nama_perlengkapan.trim();
       if (dto.kategori?.trim()) target.kategori = dto.kategori.trim();
-      if (dto.satuan?.trim()) target.satuan = dto.satuan.trim();
-      if (dto.stok_minimum !== undefined)
-        target.stok_minimum = Number(dto.stok_minimum);
+      target.satuan = nextSatuan;
+      target.stok_minimum = nextStokMin;
       return target;
     }
 
@@ -330,17 +371,21 @@ export class PerlengkapanService {
       throw new NotFoundException(`Perlengkapan ${kode} tidak ditemukan.`);
     }
 
+    const nextSatuan = dto.satuan?.trim() || existing.satuan;
+    const nextStokMin =
+      dto.stok_minimum !== undefined
+        ? Number(dto.stok_minimum)
+        : Number(existing.stok_minimum);
+    assertValidQuantityForUnit(nextStokMin, nextSatuan, 'Stok minimum');
+
     const updated = await this.prisma.masterPerlengkapan.update({
       where: { kode_perlengkapan: kode },
       data: {
         nama_perlengkapan:
           dto.nama_perlengkapan?.trim() || existing.nama_perlengkapan,
         kategori: dto.kategori?.trim() || existing.kategori,
-        satuan: dto.satuan?.trim() || existing.satuan,
-        stok_minimum:
-          dto.stok_minimum !== undefined
-            ? Number(dto.stok_minimum)
-            : existing.stok_minimum,
+        satuan: nextSatuan,
+        stok_minimum: nextStokMin,
       },
     });
     return { ...updated, stok_minimum: Number(updated.stok_minimum) };
@@ -474,6 +519,7 @@ export class PerlengkapanService {
       if (!master) {
         throw new NotFoundException(`Perlengkapan ${kode} tidak ditemukan.`);
       }
+      assertValidQuantityForUnit(jumlah, master.satuan, 'Jumlah masuk');
       const created = {
         id: this.demo.nextMasukId++,
         tanggal: tanggalStr,
@@ -496,6 +542,7 @@ export class PerlengkapanService {
     if (!master) {
       throw new NotFoundException(`Perlengkapan ${kode} tidak ditemukan.`);
     }
+    assertValidQuantityForUnit(jumlah, master.satuan, 'Jumlah masuk');
 
     const created = await this.prisma.$transaction(async (tx) => {
       const row = await tx.perlengkapanMasuk.create({
@@ -688,6 +735,7 @@ export class PerlengkapanService {
     if (!currentItem) {
       throw new NotFoundException(`Perlengkapan ${kode} tidak ditemukan.`);
     }
+    assertValidQuantityForUnit(selisih, currentItem.satuan, 'Selisih stok');
 
     const check = validateNonNegativeStock(currentItem.sisa, selisih);
     if (!check.valid) {
