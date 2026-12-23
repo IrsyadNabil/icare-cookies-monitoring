@@ -1,10 +1,11 @@
-import { Body, Controller, Get, Headers, Param, Post, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Headers, Param, Post, UseGuards, Delete, Patch } from '@nestjs/common';
 import type { AuthUser } from '@cookies/shared';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { AuthenticatedGuard } from '../auth/guards/authenticated.guard';
 import { KemasanLabelService } from './kemasan-label.service';
 import type {
   CreateAdjustmentDto,
+  UpdateMasterDto,
   CreateMasterKemasanDto,
   CreateMasterLabelDto,
   CreateReceiptDto,
@@ -52,6 +53,27 @@ export class KemasanLabelController {
     @Body() dto: CreateMasterLabelDto,
   ) {
     return this.service.createMasterLabel(this.parseRole(role), dto);
+  }
+
+  @Patch('master/:jenis/:kode')
+  @UseGuards(AuthenticatedGuard)
+  updateMaster(
+    @Param('jenis') jenis: 'kemasan' | 'label',
+    @Param('kode') kode: string,
+    @Body() dto: UpdateMasterDto,
+    @CurrentUser() user: AuthUser,
+  ) {
+    return this.service.updateMaster(jenis, kode, dto, user);
+  }
+
+  @Delete('master/:jenis/:kode')
+  @UseGuards(AuthenticatedGuard)
+  deleteMaster(
+    @Param('jenis') jenis: 'kemasan' | 'label',
+    @Param('kode') kode: string,
+    @CurrentUser() user: AuthUser,
+  ) {
+    return this.service.deleteMaster(jenis, kode, user);
   }
 
   @Post('receipts')

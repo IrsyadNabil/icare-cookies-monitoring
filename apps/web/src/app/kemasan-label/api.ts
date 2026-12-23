@@ -9,9 +9,14 @@ export async function ambilData<T>(path: string): Promise<T> {
 }
 
 // Kirim data baru
-export async function kirimData(path: string, role: string, data: object) {
+export async function kirimData(
+  path: string,
+  role: string,
+  data: object,
+  method: 'POST' | 'PATCH' | 'DELETE' = 'POST',
+) {
   const res = await fetch(BASE_URL + path, {
-    method: 'POST',
+    method,
     headers: { 'Content-Type': 'application/json', 'x-user-role': role },
     body: JSON.stringify(data),
   });

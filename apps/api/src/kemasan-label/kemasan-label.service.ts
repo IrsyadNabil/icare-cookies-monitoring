@@ -42,6 +42,12 @@ export interface CreateAdjustmentDto {
   dicatat_oleh?: number;
 }
 
+export interface UpdateMasterDto {
+  nama: string;
+  ukuran?: string;
+  stok_minimum: number;
+}
+
 @Injectable()
 export class KemasanLabelService {
   constructor(private readonly prisma: PrismaService) {}
@@ -277,6 +283,93 @@ export class KemasanLabelService {
         ukuran: dto.ukuran?.trim() || '-',
         stok_minimum: Math.max(0, Number(dto.stok_minimum) || 0),
       },
+    });
+  }
+
+  private async cariBarang(jenis: ItemType, kode: string) {
+    if (jenis !== 'kemasan' && jenis !== 'label') {
+      throw new BadRequestException('Jenis harus kemasan atau label.');
+    }
+    const barang =
+      jenis === 'kemasan'
+        ? await this.prisma.masterKemasan.findUnique({ where: { kode_kemasan: kode } })
+        : await this.prisma.masterLabel.findUnique({ where: { kode_label: kode } });
+    if (!barang) throw new NotFoundException(`Item ${jenis} ${kode} tidak ditemukan.`);
+    return barang;
+  }
+
+  // Ubah data barang. Kode dan jumlah stok sengaja tidak bisa diubah di sini.
+  async updateMaster(jenis: ItemType, kode: string, dto: UpdateMasterDto, user: AuthUser) {
+    this.assertRole(user.peran, ['ADMIN']);
+    await this.cariBarang(jenis, kode);
+    const nama = dto.nama?.trim();
+    const minimum = Number(dto.stok_minimum);
+    if (!nama) throw new BadRequestException('Nama barang wajib diisi.');
+    if (!Number.isInteger(minimum) || minimum < 0) {
+      throw new BadRequestException('Stok minimum harus angka bulat, minimal 0.');
+    }
+
+    return this.prisma.$transaction(async (tx) => {
+      if (jenis === 'kemasan') {
+        await tx.masterKemasan.update({
+          where: { kode_kemasan: kode },
+          data: { nama_ukuran: nama, stok_minimum: minimum },
+        });
+      } else {
+        await tx.masterLabel.update({
+          where: { kode_label: kode },
+          data: { nama_varian: nama, ukuran: dto.ukuran?.trim() || '-', stok_minimum: minimum },
+        });
+      }
+      await tx.logAktivitas.create({
+        data: {
+          pengguna: user.id,
+          aksi: `UBAH_${jenis.toUpperCase()}`,
+          data_baru: { kode, nama, stok_minimum: minimum },
+        },
+      });
+      return { kode };
+    });
+  }
+
+  // Hanya untuk salah input: belum pernah dipakai, dihitung ulang, atau ditambah stoknya
+  async deleteMaster(jenis: ItemType, kode: string, user: AuthUser) {
+    this.assertRole(user.peran, ['ADMIN']);
+    const barang = await this.cariBarang(jenis, kode);
+    const [dipakai, koreksi, stokTambahan] = await Promise.all([
+      this.prisma.pemakaianMaterialBatch.count({ where: { jenis, kode_material: kode } }),
+      this.prisma.penyesuaianStok.count({ where: { jenis_item: jenis, kode_item: kode } }),
+      // "Stok awal" dibuat otomatis saat barang didaftarkan, jadi tidak dihitung
+      jenis === 'kemasan'
+        ? this.prisma.kemasanMasuk.count({
+            where: { kode_kemasan: kode, OR: [{ catatan: null }, { catatan: { not: 'Stok awal' } }] },
+          })
+        : this.prisma.labelMasuk.count({
+            where: { kode_label: kode, OR: [{ catatan: null }, { catatan: { not: 'Stok awal' } }] },
+          }),
+    ]);
+    if (dipakai || koreksi || stokTambahan) {
+      throw new BadRequestException(
+        'Barang ini sudah punya riwayat stok, jadi tidak bisa dihapus.',
+      );
+    }
+
+    return this.prisma.$transaction(async (tx) => {
+      if (jenis === 'kemasan') {
+        await tx.kemasanMasuk.deleteMany({ where: { kode_kemasan: kode } });
+        await tx.masterKemasan.delete({ where: { kode_kemasan: kode } });
+      } else {
+        await tx.labelMasuk.deleteMany({ where: { kode_label: kode } });
+        await tx.masterLabel.delete({ where: { kode_label: kode } });
+      }
+      await tx.logAktivitas.create({
+        data: {
+          pengguna: user.id,
+          aksi: `HAPUS_${jenis.toUpperCase()}`,
+          data_lama: { kode, nama: 'nama_ukuran' in barang ? barang.nama_ukuran : barang.nama_varian },
+        },
+      });
+      return { kode };
     });
   }
 

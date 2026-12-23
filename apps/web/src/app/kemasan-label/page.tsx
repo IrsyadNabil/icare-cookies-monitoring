@@ -576,7 +576,7 @@ export default function KemasanLabelPage() {
                                 onClick={() => setRiwayatItem(item)}
                                 className="px-3.5 py-2 rounded-lg bg-[#F5F7F5] border border-[#075B46]/30 text-[#075B46] text-base font-semibold hover:bg-white transition-colors whitespace-nowrap"
                               >
-                                Riwayat
+                                Detail
                               </button>
                             </div>
                           </td>
@@ -869,7 +869,18 @@ export default function KemasanLabelPage() {
         </div>
       )}
 
-      {riwayatItem && <Riwayat item={riwayatItem} onClose={() => setRiwayatItem(null)} />}
+      {riwayatItem && (
+        <Riwayat
+          item={riwayatItem}
+          role={role}
+          onClose={() => setRiwayatItem(null)}
+          onChanged={(pesan) => {
+            setRiwayatItem(null);
+            setToast({ type: 'ok', text: pesan });
+            muatData();
+          }}
+        />
+      )}
       </div>
     </AppShell>
   );
