@@ -50,6 +50,13 @@ const NAV_ITEMS: NavItem[] = [
     icon: LayoutDashboard,
     roles: ALL_ROLES,
   },
+    {
+    href: '/bahan-baku',
+    label: 'Bahan Baku',
+    mobileLabel: 'Bahan',
+    icon: Package,
+    roles: ALL_ROLES,
+  },
   {
     href: '/batches',
     label: 'Batch Produksi',
@@ -399,23 +406,25 @@ function AppShellContent({
                 <Menu className="h-5 w-5" aria-hidden="true" />
               </button>
 
-              <form
-                onSubmit={handleSearchSubmit}
-                className="relative hidden w-full max-w-sm sm:block"
-              >
-                <Search
-                  className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400"
-                  aria-hidden="true"
-                />
-                <input
-                  type="search"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Cari kode batch (mis. CKJ-261116-01)..."
-                  aria-label="Cari kode batch"
-                  className="min-h-[44px] w-full rounded-full border border-zinc-200/80 bg-[#F4F6F5] pl-10 pr-4 text-[16px] text-zinc-900 placeholder:text-zinc-500 focus:border-emerald-600 focus:bg-white focus:outline-none"
-                />
-              </form>
+              {!['/bahan-baku', '/kemasan-label'].includes(pathname) && (
+                <form
+                  onSubmit={handleSearchSubmit}
+                  className="relative hidden w-full max-w-sm sm:block"
+                >
+                  <Search
+                    className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400"
+                    aria-hidden="true"
+                  />
+                  <input
+                    type="search"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder="Cari kode batch (mis. CKJ-261116-01)..."
+                    aria-label="Cari kode batch"
+                    className="min-h-[44px] w-full rounded-full border border-zinc-200/80 bg-[#F4F6F5] pl-10 pr-4 text-[16px] text-zinc-900 placeholder:text-zinc-500 focus:border-emerald-600 focus:bg-white focus:outline-none"
+                  />
+                </form>
+              )}
             </div>
 
             <div className="flex items-center gap-2 sm:gap-3">
