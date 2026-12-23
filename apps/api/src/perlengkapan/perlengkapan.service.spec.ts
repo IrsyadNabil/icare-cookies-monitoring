@@ -68,4 +68,62 @@ describe('PerlengkapanService (F-01 s.d. F-05)', () => {
       }),
     ).rejects.toThrow(ConflictException);
   });
+
+  it('rejects decimal quantities for countable units like pcs', async () => {
+    await expect(
+      service.createMasuk({
+        kode_perlengkapan: 'HGL-01',
+        jumlah: 1.5,
+      }),
+    ).rejects.toThrow(BadRequestException);
+
+    await expect(
+      service.createPenyesuaian({
+        kode_perlengkapan: 'HGL-01',
+        selisih: -0.5,
+        alasan: 'Cek angka desimal pcs',
+      }),
+    ).rejects.toThrow(BadRequestException);
+
+    await expect(
+      service.createMaster({
+        kode_perlengkapan: 'APR-01',
+        nama_perlengkapan: 'Apron',
+        kategori: 'APD/higiene',
+        satuan: 'pcs',
+        stok_minimum: 2.5,
+      }),
+    ).rejects.toThrow(BadRequestException);
+
+    await expect(
+      service.updateMaster('MSK-01', {
+        stok_minimum: 10.5,
+      }),
+    ).rejects.toThrow(BadRequestException);
+  });
+
+  it('allows decimal quantities for measurement units like meter and kg', async () => {
+    const masuk = await service.createMasuk({
+      kode_perlengkapan: 'BKP-01',
+      jumlah: 2.5,
+      tanggal: '2026-11-24',
+    });
+    expect(masuk.jumlah).toBe(2.5);
+
+    const adj = await service.createPenyesuaian({
+      kode_perlengkapan: 'BKP-01',
+      selisih: -0.5,
+      alasan: 'Potongan baking paper terpakai',
+    });
+    expect(adj.selisih).toBe(-0.5);
+
+    const created = await service.createMaster({
+      kode_perlengkapan: 'TPL-01',
+      nama_perlengkapan: 'Tepung pembersih loyang',
+      kategori: 'pendukung produksi',
+      satuan: 'kg',
+      stok_minimum: 1.5,
+    });
+    expect(created.stok_minimum).toBe(1.5);
+  });
 });
