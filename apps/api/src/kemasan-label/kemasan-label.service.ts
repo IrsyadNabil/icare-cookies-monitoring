@@ -1,11 +1,14 @@
 import {
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { JenisMaterial, Prisma } from '@prisma/client';
 import type { AuthUser } from '@cookies/shared';
 import { PrismaService } from '../prisma/prisma.service';
+import { getStockStatus } from '../common/stock-rules';
 
 export type UserRole = 'ADMIN' | 'PENGURUS' | 'OPERATOR' | 'PEMBINA';
 export type ItemType = 'kemasan' | 'label';
@@ -114,7 +117,7 @@ export class KemasanLabelService {
         penyesuaian,
         sisa,
         stok_minimum: stokMinimum,
-        status: sisa <= 0 ? 'Stok habis' : sisa < stokMinimum ? 'Stok menipis' : 'Aman',
+        status: getStockStatus(sisa, stokMinimum),
       };
     });
 
@@ -146,7 +149,7 @@ export class KemasanLabelService {
         penyesuaian,
         sisa,
         stok_minimum: stokMinimum,
-        status: sisa <= 0 ? 'Stok habis' : sisa < stokMinimum ? 'Stok menipis' : 'Aman',
+        status: getStockStatus(sisa, stokMinimum),
       };
     });
 
@@ -185,6 +188,8 @@ export class KemasanLabelService {
 
     const riwayat = [
       ...masuk.map((m) => ({
+        id: m.id,
+        record_type: 'masuk' as const,
         tanggal: m.tanggal,
         jenis: 'Stok masuk',
         jumlah: Number(m.jumlah),
@@ -192,6 +197,8 @@ export class KemasanLabelService {
         ...cariLog('STOK_MASUK', m.id),
       })),
       ...koreksi.map((k) => ({
+        id: k.id,
+        record_type: 'penyesuaian' as const,
         tanggal: k.tanggal,
         jenis: 'Hitung ulang',
         jumlah: Number(k.selisih),
@@ -278,6 +285,53 @@ export class KemasanLabelService {
         stok_minimum: Math.max(0, Number(dto.stok_minimum) || 0),
       },
     });
+  }
+
+  async deleteMaster(role: UserRole, jenis: ItemType, kodeRaw: string) {
+    this.assertRole(role, ['ADMIN']);
+    const kode = kodeRaw.trim().toUpperCase();
+
+    return this.prisma.$transaction(
+      async (tx) => {
+        const [item, masuk, pemakaian, penyesuaian] = await Promise.all([
+          jenis === 'kemasan'
+            ? tx.masterKemasan.findUnique({ where: { kode_kemasan: kode } })
+            : tx.masterLabel.findUnique({ where: { kode_label: kode } }),
+          jenis === 'kemasan'
+            ? tx.kemasanMasuk.count({ where: { kode_kemasan: kode } })
+            : tx.labelMasuk.count({ where: { kode_label: kode } }),
+          tx.pemakaianMaterialBatch.count({
+            where: { jenis: jenis as JenisMaterial, kode_material: kode },
+          }),
+          tx.penyesuaianStok.count({
+            where: { jenis_item: jenis as JenisMaterial, kode_item: kode },
+          }),
+        ]);
+        if (!item) {
+          throw new NotFoundException(`Item ${jenis} ${kode} tidak ditemukan.`);
+        }
+        if (masuk + pemakaian + penyesuaian > 0) {
+          throw new ConflictException(
+            `Item ${jenis} ${kode} tidak dapat dihapus karena masih memiliki riwayat stok atau pemakaian.`,
+          );
+        }
+
+        if (jenis === 'kemasan') {
+          await tx.masterKemasan.delete({ where: { kode_kemasan: kode } });
+        } else {
+          await tx.masterLabel.delete({ where: { kode_label: kode } });
+        }
+        await tx.logAktivitas.create({
+          data: {
+            pengguna: 1,
+            aksi: `HAPUS_MASTER_${jenis.toUpperCase()}`,
+            data_lama: { jenis, kode },
+          },
+        });
+        return { jenis, kode, deleted: true };
+      },
+      { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+    );
   }
 
   async createReceipt(role: UserRole, dto: CreateReceiptDto, user: AuthUser) {
@@ -373,5 +427,154 @@ export class KemasanLabelService {
 
       return adj;
     });
+  }
+
+  async deleteReceipt(
+    role: UserRole,
+    jenis: ItemType,
+    id: number,
+    user: AuthUser,
+  ) {
+    this.assertRole(role, ['ADMIN', 'PENGURUS']);
+    if (!Number.isInteger(id) || id < 1) {
+      throw new BadRequestException('ID barang masuk tidak valid.');
+    }
+
+    return this.prisma.$transaction(
+      async (tx) => {
+        const existing =
+          jenis === 'kemasan'
+            ? await tx.kemasanMasuk.findUnique({ where: { id } })
+            : await tx.labelMasuk.findUnique({ where: { id } });
+        if (!existing) {
+          throw new NotFoundException(`Catatan stok masuk #${id} tidak ditemukan.`);
+        }
+        const kode =
+          jenis === 'kemasan'
+            ? (existing as { kode_kemasan: string }).kode_kemasan
+            : (existing as { kode_label: string }).kode_label;
+
+        const [masuk, pemakaian, penyesuaian] = await Promise.all([
+          jenis === 'kemasan'
+            ? tx.kemasanMasuk.aggregate({
+                where: { kode_kemasan: kode },
+                _sum: { jumlah: true },
+              })
+            : tx.labelMasuk.aggregate({
+                where: { kode_label: kode },
+                _sum: { jumlah: true },
+              }),
+          tx.pemakaianMaterialBatch.aggregate({
+            where: { jenis: jenis as JenisMaterial, kode_material: kode },
+            _sum: { jumlah_terpakai: true, jumlah_rusak: true },
+          }),
+          tx.penyesuaianStok.aggregate({
+            where: { jenis_item: jenis as JenisMaterial, kode_item: kode },
+            _sum: { selisih: true },
+          }),
+        ]);
+        const sisa =
+          Number(masuk._sum.jumlah ?? 0) -
+          Number(existing.jumlah) -
+          Number(pemakaian._sum.jumlah_terpakai ?? 0) -
+          Number(pemakaian._sum.jumlah_rusak ?? 0) +
+          Number(penyesuaian._sum.selisih ?? 0);
+        if (sisa < 0) {
+          throw new ConflictException(
+            `Catatan stok masuk #${id} tidak dapat dihapus karena akan membuat stok ${kode} menjadi minus.`,
+          );
+        }
+
+        if (jenis === 'kemasan') {
+          await tx.kemasanMasuk.delete({ where: { id } });
+        } else {
+          await tx.labelMasuk.delete({ where: { id } });
+        }
+        await tx.logAktivitas.create({
+          data: {
+            pengguna: user.id,
+            aksi: `HAPUS_STOK_MASUK_${jenis.toUpperCase()}`,
+            data_lama: { id, kode, jumlah: Number(existing.jumlah) },
+          },
+        });
+        return { id, deleted: true };
+      },
+      { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+    );
+  }
+
+  async deleteAdjustment(
+    role: UserRole,
+    jenis: ItemType,
+    id: number,
+    user: AuthUser,
+  ) {
+    this.assertRole(role, ['ADMIN', 'PENGURUS']);
+    if (!Number.isInteger(id) || id < 1) {
+      throw new BadRequestException('ID penyesuaian stok tidak valid.');
+    }
+
+    return this.prisma.$transaction(
+      async (tx) => {
+        const existing = await tx.penyesuaianStok.findFirst({
+          where: { id, jenis_item: jenis as JenisMaterial },
+        });
+        if (!existing) {
+          throw new NotFoundException(`Penyesuaian stok #${id} tidak ditemukan.`);
+        }
+        const [masuk, pemakaian, penyesuaian] = await Promise.all([
+          jenis === 'kemasan'
+            ? tx.kemasanMasuk.aggregate({
+                where: { kode_kemasan: existing.kode_item },
+                _sum: { jumlah: true },
+              })
+            : tx.labelMasuk.aggregate({
+                where: { kode_label: existing.kode_item },
+                _sum: { jumlah: true },
+              }),
+          tx.pemakaianMaterialBatch.aggregate({
+            where: {
+              jenis: jenis as JenisMaterial,
+              kode_material: existing.kode_item,
+            },
+            _sum: { jumlah_terpakai: true, jumlah_rusak: true },
+          }),
+          tx.penyesuaianStok.aggregate({
+            where: {
+              jenis_item: jenis as JenisMaterial,
+              kode_item: existing.kode_item,
+            },
+            _sum: { selisih: true },
+          }),
+        ]);
+        const sisa =
+          Number(masuk._sum.jumlah ?? 0) -
+          Number(pemakaian._sum.jumlah_terpakai ?? 0) -
+          Number(pemakaian._sum.jumlah_rusak ?? 0) +
+          Number(penyesuaian._sum.selisih ?? 0) -
+          Number(existing.selisih);
+        if (sisa < 0) {
+          throw new ConflictException(
+            `Penyesuaian stok #${id} tidak dapat dihapus karena akan membuat stok ${existing.kode_item} menjadi minus.`,
+          );
+        }
+
+        await tx.penyesuaianStok.delete({ where: { id } });
+        await tx.logAktivitas.create({
+          data: {
+            pengguna: user.id,
+            aksi: `HAPUS_PENYESUAIAN_STOK_${jenis.toUpperCase()}`,
+            data_lama: {
+              id,
+              kode: existing.kode_item,
+              selisih: Number(existing.selisih),
+              alasan: existing.alasan,
+            },
+          },
+        });
+        return { id, deleted: true };
+      },
+      { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+    );
   }
 }

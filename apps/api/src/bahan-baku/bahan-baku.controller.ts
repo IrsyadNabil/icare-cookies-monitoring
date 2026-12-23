@@ -1,10 +1,12 @@
 import {
   Body,
   Controller,
+  Delete,
   ForbiddenException,
   Get,
   Headers,
   Param,
+  ParseIntPipe,
   Patch,
   Post,
   Query,
@@ -100,6 +102,19 @@ export class BahanBakuController {
     );
   }
 
+  @Delete('master/:kode')
+  deleteMaster(
+    @Param('kode') kode: string,
+    @Headers('x-user-role') role?: string,
+    @Headers('x-user-id') userId?: string,
+  ) {
+    this.assertRole(role, ['ADMIN']);
+    return this.bahanBakuService.deleteMaster(
+      kode,
+      this.parseUserId(userId) ?? 1,
+    );
+  }
+
   @Get('masuk')
   listMasuk(@Query('kode_bahan') kodeBahan?: string) {
     return this.bahanBakuService.listMasuk(kodeBahan);
@@ -118,6 +133,19 @@ export class BahanBakuController {
     });
   }
 
+  @Delete('masuk/:id')
+  deleteMasuk(
+    @Param('id', ParseIntPipe) id: number,
+    @Headers('x-user-role') role?: string,
+    @Headers('x-user-id') userId?: string,
+  ) {
+    this.assertRole(role, ['ADMIN', 'PENGURUS']);
+    return this.bahanBakuService.deleteMasuk(
+      id,
+      this.parseUserId(userId) ?? 1,
+    );
+  }
+
   @Get('penyesuaian')
   listPenyesuaian(@Query('kode_bahan') kodeBahan?: string) {
     return this.bahanBakuService.listPenyesuaian(kodeBahan);
@@ -134,6 +162,19 @@ export class BahanBakuController {
       ...dto,
       dicatat_oleh: dto.dicatat_oleh ?? this.parseUserId(userId) ?? 3,
     });
+  }
+
+  @Delete('penyesuaian/:id')
+  deletePenyesuaian(
+    @Param('id', ParseIntPipe) id: number,
+    @Headers('x-user-role') role?: string,
+    @Headers('x-user-id') userId?: string,
+  ) {
+    this.assertRole(role, ['ADMIN', 'PENGURUS']);
+    return this.bahanBakuService.deletePenyesuaian(
+      id,
+      this.parseUserId(userId) ?? 1,
+    );
   }
 
   @Get('riwayat-pemakaian')

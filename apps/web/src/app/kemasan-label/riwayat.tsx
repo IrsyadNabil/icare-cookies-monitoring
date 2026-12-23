@@ -1,11 +1,13 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Clock, X } from 'lucide-react';
+import { Clock, Trash2, X } from 'lucide-react';
 import { formatDateTimeId } from '@/features/bahan-baku/rules';
 import { ambilData } from './api';
 
 interface Catatan {
+  id?: number;
+  record_type?: 'masuk' | 'penyesuaian';
   tanggal: string;
   jenis: string;
   jumlah: number;
@@ -18,18 +20,34 @@ interface Catatan {
 interface Props {
   item: { kode: string; nama: string; jenis: string; satuan: string; sisa: number };
   onClose: () => void;
+  canDeleteRecords: boolean;
+  canDeleteMaster: boolean;
+  onDeleteRecord: (
+    recordType: 'masuk' | 'penyesuaian',
+    id: number,
+  ) => Promise<string | null>;
+  onDeleteMaster: () => Promise<string | null>;
 }
 
 // Jendela berisi daftar perubahan stok satu barang
-export default function Riwayat({ item, onClose }: Props) {
+export default function Riwayat({
+  item,
+  onClose,
+  canDeleteRecords,
+  canDeleteMaster,
+  onDeleteRecord,
+  onDeleteMaster,
+}: Props) {
   const [daftar, setDaftar] = useState<Catatan[] | null>(null);
   const [error, setError] = useState('');
+  const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
+    setError('');
     ambilData<Catatan[]>(`/history/${item.jenis}/${encodeURIComponent(item.kode)}`)
       .then(setDaftar)
       .catch((e: Error) => setError(e.message));
-  }, [item.jenis, item.kode]);
+  }, [item.jenis, item.kode, reloadKey]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -43,6 +61,38 @@ export default function Riwayat({ item, onClose }: Props) {
     new Date(nilai).toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' });
 
   const kapital = (teks: string) => teks.charAt(0) + teks.slice(1).toLowerCase();
+
+  async function handleDeleteRecord(
+    recordType: 'masuk' | 'penyesuaian',
+    id: number,
+  ) {
+    const label = recordType === 'masuk' ? 'catatan stok masuk' : 'penyesuaian stok';
+    if (
+      !window.confirm(
+        `Hapus ${label} #${id}? Penghapusan akan ditolak jika membuat stok minus.`,
+      )
+    ) {
+      return;
+    }
+    const message = await onDeleteRecord(recordType, id);
+    if (message) {
+      setError(message);
+      return;
+    }
+    setReloadKey((key) => key + 1);
+  }
+
+  async function handleDeleteMaster() {
+    if (
+      !window.confirm(
+        `Hapus master ${item.nama}? Penghapusan akan ditolak jika masih ada riwayat stok atau pemakaian.`,
+      )
+    ) {
+      return;
+    }
+    const message = await onDeleteMaster();
+    if (message) setError(message);
+  }
 
   return (
     <div
@@ -69,14 +119,26 @@ export default function Riwayat({ item, onClose }: Props) {
               </p>
             </div>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Tutup dialog"
-            className="inline-flex h-9 w-9 items-center justify-center rounded-[10px] border border-[#E2E6E3] bg-white text-[#191C1A] hover:bg-[#F3F4F0]"
-          >
-            <X className="h-5 w-5" aria-hidden="true" />
-          </button>
+          <div className="flex items-center gap-2">
+            {canDeleteMaster && (
+              <button
+                type="button"
+                onClick={() => void handleDeleteMaster()}
+                className="inline-flex min-h-[40px] items-center gap-1 rounded-[10px] border border-red-200 bg-white px-3 text-[13px] font-semibold text-red-700 hover:bg-red-50"
+              >
+                <Trash2 className="h-4 w-4" aria-hidden="true" />
+                Hapus master
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Tutup dialog"
+              className="inline-flex h-9 w-9 items-center justify-center rounded-[10px] border border-[#E2E6E3] bg-white text-[#191C1A] hover:bg-[#F3F4F0]"
+            >
+              <X className="h-5 w-5" aria-hidden="true" />
+            </button>
+          </div>
         </div>
 
         <div className="overflow-y-auto p-6">
@@ -87,7 +149,7 @@ export default function Riwayat({ item, onClose }: Props) {
           ) : (
             <ul className="divide-y divide-[#E2E6E3] rounded-xl border border-[#E2E6E3]">
               {daftar.map((c, index) => (
-                <li key={index} className="p-4">
+                <li key={c.id ?? index} className="p-4">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span
                       className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
@@ -118,6 +180,18 @@ export default function Riwayat({ item, onClose }: Props) {
                       {c.oleh && c.peran && ` (${kapital(c.peran)})`}
                     </p>
                   )}
+                  {canDeleteRecords &&
+                    c.id !== undefined &&
+                    c.record_type && (
+                      <button
+                        type="button"
+                        onClick={() => void handleDeleteRecord(c.record_type!, c.id!)}
+                        className="mt-3 inline-flex min-h-[40px] items-center gap-1 rounded-lg border border-red-200 px-3 text-[13px] font-semibold text-red-700 hover:bg-red-50"
+                      >
+                        <Trash2 className="h-4 w-4" aria-hidden="true" />
+                        Hapus catatan
+                      </button>
+                    )}
                 </li>
               ))}
             </ul>

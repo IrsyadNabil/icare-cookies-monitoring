@@ -172,3 +172,24 @@ export function updateMasterBahanApi(
     },
   );
 }
+
+export function deleteMasterBahanApi(kodeBahan: string, user: PenggunaDemo) {
+  return apiRequest(`/bahan-baku/master/${encodeURIComponent(kodeBahan)}`, {
+    method: 'DELETE',
+    user,
+  });
+}
+
+export function deleteBahanMasukApi(id: number, user: PenggunaDemo) {
+  return apiRequest(`/bahan-baku/masuk/${id}`, {
+    method: 'DELETE',
+    user,
+  });
+}
+
+export function deletePenyesuaianBahanApi(id: number, user: PenggunaDemo) {
+  return apiRequest(`/bahan-baku/penyesuaian/${id}`, {
+    method: 'DELETE',
+    user,
+  });
+}

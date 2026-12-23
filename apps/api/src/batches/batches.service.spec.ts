@@ -14,9 +14,32 @@ describe('BatchesService', () => {
       findUnique: jest.Mock;
       create: jest.Mock;
       update: jest.Mock;
+      delete: jest.Mock;
     };
     masterProduk: {
       findUnique: jest.Mock;
+    };
+    bahanMasuk: {
+      aggregate: jest.Mock;
+    };
+    kemasanMasuk: {
+      aggregate: jest.Mock;
+    };
+    labelMasuk: {
+      aggregate: jest.Mock;
+    };
+    perlengkapanMasuk: {
+      aggregate: jest.Mock;
+    };
+    pemakaianMaterialBatch: {
+      aggregate: jest.Mock;
+      count: jest.Mock;
+    };
+    produkKeluar: {
+      count: jest.Mock;
+    };
+    penyesuaianStok: {
+      aggregate: jest.Mock;
     };
     $transaction: jest.Mock;
   };
@@ -28,9 +51,34 @@ describe('BatchesService', () => {
         findUnique: jest.fn(),
         create: jest.fn(),
         update: jest.fn(),
+        delete: jest.fn(),
       },
       masterProduk: {
         findUnique: jest.fn(),
+      },
+      bahanMasuk: {
+        aggregate: jest.fn().mockResolvedValue({ _sum: { jumlah: 100 } }),
+      },
+      kemasanMasuk: {
+        aggregate: jest.fn().mockResolvedValue({ _sum: { jumlah: 100 } }),
+      },
+      labelMasuk: {
+        aggregate: jest.fn().mockResolvedValue({ _sum: { jumlah: 100 } }),
+      },
+      perlengkapanMasuk: {
+        aggregate: jest.fn().mockResolvedValue({ _sum: { jumlah: 100 } }),
+      },
+      pemakaianMaterialBatch: {
+        aggregate: jest.fn().mockResolvedValue({
+          _sum: { jumlah_terpakai: 0, jumlah_rusak: 0 },
+        }),
+        count: jest.fn().mockResolvedValue(0),
+      },
+      produkKeluar: {
+        count: jest.fn().mockResolvedValue(0),
+      },
+      penyesuaianStok: {
+        aggregate: jest.fn().mockResolvedValue({ _sum: { selisih: 0 } }),
       },
       $transaction: jest.fn(async (cb: (tx: typeof prismaMock) => unknown) =>
         cb(prismaMock),
@@ -139,6 +187,41 @@ describe('BatchesService', () => {
     expect(result.sisa_stok).toBe(80);
   });
 
+  it('rejects production when material usage would make bahan stock negative', async () => {
+    prismaMock.masterProduk.findUnique.mockResolvedValue({
+      kode_produk: 'CKJ-250',
+      nama_produk: 'Cookies jagung 250 g',
+      masa_simpan_hari: 30,
+    });
+    prismaMock.batchProduksi.findMany.mockResolvedValue([]);
+    prismaMock.batchProduksi.findUnique.mockResolvedValue(null);
+    prismaMock.bahanMasuk.aggregate.mockResolvedValue({
+      _sum: { jumlah: 10 },
+    });
+
+    await expect(
+      service.create({
+        tanggal_produksi: '2026-12-22',
+        kode_produk: 'CKJ-250',
+        jumlah_diproduksi: 80,
+        pelaksana: 'KWT Dahlia Indah',
+        material: [
+          {
+            jenis: 'bahan',
+            kode_material: 'TPG-01',
+            jumlah_terpakai: 6,
+          },
+          {
+            jenis: 'bahan',
+            kode_material: 'TPG-01',
+            jumlah_terpakai: 5,
+          },
+        ],
+      }),
+    ).rejects.toThrow(BadRequestException);
+    expect(prismaMock.batchProduksi.create).not.toHaveBeenCalled();
+  });
+
   it('rejects updateHasil when jumlah_diproduksi < total_keluar', async () => {
     prismaMock.batchProduksi.findUnique.mockResolvedValue({
       kode_batch: 'CKJ-261015-01',
@@ -180,5 +263,31 @@ describe('BatchesService', () => {
     expect(result[0].total_keluar).toBe(95);
     expect(result[0].sisa_stok).toBe(25);
     expect(result[0].status).toBe('Expired');
+  });
+
+  it('blocks deleting batches with material or outgoing history', async () => {
+    prismaMock.batchProduksi.findUnique.mockResolvedValue({
+      kode_batch: 'CKJ-261015-01',
+    });
+    prismaMock.pemakaianMaterialBatch.count.mockResolvedValue(1);
+
+    await expect(service.delete('CKJ-261015-01')).rejects.toThrow(
+      ConflictException,
+    );
+    expect(prismaMock.batchProduksi.delete).not.toHaveBeenCalled();
+  });
+
+  it('deletes an unreferenced batch', async () => {
+    prismaMock.batchProduksi.findUnique.mockResolvedValue({
+      kode_batch: 'CKJ-261015-01',
+    });
+    prismaMock.batchProduksi.delete.mockResolvedValue({
+      kode_batch: 'CKJ-261015-01',
+    });
+
+    await expect(service.delete('CKJ-261015-01')).resolves.toEqual({
+      kode_batch: 'CKJ-261015-01',
+      deleted: true,
+    });
   });
 });

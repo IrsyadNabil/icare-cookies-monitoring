@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   Param,
   Patch,
@@ -45,6 +46,11 @@ export class PerlengkapanController {
     return this.perlengkapanService.updateMaster(kode, dto);
   }
 
+  @Delete('master/:kode')
+  deleteMaster(@Param('kode') kode: string) {
+    return this.perlengkapanService.deleteMaster(kode);
+  }
+
   @Get('masuk')
   listMasuk() {
     return this.perlengkapanService.listMasuk();
@@ -55,6 +61,11 @@ export class PerlengkapanController {
     return this.perlengkapanService.createMasuk(dto);
   }
 
+  @Delete('masuk/:id')
+  deleteMasuk(@Param('id') id: string) {
+    return this.perlengkapanService.deleteMasuk(Number(id));
+  }
+
   @Get('penyesuaian')
   listPenyesuaian() {
     return this.perlengkapanService.listPenyesuaian();
@@ -63,6 +74,11 @@ export class PerlengkapanController {
   @Post('penyesuaian')
   createPenyesuaian(@Body() dto: CreatePenyesuaianPerlengkapanDto) {
     return this.perlengkapanService.createPenyesuaian(dto);
+  }
+
+  @Delete('penyesuaian/:id')
+  deletePenyesuaian(@Param('id') id: string) {
+    return this.perlengkapanService.deletePenyesuaian(Number(id));
   }
 
   @Get('riwayat-pemakaian')

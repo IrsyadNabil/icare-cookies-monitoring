@@ -1,4 +1,15 @@
-import { Body, Controller, Get, Headers, Param, Post, UseGuards } from '@nestjs/common';
+import {
+  BadRequestException,
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Headers,
+  Param,
+  ParseIntPipe,
+  Post,
+  UseGuards,
+} from '@nestjs/common';
 import type { AuthUser } from '@cookies/shared';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { AuthenticatedGuard } from '../auth/guards/authenticated.guard';
@@ -8,6 +19,7 @@ import type {
   CreateMasterKemasanDto,
   CreateMasterLabelDto,
   CreateReceiptDto,
+  ItemType,
   UserRole,
 } from './kemasan-label.service';
 
@@ -21,6 +33,11 @@ export class KemasanLabelController {
       return upper;
     }
     return 'PEMBINA';
+  }
+
+  private parseJenis(jenis: string): ItemType {
+    if (jenis === 'kemasan' || jenis === 'label') return jenis;
+    throw new BadRequestException('Jenis item harus kemasan atau label.');
   }
 
   @Get('stock')
@@ -54,6 +71,15 @@ export class KemasanLabelController {
     return this.service.createMasterLabel(this.parseRole(role), dto);
   }
 
+  @Delete('master/:jenis/:kode')
+  deleteMaster(
+    @Param('jenis') jenis: string,
+    @Param('kode') kode: string,
+    @Headers('x-user-role') role: string | undefined,
+  ) {
+    return this.service.deleteMaster(this.parseRole(role), this.parseJenis(jenis), kode);
+  }
+
   @Post('receipts')
   @UseGuards(AuthenticatedGuard)
   createReceipt(
@@ -64,6 +90,22 @@ export class KemasanLabelController {
     return this.service.createReceipt(this.parseRole(role), dto, user);
   }
 
+  @Delete('receipts/:jenis/:id')
+  @UseGuards(AuthenticatedGuard)
+  deleteReceipt(
+    @Param('jenis') jenis: string,
+    @Param('id', ParseIntPipe) id: number,
+    @Headers('x-user-role') role: string | undefined,
+    @CurrentUser() user: AuthUser,
+  ) {
+    return this.service.deleteReceipt(
+      this.parseRole(role),
+      this.parseJenis(jenis),
+      id,
+      user,
+    );
+  }
+
   @Post('adjustments')
   @UseGuards(AuthenticatedGuard)
   createAdjustment(
@@ -72,5 +114,21 @@ export class KemasanLabelController {
     @CurrentUser() user: AuthUser,
   ) {
     return this.service.createAdjustment(this.parseRole(role), dto, user);
+  }
+
+  @Delete('adjustments/:jenis/:id')
+  @UseGuards(AuthenticatedGuard)
+  deleteAdjustment(
+    @Param('jenis') jenis: string,
+    @Param('id', ParseIntPipe) id: number,
+    @Headers('x-user-role') role: string | undefined,
+    @CurrentUser() user: AuthUser,
+  ) {
+    return this.service.deleteAdjustment(
+      this.parseRole(role),
+      this.parseJenis(jenis),
+      id,
+      user,
+    );
   }
 }

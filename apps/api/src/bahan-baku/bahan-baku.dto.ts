@@ -4,7 +4,7 @@ export type UserRole = 'ADMIN' | 'OPERATOR' | 'PENGURUS' | 'PEMBINA';
 
 export type ExpiryStatus = 'aman' | 'mendekati' | 'kedaluwarsa' | 'tidak_ada';
 
-export type BahanDisplayStatus = StockStatus | 'Habis';
+export type BahanDisplayStatus = StockStatus;
 
 export interface CreateMasterBahanDto {
   kode_bahan: string;
