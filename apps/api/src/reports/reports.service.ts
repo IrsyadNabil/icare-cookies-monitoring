@@ -19,7 +19,7 @@ export interface Report {
   baris: Record<string, string | number>[];
 }
 export interface Filter {
-  from?: string; to?: string; item?: string; produk?: string;
+  from?: string; to?: string; item?: string; kategori?: string; produk?: string;
   status?: string; tujuan?: string; kode_batch?: string; tanggal_acuan?: string;
 }
 
@@ -92,7 +92,7 @@ export class ReportsService {
     if (jenis === 'kartu-stok') {
       // R-A: riwayat per item. Sisa berjalan dihitung dari seluruh transaksi, lalu dipotong per periode.
       const baris: Report['baris'] = [];
-      for (const i of s.items.filter((i) => !f.item || i.kode === f.item)) {
+      for (const i of s.items.filter((i) => (!f.kategori || i.jenis === f.kategori) && (!f.item || i.kode === f.item))) {
         const gerak = [
           ...s.masuk.filter((m) => m.jenis === i.jenis && m.kode === i.kode)
             .map((m) => ({ tanggal: m.tanggal, keterangan: 'Masuk', masuk: m.jumlah, terpakai: 0, rusak: 0, penyesuaian: 0 })),

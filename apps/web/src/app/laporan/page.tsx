@@ -4,27 +4,28 @@ import { useEffect, useState } from 'react';
 import { AppShell } from '@/components/AppShell';
 import {
   fetchReport,
+  formatDateId,
   reportDownloadUrl,
   TUJUAN_KELUAR,
   type ReportData,
 } from '@/lib/api';
 
 const LAPORAN = [
-  { jenis: 'kartu-stok', nama: 'R-A Kartu stok', filter: ['from', 'to', 'item'] },
+  { jenis: 'kartu-stok', nama: 'Kartu stok', filter: ['from', 'to', 'kategori', 'item'] },
   {
     jenis: 'rekap-produksi',
-    nama: 'R-B Rekap produksi',
+    nama: 'Rekap produksi',
     filter: ['from', 'to', 'produk'],
   },
-  { jenis: 'stok-expired', nama: 'R-C Stok & expired', filter: ['status'] },
+  { jenis: 'stok-expired', nama: 'Stok & kedaluwarsa', filter: ['status'] },
   {
     jenis: 'produk-keluar',
-    nama: 'R-D Produk keluar',
+    nama: 'Produk keluar',
     filter: ['from', 'to', 'tujuan'],
   },
   {
     jenis: 'ketertelusuran',
-    nama: 'R-E Ketertelusuran batch',
+    nama: 'Ketertelusuran batch',
     filter: ['kode_batch'],
   },
 ] as const;
@@ -32,12 +33,73 @@ const LAPORAN = [
 const LABEL: Record<string, string> = {
   from: 'Dari tanggal',
   to: 'Sampai tanggal',
-  item: 'Kode item',
+  kategori: 'Jenis',
+  item: 'Item',
   produk: 'Kode produk',
   status: 'Status',
   tujuan: 'Tujuan',
   kode_batch: 'Kode batch',
 };
+
+const KATEGORI = ['bahan', 'kemasan', 'label', 'perlengkapan'];
+const KOLOM_ITEM = ['jenis', 'kode', 'nama', 'satuan']; // jadi judul kelompok di kartu stok
+const KOLOM_ANGKA = ['masuk', 'terpakai', 'rusak', 'penyesuaian', 'sisa', 'diproduksi', 'reject', 'keluar', 'sisa_hari', 'transaksi', 'jumlah'];
+const KOLOM_NOL_KOSONG = ['masuk', 'terpakai', 'rusak', 'penyesuaian'];
+
+type Baris = ReportData['baris'][number];
+
+const istilah = (t: string) =>
+  t
+    .replace('Mendekati expired', 'Mendekati kedaluwarsa')
+    .replace('Expired', 'Kedaluwarsa')
+    .replace('expired', 'kedaluwarsa');
+
+function isi(key: string, v: string | number) {
+  if (key === 'tanggal' || key === 'expired') return v ? formatDateId(String(v)) : '–';
+  if (KOLOM_NOL_KOSONG.includes(key) && v === 0) return '–';
+  if (key === 'status') return istilah(String(v));
+  return v;
+}
+
+function Tabel({ kolom, baris, sejajar }: { kolom: ReportData['kolom']; baris: Baris[]; sejajar?: boolean }) {
+  const rata = (key: string) => (KOLOM_ANGKA.includes(key) ? 'text-right tabular-nums' : 'text-left');
+  return (
+    <div className="overflow-x-auto">
+      <table className={`w-full text-sm ${sejajar ? 'min-w-[760px] table-fixed' : 'min-w-[640px]'}`}>
+        <thead className="border-b border-zinc-200/80 bg-[#F7FAF8] text-xs uppercase tracking-wider text-zinc-500">
+          <tr>
+            {kolom.map((k) => (
+              <th key={k.key} className={`px-3 py-3 font-semibold ${rata(k.key)}`}>
+                {istilah(k.label)}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-zinc-100">
+          {baris.map((b, i) => (
+            <tr key={i} className="transition hover:bg-emerald-50/35">
+              {kolom.map((k) => (
+                <td
+                  key={k.key}
+                  className={`px-3 py-3 ${rata(k.key)} ${k.key === 'sisa' ? 'font-bold text-zinc-900' : 'text-zinc-700'} ${['nama', 'keterangan', 'material'].includes(k.key) ? '' : 'whitespace-nowrap'}`}
+                >
+                  {isi(k.key, b[k.key])}
+                </td>
+              ))}
+            </tr>
+          ))}
+          {baris.length === 0 && (
+            <tr>
+              <td className="px-6 py-8 text-center text-zinc-500" colSpan={kolom.length}>
+                Tidak ada data untuk filter ini.
+              </td>
+            </tr>
+          )}
+        </tbody>
+      </table>
+    </div>
+  );
+}
 
 const field =
   'min-h-[44px] w-full rounded-xl border border-zinc-300 bg-white px-4 text-base text-zinc-900 focus:border-emerald-600 focus:outline-none';
@@ -47,7 +109,23 @@ export default function LaporanPage() {
   const [params, setParams] = useState<Record<string, string>>({});
   const [data, setData] = useState<ReportData | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [items, setItems] = useState<Baris[]>([]);
   const aktif = LAPORAN.find((l) => l.jenis === jenis)!;
+
+  // Pilihan dropdown item diambil dari kartu stok tanpa filter (satu baris per item).
+  useEffect(() => {
+    fetchReport('kartu-stok', {})
+      .then((r) => setItems([...new Map(r.baris.map((b) => [`${b.jenis}|${b.kode}`, b])).values()]))
+      .catch(() => setItems([])); // galat sudah ditampilkan oleh pemuatan laporan di bawah
+  }, []);
+
+  const kelompok = new Map<string, Baris[]>();
+  if (data?.jenis === 'kartu-stok') {
+    for (const b of data.baris) {
+      const key = `${b.jenis}|${b.kode}`;
+      kelompok.set(key, [...(kelompok.get(key) ?? []), b]);
+    }
+  }
 
   useEffect(() => {
     setError(null);
@@ -105,7 +183,7 @@ export default function LaporanPage() {
 
         {/* Filter & Aksi Unduh */}
         <section className="space-y-5 rounded-3xl border border-zinc-200/80 bg-white p-5 sm:p-6">
-          <div className="grid max-w-3xl grid-cols-1 gap-4 sm:grid-cols-3">
+          <div className="grid max-w-5xl grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
             {aktif.filter.map((f) => (
               <label
                 key={f}
@@ -119,6 +197,34 @@ export default function LaporanPage() {
                     value={params[f] ?? ''}
                     onChange={(e) => set(f, e.target.value)}
                   />
+                ) : f === 'kategori' ? (
+                  <select
+                    className={field}
+                    value={params[f] ?? ''}
+                    onChange={(e) => setParams((p) => ({ ...p, kategori: e.target.value, item: '' }))}
+                  >
+                    <option value="">Semua</option>
+                    {KATEGORI.map((t) => (
+                      <option key={t} value={t}>
+                        {t[0].toUpperCase() + t.slice(1)}
+                      </option>
+                    ))}
+                  </select>
+                ) : f === 'item' ? (
+                  <select
+                    className={field}
+                    value={params[f] ?? ''}
+                    onChange={(e) => set(f, e.target.value)}
+                  >
+                    <option value="">Semua</option>
+                    {items
+                      .filter((i) => !params.kategori || i.jenis === params.kategori)
+                      .map((i) => (
+                        <option key={`${i.jenis}|${i.kode}`} value={i.kode}>
+                          {i.nama} ({i.kode})
+                        </option>
+                      ))}
+                  </select>
                 ) : f === 'tujuan' ? (
                   <select
                     className={field}
@@ -139,7 +245,9 @@ export default function LaporanPage() {
                     <option value="">Semua</option>
                     {['Aman', 'Mendekati expired', 'Expired', 'Habis'].map(
                       (t) => (
-                        <option key={t}>{t}</option>
+                        <option key={t} value={t}>
+                          {istilah(t)}
+                        </option>
                       ),
                     )}
                   </select>
@@ -186,49 +294,32 @@ export default function LaporanPage() {
         {data && (
           <section className="overflow-hidden rounded-3xl border border-zinc-200/80 bg-white">
             <div className="border-b border-zinc-200/80 px-5 py-4 sm:px-6">
-              <h2 className="text-lg font-bold text-zinc-900">{data.judul}</h2>
+              <h2 className="text-lg font-bold text-zinc-900">{istilah(data.judul)}</h2>
             </div>
 
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[640px] text-left text-sm">
-                <thead className="border-b border-zinc-200/80 bg-[#F7FAF8] text-xs uppercase tracking-wider text-zinc-500">
-                  <tr>
-                    {data.kolom.map((k) => (
-                      <th key={k.key} className="px-3 py-3 font-semibold">
-                        {k.label}
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-zinc-100">
-                  {data.baris.map((b, i) => (
-                    <tr
-                      key={i}
-                      className="transition hover:bg-emerald-50/35"
-                    >
-                      {data.kolom.map((k) => (
-                        <td
-                          key={k.key}
-                          className={`px-3 py-3 text-zinc-700 ${['nama', 'keterangan', 'material'].includes(k.key) ? '' : 'whitespace-nowrap'}`}
-                        >
-                          {b[k.key]}
-                        </td>
-                      ))}
-                    </tr>
-                  ))}
-                  {data.baris.length === 0 && (
-                    <tr>
-                      <td
-                        className="px-6 py-8 text-center text-zinc-500"
-                        colSpan={data.kolom.length}
-                      >
-                        Tidak ada data untuk filter ini.
-                      </td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
-            </div>
+            {kelompok.size > 0 ? (
+              [...kelompok].map(([key, rows]) => (
+                <div key={key} className="border-b border-zinc-200/80 last:border-b-0">
+                  <h3 className="flex flex-wrap items-baseline justify-between gap-2 px-3 py-3 text-base">
+                    <span className="font-bold text-zinc-900">
+                      {rows[0].nama}{' '}
+                      <span className="font-normal text-zinc-500">
+                        {rows[0].kode} · {rows[0].jenis}
+                      </span>
+                    </span>
+                    <span className="text-zinc-700">
+                      Sisa{params.to ? ' akhir periode' : ''}{' '}
+                      <strong className="text-zinc-900">
+                        {rows[rows.length - 1].sisa} {rows[0].satuan}
+                      </strong>
+                    </span>
+                  </h3>
+                  <Tabel kolom={data.kolom.filter((k) => !KOLOM_ITEM.includes(k.key))} baris={rows} sejajar />
+                </div>
+              ))
+            ) : (
+              <Tabel kolom={data.kolom} baris={data.baris} />
+            )}
           </section>
         )}
       </div>
