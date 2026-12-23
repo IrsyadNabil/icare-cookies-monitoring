@@ -52,6 +52,18 @@ export default function NewBatchPage() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  // Daftar kemasan & label beserta sisanya, untuk pilihan di form
+  const [stok, setStok] = useState<
+    { kode: string; nama: string; jenis: string; sisa: number; satuan: string }[]
+  >([]);
+
+  useEffect(() => {
+    fetch('/api/kemasan-label/stock', { cache: 'no-store' })
+      .then((res) => (res.ok ? res.json() : Promise.reject()))
+      .then(setStok)
+      .catch(() => setError('Daftar kemasan dan label gagal dimuat.'));
+  }, []);
+
   useEffect(() => {
     const loaded = loadLocalProduk();
     setProdukOptions(loaded);
@@ -107,7 +119,10 @@ export default function NewBatchPage() {
   ) {
     setMaterials((prev) =>
       prev.map((row, idx) =>
-        idx === index ? { ...row, [field]: value } : row,
+        idx === index
+          ? // ganti jenis = pilihan barang dikosongkan
+            { ...row, ...(field === 'jenis' ? { kode_material: '' } : {}), [field]: value }
+          : row,
       ),
     );
   }
@@ -421,19 +436,39 @@ export default function NewBatchPage() {
                         <label className="mb-1.5 block text-sm font-medium text-zinc-700">
                           Kode material
                         </label>
-                        <input
-                          type="text"
-                          value={row.kode_material}
-                          onChange={(e) =>
-                            updateMaterialRow(
-                              index,
-                              'kode_material',
-                              e.target.value,
-                            )
-                          }
-                          placeholder="TPG-01"
-                          className="min-h-[44px] w-full rounded-xl border border-zinc-300 bg-white px-3 text-base text-zinc-900 focus:border-emerald-600 focus:outline-none"
-                        />
+                        {row.jenis === 'kemasan' || row.jenis === 'label' ? (
+                          <select
+                            required
+                            value={row.kode_material}
+                            onChange={(e) =>
+                              updateMaterialRow(index, 'kode_material', e.target.value)
+                            }
+                            className="min-h-[44px] w-full rounded-xl border border-zinc-300 bg-white px-3 text-base text-zinc-900 focus:border-emerald-600 focus:outline-none"
+                          >
+                            <option value="">Pilih {row.jenis}</option>
+                            {stok
+                              .filter((item) => item.jenis === row.jenis)
+                              .map((item) => (
+                                <option key={item.kode} value={item.kode}>
+                                  {item.nama} (sisa {item.sisa} {item.satuan})
+                                </option>
+                              ))}
+                          </select>
+                        ) : (
+                          <input
+                            type="text"
+                            value={row.kode_material}
+                            onChange={(e) =>
+                              updateMaterialRow(
+                                index,
+                                'kode_material',
+                                e.target.value,
+                              )
+                            }
+                            placeholder="TPG-01"
+                            className="min-h-[44px] w-full rounded-xl border border-zinc-300 bg-white px-3 text-base text-zinc-900 focus:border-emerald-600 focus:outline-none"
+                          />
+                        )}
                       </div>
 
                       <div>

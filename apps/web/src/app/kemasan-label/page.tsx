@@ -315,15 +315,12 @@ export default function KemasanLabelPage() {
                         <strong className="tabular-nums">{b.label_terpakai}</strong> (selisih{' '}
                         <strong className="tabular-nums">{diff}</strong>).
                       </div>
-                      {canAdjust && (
-                        <button
-                          type="button"
-                          onClick={() => openDrawer('opname', b.kode_kemasan ?? undefined)}
-                          className="px-4 py-2 rounded-xl bg-white border border-[#172B27]/25 text-[#172B27] text-base font-semibold hover:bg-[#F5F7F5] transition-colors shrink-0 self-start sm:self-auto"
-                        >
-                          Hitung Ulang
-                        </button>
-                      )}
+                      <a
+                        href={`/batches/${encodeURIComponent(b.kode_batch)}`}
+                        className="px-4 py-2 rounded-xl bg-white border border-[#172B27]/25 text-[#172B27] text-base font-semibold hover:bg-[#F5F7F5] transition-colors shrink-0 self-start sm:self-auto"
+                      >
+                        Lihat Batch
+                      </a>
                     </div>
                   );
                 })}
