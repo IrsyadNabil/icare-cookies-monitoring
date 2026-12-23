@@ -283,8 +283,8 @@ export class KemasanLabelService {
   async createReceipt(role: UserRole, dto: CreateReceiptDto, user: AuthUser) {
     this.assertRole(role, ['ADMIN', 'PENGURUS', 'OPERATOR']);
     const jumlah = Number(dto.jumlah);
-    if (!jumlah || jumlah <= 0) {
-      throw new BadRequestException('Jumlah masuk harus lebih dari 0.');
+    if (!Number.isInteger(jumlah) || jumlah <= 0) {
+      throw new BadRequestException('Jumlah masuk harus angka bulat lebih dari 0.');
     }
 
     const where =
@@ -324,8 +324,8 @@ export class KemasanLabelService {
   async createAdjustment(role: UserRole, dto: CreateAdjustmentDto, user: AuthUser) {
     this.assertRole(role, ['ADMIN', 'PENGURUS']);
     const selisih = Number(dto.selisih);
-    if (!selisih || Number.isNaN(selisih)) {
-      throw new BadRequestException('Selisih opname harus berupa angka selain 0.');
+    if (!selisih || !Number.isInteger(selisih)) {
+      throw new BadRequestException('Selisih opname harus angka bulat selain 0.');
     }
     if (!dto.alasan?.trim()) {
       throw new BadRequestException('Alasan penyesuaian wajib diisi (Aturan R-10).');

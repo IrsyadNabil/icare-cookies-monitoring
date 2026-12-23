@@ -89,7 +89,11 @@ export default function Riwayat({ item, onClose }: Props) {
               {daftar.map((c, index) => (
                 <li key={index} className="p-4">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="rounded-full bg-[#D2E8DA] px-2.5 py-0.5 text-[11px] font-semibold text-[#003321]">
+                    <span
+                      className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+                        c.jumlah < 0 ? 'bg-red-100 text-red-700' : 'bg-[#D2E8DA] text-[#003321]'
+                      }`}
+                    >
                       {c.jenis}
                     </span>
                     <span className="text-[12px] tabular-nums text-[#4F5B54]">
@@ -97,8 +101,10 @@ export default function Riwayat({ item, onClose }: Props) {
                     </span>
                   </div>
                   <p className="mt-2 text-[14px] font-medium text-[#191C1A]">
+                    <strong className={c.jumlah < 0 ? 'text-red-600' : 'text-[#075B46]'}>
                     {c.jumlah > 0 ? '+' : ''}
                     {c.jumlah} {item.satuan}
+                    </strong>
                     {c.keterangan && `, ${c.keterangan}`}
                   </p>
                   {c.waktu && (

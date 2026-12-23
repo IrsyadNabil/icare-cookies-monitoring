@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
+import { X } from 'lucide-react';
 import { AppShell } from '@/components/AppShell';
 import { useSessionQuery } from '@/features/auth';
 import { ambilData, kirimData, hariIni } from './api';
@@ -37,7 +38,7 @@ interface BatchReconciliation {
 }
 
 // Jumlah baris sebelum tombol "Tampilkan semua" ditekan
-const BARIS_AWAL = 5;
+const BARIS_AWAL = 20;
 
 type Urutan = 'terbaru' | 'terlama' | 'nama' | 'nama-za' | 'sedikit';
 
@@ -611,7 +612,7 @@ export default function KemasanLabelPage() {
                     onClick={() => setTampilSemua(!tampilSemua)}
                     className="px-4 py-2 rounded-xl border border-[#075B46] text-[#075B46] text-base font-semibold"
                   >
-                    {tampilSemua ? 'Tampilkan sedikit' : 'Tampilkan semua'}
+                    {tampilSemua ? 'Tampilkan sedikit' : 'Tampilkan lebih banyak'}
                   </button>
                 </div>
               )}
@@ -654,10 +655,12 @@ export default function KemasanLabelPage() {
                 {drawer === 'master' && 'Tambah Barang Baru'}
               </h2>
               <button
+                type="button"
                 onClick={() => setDrawer(null)}
-                className="text-base text-[#556B65] hover:text-[#172B27]"
+                aria-label="Tutup dialog"
+                className="inline-flex h-9 w-9 items-center justify-center rounded-[10px] border border-[#E2E6E3] bg-white text-[#191C1A] hover:bg-[#F3F4F0]"
               >
-                Tutup
+                <X className="h-5 w-5" aria-hidden="true" />
               </button>
             </div>
 
@@ -689,11 +692,11 @@ export default function KemasanLabelPage() {
                       Jumlah Masuk (pcs)
                     </label>
                     <input
-                      type="number"
-                      min="1"
+                      type="text"
+                      inputMode="numeric"
                       placeholder="200"
                       value={jumlah}
-                      onChange={(e) => setJumlah(e.target.value)}
+                      onChange={(e) => /^\d*$/.test(e.target.value) && setJumlah(e.target.value)}
                       className="w-full bg-[#F5F7F5] border border-[#E1E8E4] rounded-xl px-3 py-2.5 text-base tabular-nums"
                     />
                   </div>
@@ -741,10 +744,11 @@ export default function KemasanLabelPage() {
                       Selisih (+/- pcs)
                     </label>
                     <input
-                      type="number"
+                      type="text"
+                      inputMode="text"
                       placeholder="-5 atau 10"
                       value={jumlah}
-                      onChange={(e) => setJumlah(e.target.value)}
+                      onChange={(e) => /^-?\d*$/.test(e.target.value) && setJumlah(e.target.value)}
                       className="w-full bg-[#F5F7F5] border border-[#E1E8E4] rounded-xl px-3 py-2.5 text-base tabular-nums"
                     />
                   </div>
@@ -830,10 +834,10 @@ export default function KemasanLabelPage() {
                       Jumlah sekarang (boleh kosong)
                     </label>
                     <input
-                      type="number"
-                      min="0"
+                      type="text"
+                      inputMode="numeric"
                       value={masterJumlah}
-                      onChange={(e) => setMasterJumlah(e.target.value)}
+                      onChange={(e) => /^\d*$/.test(e.target.value) && setMasterJumlah(e.target.value)}
                       className="w-full bg-[#F5F7F5] border border-[#E1E8E4] rounded-xl px-3 py-2.5 text-base tabular-nums"
                     />
                   </div>
@@ -842,10 +846,10 @@ export default function KemasanLabelPage() {
                       Stok minimum (pcs)
                     </label>
                     <input
-                      type="number"
-                      min="0"
+                      type="text"
+                      inputMode="numeric"
                       value={masterMin}
-                      onChange={(e) => setMasterMin(e.target.value)}
+                      onChange={(e) => /^\d*$/.test(e.target.value) && setMasterMin(e.target.value)}
                       className="w-full bg-[#F5F7F5] border border-[#E1E8E4] rounded-xl px-3 py-2.5 text-base tabular-nums"
                     />
                     <p className="mt-1 text-sm text-[#556B65]">
