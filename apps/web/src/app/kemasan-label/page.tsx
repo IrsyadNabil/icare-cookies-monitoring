@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
+import { X } from 'lucide-react';
 import { AppShell } from '@/components/AppShell';
 import { useSessionQuery } from '@/features/auth';
 import { ambilData, kirimData, hariIni } from './api';
@@ -37,7 +38,7 @@ interface BatchReconciliation {
 }
 
 // Jumlah baris sebelum tombol "Tampilkan semua" ditekan
-const BARIS_AWAL = 5;
+const BARIS_AWAL = 20;
 
 type Urutan = 'terbaru' | 'terlama' | 'nama' | 'nama-za' | 'sedikit';
 
@@ -82,7 +83,10 @@ export default function KemasanLabelPage() {
   const canAdjust = role === 'ADMIN' || role === 'PENGURUS';
   const canManageMaster = role === 'ADMIN';
 
-  const lowItems = items.filter((i) => i.sisa < i.stok_minimum);
+  // Habis dan menipis sama-sama perlu dicek, yang habis ditaruh paling atas
+  const lowItems = items
+    .filter((i) => i.sisa <= 0 || i.sisa < i.stok_minimum)
+    .sort((a, b) => Number(b.sisa <= 0) - Number(a.sisa <= 0));
   const diffBatches = batches.filter((b) => b.selisih !== 0);
   const hasAlerts = lowItems.length > 0 || diffBatches.length > 0;
 
@@ -126,6 +130,11 @@ export default function KemasanLabelPage() {
   // Jenis item yang sedang dipilih di form
   const jenisTerpilih = items.find((i) => i.kode === selectedKode)?.jenis;
 
+  // Perkiraan sisa setelah hitung ulang, tidak boleh negatif (R-02)
+  const sisaTerpilih = items.find((i) => i.kode === selectedKode)?.sisa ?? 0;
+  const sisaBaru = sisaTerpilih + (Number(jumlah) || 0);
+  const jadiMinus = drawer === 'opname' && sisaBaru < 0;
+
   const filteredItems = items.filter((item) => {
     const matchSearch =
       item.nama.toLowerCase().includes(search.toLowerCase()) ||
@@ -140,7 +149,7 @@ export default function KemasanLabelPage() {
     }
     if (filter === 'kemasan') return item.jenis === 'kemasan';
     if (filter === 'label') return item.jenis === 'label';
-    if (filter === 'low') return item.sisa < item.stok_minimum;
+    if (filter === 'low') return item.sisa <= 0 || item.sisa < item.stok_minimum;
     return true;
   });
 
@@ -159,6 +168,7 @@ export default function KemasanLabelPage() {
     setTanggal(hariIni());
     setJumlah('');
     setCatatan('');
+    setToast(null);
     setDrawer(mode);
   }
 
@@ -187,7 +197,8 @@ export default function KemasanLabelPage() {
       setToast({ type: 'err', text: 'Alasan penyesuaian wajib diisi (Aturan R-10).' });
       return;
     }
-    // Aturan R-02 (stok tidak boleh negatif) diperiksa oleh API
+    // API tetap memeriksa ulang aturan R-02
+    if (jadiMinus) return;
     simpan(
       '/adjustments',
       { jenis: jenisTerpilih, kode: selectedKode, tanggal, selisih: delta, alasan: catatan },
@@ -281,10 +292,12 @@ export default function KemasanLabelPage() {
                   return (
                     <div
                       key={item.kode}
-                      className="py-3 first:pt-0 last:pb-0 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                      className={`flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+                        sisa <= 0 ? 'my-1 p-3 rounded-xl bg-red-50 border border-red-300' : 'py-3 first:pt-0 last:pb-0'
+                      }`}
                     >
-                      <div className="text-base text-[#172B27]">
-                        <strong>{item.nama}</strong> stok menipis (sisa{' '}
+                      <div className={`text-base ${sisa <= 0 ? 'text-red-700' : 'text-[#172B27]'}`}>
+                        <strong>{item.nama}</strong> stok {sisa <= 0 ? 'habis' : 'menipis'} (sisa{' '}
                         <strong className="tabular-nums">{sisa}</strong> {item.satuan}, minimum{' '}
                         <span className="tabular-nums">{item.stok_minimum}</span> {item.satuan}).
                       </div>
@@ -391,6 +404,15 @@ export default function KemasanLabelPage() {
                     </svg>
                   </button>
 
+                  {/* Lapisan bening: klik di luar panel untuk menutup filter */}
+                  {filterTerbuka && (
+                    <div
+                      className="fixed inset-0 z-[15]"
+                      aria-hidden="true"
+                      onClick={() => setFilterTerbuka(false)}
+                    />
+                  )}
+
                   {filterTerbuka && (
                     <div className={`absolute left-0 sm:left-auto sm:right-0 mt-2 z-20 w-72 bg-white rounded-xl border border-[#E1E8E4] p-4 space-y-4 ${CARD_SHADOW}`}>
                       <label className="block text-base font-semibold">
@@ -472,6 +494,7 @@ export default function KemasanLabelPage() {
                   <tbody className="divide-y divide-[#E1E8E4] text-base">
                     {itemsTampil.map((item) => {
                       const sisa = item.sisa;
+                      const isHabis = sisa <= 0;
                       const isLow = sisa < item.stok_minimum;
                       return (
                         <tr
@@ -503,14 +526,22 @@ export default function KemasanLabelPage() {
                           <td className="py-5 px-2 xl:px-4 text-center tabular-nums text-[#556B65] whitespace-nowrap">
                             {item.rusak}
                           </td>
-                          <td className="py-5 px-2 xl:px-4 text-center tabular-nums font-bold text-[#172B27] whitespace-nowrap">
+                          <td
+                            className={`py-5 px-2 xl:px-4 text-center tabular-nums font-bold whitespace-nowrap ${
+                              isHabis ? 'text-red-600' : 'text-[#172B27]'
+                            }`}
+                          >
                             {sisa} {item.satuan}
                           </td>
                           <td className="py-5 px-2 xl:px-4 text-center tabular-nums text-[#556B65] whitespace-nowrap">
                             {item.stok_minimum} {item.satuan}
                           </td>
                           <td className="py-5 px-2 xl:px-4 text-center whitespace-nowrap">
-                            {isLow ? (
+                            {isHabis ? (
+                              <span className="inline-flex items-center px-3 py-1 rounded-full bg-red-600 text-white text-sm font-semibold whitespace-nowrap">
+                                Stok habis
+                              </span>
+                            ) : isLow ? (
                               <span className="inline-flex items-center px-3 py-1 rounded-full bg-[#F5BD28] text-[#172B27] text-sm font-semibold whitespace-nowrap">
                                 Stok menipis
                               </span>
@@ -581,7 +612,7 @@ export default function KemasanLabelPage() {
                     onClick={() => setTampilSemua(!tampilSemua)}
                     className="px-4 py-2 rounded-xl border border-[#075B46] text-[#075B46] text-base font-semibold"
                   >
-                    {tampilSemua ? 'Tampilkan sedikit' : 'Tampilkan semua'}
+                    {tampilSemua ? 'Tampilkan sedikit' : 'Tampilkan lebih banyak'}
                   </button>
                 </div>
               )}
@@ -604,10 +635,19 @@ export default function KemasanLabelPage() {
             </div>
           </section>
 
-      {/* SLIDE-OVER DRAWER */}
+      {/* POP UP FORM */}
       {drawer && (
-        <div className="fixed inset-0 z-[60] flex justify-end bg-black/25 backdrop-blur-[1px]">
-          <div className="w-full max-w-md bg-white h-full shadow-2xl flex flex-col rounded-l-2xl">
+        <div
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-[#191C1A]/50 p-4 sm:p-6"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setDrawer(null);
+          }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            className="flex max-h-[90vh] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-[#E2E6E3] bg-white shadow-xl"
+          >
             <div className="px-6 py-4 border-b border-[#E1E8E4] flex items-center justify-between">
               <h2 className="text-lg font-bold text-[#172B27]">
                 {drawer === 'masuk' && 'Catat Stok Masuk'}
@@ -615,14 +655,22 @@ export default function KemasanLabelPage() {
                 {drawer === 'master' && 'Tambah Barang Baru'}
               </h2>
               <button
+                type="button"
                 onClick={() => setDrawer(null)}
-                className="text-base text-[#556B65] hover:text-[#172B27]"
+                aria-label="Tutup dialog"
+                className="inline-flex h-9 w-9 items-center justify-center rounded-[10px] border border-[#E2E6E3] bg-white text-[#191C1A] hover:bg-[#F3F4F0]"
               >
-                Tutup
+                <X className="h-5 w-5" aria-hidden="true" />
               </button>
             </div>
 
-            <div className="p-6 flex-1 overflow-y-auto">
+            <div className="p-6 overflow-y-auto">
+              {/* Pesan gagal ditampilkan di dalam pop up supaya tidak tertutup */}
+              {toast?.type === 'err' && (
+                <p role="alert" className="mb-4 rounded-xl border border-red-300 bg-red-50 px-4 py-3 text-base font-medium text-red-700">
+                  {toast.text}
+                </p>
+              )}
               {drawer === 'masuk' && (
                 <form onSubmit={handleMasukSubmit} className="space-y-4">
                   <div className="text-lg font-bold">
@@ -644,11 +692,11 @@ export default function KemasanLabelPage() {
                       Jumlah Masuk (pcs)
                     </label>
                     <input
-                      type="number"
-                      min="1"
+                      type="text"
+                      inputMode="numeric"
                       placeholder="200"
                       value={jumlah}
-                      onChange={(e) => setJumlah(e.target.value)}
+                      onChange={(e) => /^\d*$/.test(e.target.value) && setJumlah(e.target.value)}
                       className="w-full bg-[#F5F7F5] border border-[#E1E8E4] rounded-xl px-3 py-2.5 text-base tabular-nums"
                     />
                   </div>
@@ -696,13 +744,24 @@ export default function KemasanLabelPage() {
                       Selisih (+/- pcs)
                     </label>
                     <input
-                      type="number"
+                      type="text"
+                      inputMode="text"
                       placeholder="-5 atau 10"
                       value={jumlah}
-                      onChange={(e) => setJumlah(e.target.value)}
+                      onChange={(e) => /^-?\d*$/.test(e.target.value) && setJumlah(e.target.value)}
                       className="w-full bg-[#F5F7F5] border border-[#E1E8E4] rounded-xl px-3 py-2.5 text-base tabular-nums"
                     />
                   </div>
+                  {jadiMinus ? (
+                    <p role="alert" className="rounded-xl border border-red-300 bg-red-50 px-4 py-3 text-base font-medium text-red-700">
+                      Stok tidak boleh negatif. Sisa sekarang {sisaTerpilih} pcs, jadi paling banyak
+                      bisa dikurangi {Math.max(0, sisaTerpilih)} pcs.
+                    </p>
+                  ) : (
+                    <p className="text-sm text-[#556B65]">
+                      Sisa sekarang {sisaTerpilih} pcs, setelah disimpan {sisaBaru} pcs.
+                    </p>
+                  )}
                   <div>
                     <label className="block text-base font-medium text-[#556B65] mb-1">
                       Alasan Penyesuaian (Wajib)
@@ -717,7 +776,8 @@ export default function KemasanLabelPage() {
                   </div>
                   <button
                     type="submit"
-                    className="w-full bg-[#075B46] hover:bg-[#07966D] text-white text-base font-semibold py-3 rounded-xl transition-colors"
+                    disabled={jadiMinus}
+                    className="w-full bg-[#075B46] hover:bg-[#07966D] disabled:opacity-50 disabled:cursor-not-allowed text-white text-base font-semibold py-3 rounded-xl transition-colors"
                   >
                     Simpan Hitung Ulang
                   </button>
@@ -774,24 +834,27 @@ export default function KemasanLabelPage() {
                       Jumlah sekarang (boleh kosong)
                     </label>
                     <input
-                      type="number"
-                      min="0"
+                      type="text"
+                      inputMode="numeric"
                       value={masterJumlah}
-                      onChange={(e) => setMasterJumlah(e.target.value)}
+                      onChange={(e) => /^\d*$/.test(e.target.value) && setMasterJumlah(e.target.value)}
                       className="w-full bg-[#F5F7F5] border border-[#E1E8E4] rounded-xl px-3 py-2.5 text-base tabular-nums"
                     />
                   </div>
                   <div>
                     <label className="block text-base font-medium text-[#556B65] mb-1">
-                      Ingatkan kalau sisa di bawah (pcs)
+                      Stok minimum (pcs)
                     </label>
                     <input
-                      type="number"
-                      min="0"
+                      type="text"
+                      inputMode="numeric"
                       value={masterMin}
-                      onChange={(e) => setMasterMin(e.target.value)}
+                      onChange={(e) => /^\d*$/.test(e.target.value) && setMasterMin(e.target.value)}
                       className="w-full bg-[#F5F7F5] border border-[#E1E8E4] rounded-xl px-3 py-2.5 text-base tabular-nums"
                     />
+                    <p className="mt-1 text-sm text-[#556B65]">
+                      Jika sisa kurang dari angka ini, statusnya menjadi “Stok menipis”.
+                    </p>
                   </div>
                   <button
                     type="submit"
