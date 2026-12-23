@@ -4,6 +4,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import type { AuthUser } from '@cookies/shared';
 import { PrismaService } from '../prisma/prisma.service';
 
 export type UserRole = 'ADMIN' | 'PENGURUS' | 'OPERATOR' | 'PEMBINA';
@@ -209,7 +210,8 @@ export class KemasanLabelService {
       );
       return {
         waktu: log?.waktu ?? null,
-        oleh: (log?.data_baru as { peran?: string } | null)?.peran ?? null,
+        oleh: (log?.data_baru as { nama?: string } | null)?.nama ?? null,
+        peran: (log?.data_baru as { peran?: string } | null)?.peran ?? null,
       };
     };
 
@@ -235,6 +237,7 @@ export class KemasanLabelService {
         keterangan: `${p.kode_batch} (rusak ${Number(p.jumlah_rusak)})`,
         waktu: null,
         oleh: null,
+        peran: null,
       })),
     ];
 
@@ -312,7 +315,7 @@ export class KemasanLabelService {
     });
   }
 
-  async createReceipt(role: UserRole, dto: CreateReceiptDto) {
+  async createReceipt(role: UserRole, dto: CreateReceiptDto, user: AuthUser) {
     this.assertRole(role, ['ADMIN', 'PENGURUS', 'OPERATOR']);
     const jumlah = Number(dto.jumlah);
     if (!jumlah || jumlah <= 0) {
@@ -337,7 +340,7 @@ export class KemasanLabelService {
       tanggal: dto.tanggal ? new Date(dto.tanggal) : new Date(),
       jumlah,
       catatan: dto.catatan || null,
-      dicatat_oleh: dto.dicatat_oleh ?? 1,
+      dicatat_oleh: user.id,
     };
 
     // Simpan stok masuk dan catatan log (jam + peran) sekaligus
@@ -355,7 +358,7 @@ export class KemasanLabelService {
         data: {
           pengguna: data.dicatat_oleh,
           aksi: `STOK_MASUK_${dto.jenis.toUpperCase()}`,
-          data_baru: { id: masuk.id, kode: dto.kode, jumlah, peran: role },
+          data_baru: { id: masuk.id, kode: dto.kode, jumlah, peran: role, nama: user.nama },
         },
       });
 
@@ -363,7 +366,7 @@ export class KemasanLabelService {
     });
   }
 
-  async createAdjustment(role: UserRole, dto: CreateAdjustmentDto) {
+  async createAdjustment(role: UserRole, dto: CreateAdjustmentDto, user: AuthUser) {
     this.assertRole(role, ['ADMIN', 'PENGURUS']);
     const selisih = Number(dto.selisih);
     if (!selisih || Number.isNaN(selisih)) {
@@ -393,7 +396,7 @@ export class KemasanLabelService {
     }
 
     const tanggal = dto.tanggal ? new Date(dto.tanggal) : new Date();
-    const dicatatOleh = dto.dicatat_oleh ?? 1;
+    const dicatatOleh = user.id;
 
     return this.prisma.$transaction(async (tx) => {
       const adj = await tx.penyesuaianStok.create({
@@ -415,6 +418,7 @@ export class KemasanLabelService {
           data_baru: {
             id: adj.id,
             peran: role,
+            nama: user.nama,
             kode: dto.kode,
             sisa: current.sisa + selisih,
             alasan: dto.alasan.trim(),

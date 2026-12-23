@@ -1,6 +1,8 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { Clock, X } from 'lucide-react';
+import { formatDateTimeId } from '@/features/bahan-baku/rules';
 import { ambilData } from './api';
 
 interface Catatan {
@@ -10,6 +12,7 @@ interface Catatan {
   keterangan: string;
   waktu: string | null;
   oleh: string | null;
+  peran: string | null;
 }
 
 interface Props {
@@ -28,65 +31,101 @@ export default function Riwayat({ item, onClose }: Props) {
       .catch((e: Error) => setError(e.message));
   }, [item.jenis, item.kode]);
 
-  const formatTanggal = (nilai: string) =>
-    new Date(nilai).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [onClose]);
 
-  const formatJam = (nilai: string) =>
-    new Date(nilai).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+  const formatTanggal = (nilai: string) =>
+    new Date(nilai).toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' });
+
+  const kapital = (teks: string) => teks.charAt(0) + teks.slice(1).toLowerCase();
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4">
-      <div className="bg-[#F5F7F5] rounded-2xl overflow-hidden w-full max-w-lg max-h-[85vh] flex flex-col text-[#172B27]">
-        {/* Kepala hijau */}
-        <div className="bg-[#075B46] text-white p-5">
-          <div className="flex justify-between items-start gap-3">
+    <div
+      className="fixed inset-0 z-[60] flex items-center justify-center bg-[#191C1A]/50 p-4 sm:p-6"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="judul-riwayat-stok"
+        className="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-[#E2E6E3] bg-white shadow-xl"
+      >
+        <div className="flex items-center justify-between gap-4 border-b border-[#E2E6E3] px-6 py-5">
+          <div className="flex items-center gap-2.5">
+            <Clock className="h-5 w-5 text-[#164A35]" aria-hidden="true" />
             <div>
-              <p className="text-base">Riwayat stok</p>
-              <h2 className="text-xl font-bold">{item.nama}</h2>
-            </div>
-            <button
-              type="button"
-              onClick={onClose}
-              className="px-4 py-2 rounded-lg bg-white text-[#075B46] text-base font-semibold"
-            >
-              Tutup
-            </button>
-          </div>
-          <p className="mt-3 text-base">
-            Sisa sekarang{' '}
-            <strong className="text-2xl">
-              {item.sisa} {item.satuan}
-            </strong>
-          </p>
-        </div>
-
-        {/* Daftar riwayat */}
-        <div className="overflow-y-auto p-4 space-y-3">
-          {error && <p>{error}</p>}
-          {!error && !daftar && <p>Memuat...</p>}
-          {daftar?.length === 0 && <p>Belum ada riwayat.</p>}
-          {daftar?.map((c, index) => (
-            <div
-              key={index}
-              className="bg-white rounded-xl border-l-4 border-[#07966D] p-4 flex justify-between gap-4"
-            >
-              <div>
-                <p className="font-semibold text-[#075B46]">{c.jenis}</p>
-                <p className="text-base">{formatTanggal(c.tanggal)}</p>
-                {c.keterangan && <p className="text-base">{c.keterangan}</p>}
-                {c.waktu && (
-                  <p className="text-base text-[#556B65] mt-1">
-                    Dicatat {formatTanggal(c.waktu)}, {formatJam(c.waktu)}
-                    {c.oleh && ` oleh ${c.oleh.charAt(0)}${c.oleh.slice(1).toLowerCase()}`}
-                  </p>
-                )}
-              </div>
-              <p className="font-bold text-lg whitespace-nowrap">
-                {c.jumlah > 0 ? '+' : ''}
-                {c.jumlah} {item.satuan}
+              <h2 id="judul-riwayat-stok" className="jj-headline text-[20px] font-bold leading-[28px] text-[#191C1A]">
+                Riwayat stok {item.nama}
+              </h2>
+              <p className="text-[13px] text-[#4F5B54]">
+                Sisa sekarang: <strong>{item.sisa} {item.satuan}</strong>
               </p>
             </div>
-          ))}
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Tutup dialog"
+            className="inline-flex h-9 w-9 items-center justify-center rounded-[10px] border border-[#E2E6E3] bg-white text-[#191C1A] hover:bg-[#F3F4F0]"
+          >
+            <X className="h-5 w-5" aria-hidden="true" />
+          </button>
+        </div>
+
+        <div className="overflow-y-auto p-6">
+          {error || !daftar || daftar.length === 0 ? (
+            <p className="text-center text-[14px] text-[#4F5B54]">
+              {error || (!daftar ? 'Memuat...' : 'Belum ada riwayat.')}
+            </p>
+          ) : (
+            <ul className="divide-y divide-[#E2E6E3] rounded-xl border border-[#E2E6E3]">
+              {daftar.map((c, index) => (
+                <li key={index} className="p-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="rounded-full bg-[#D2E8DA] px-2.5 py-0.5 text-[11px] font-semibold text-[#003321]">
+                      {c.jenis}
+                    </span>
+                    <span className="text-[12px] tabular-nums text-[#4F5B54]">
+                      {c.waktu ? formatDateTimeId(c.waktu) : formatTanggal(c.tanggal)}
+                    </span>
+                  </div>
+                  <p className="mt-2 text-[14px] font-medium text-[#191C1A]">
+                    {c.jumlah > 0 ? '+' : ''}
+                    {c.jumlah} {item.satuan}
+                    {c.keterangan && `, ${c.keterangan}`}
+                  </p>
+                  {c.waktu && (
+                    <p className="mt-1 text-[12px] text-[#4F5B54]">
+                      Tanggal stok: {formatTanggal(c.tanggal)}
+                    </p>
+                  )}
+                  {(c.oleh || c.peran) && (
+                    <p className="mt-1 text-[12px] text-[#4F5B54]">
+                      Dicatat oleh: <strong>{c.oleh ?? kapital(c.peran!)}</strong>
+                      {c.oleh && c.peran && ` (${kapital(c.peran)})`}
+                    </p>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+
+        <div className="flex justify-end border-t border-[#E2E6E3] px-6 py-4">
+          <button
+            type="button"
+            onClick={onClose}
+            className="inline-flex min-h-[40px] items-center rounded-[10px] border border-[#E2E6E3] bg-white px-5 text-[14px] font-semibold text-[#191C1A] hover:bg-[#F3F4F0]"
+          >
+            Tutup
+          </button>
         </div>
       </div>
     </div>

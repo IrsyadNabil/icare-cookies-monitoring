@@ -10,6 +10,7 @@ import { PerlengkapanModule } from './perlengkapan/perlengkapan.module';
 import { PrismaModule } from './prisma/prisma.module';
 import { ProductsModule } from './products/products.module';
 import { ReportsModule } from './reports/reports.module';
+import { BahanBakuModule } from './bahan-baku/bahan-baku.module';
 
 @Module({
   imports: [
@@ -21,6 +22,7 @@ import { ReportsModule } from './reports/reports.module';
     DashboardModule,
     OutflowsModule,
     ReportsModule,
+    BahanBakuModule,
     KemasanLabelModule,
   ],
   controllers: [AppController],

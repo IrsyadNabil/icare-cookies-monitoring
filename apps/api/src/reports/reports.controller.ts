@@ -15,9 +15,8 @@ import { toPdf, toXlsx } from './export';
 import { ReportsService } from './reports.service';
 import type { Filter } from './reports.service';
 
-@UseGuards(AuthenticatedGuard, RolesGuard)
-@Roles('ADMIN', 'PENGURUS', 'PEMBINA')
 @Controller('reports')
+@UseGuards(AuthenticatedGuard, RolesGuard)
 export class ReportsController {
   constructor(private readonly reports: ReportsService) {}
 
@@ -27,6 +26,7 @@ export class ReportsController {
   }
 
   @Get(':jenis')
+  @Roles('ADMIN', 'PENGURUS', 'PEMBINA')
   async get(
     @Param('jenis') jenis: string,
     @Query() q: Filter & { format?: string },

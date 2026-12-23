@@ -1,7 +1,9 @@
 'use client';
 
-import { FormEvent, useEffect, useState } from 'react';
+import { FormEvent, Suspense, useEffect, useState } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { AppShell } from '@/components/AppShell';
+import { ProdukKeluarSection } from '@/components/ProdukKeluarSection';
 import {
   loadLocalProduk,
   type MasterProduk,
@@ -9,7 +11,15 @@ import {
   saveLocalProduk,
 } from '@/lib/batches';
 
-export default function MasterProdukPage() {
+type ProdukTab = 'varian' | 'keluar';
+
+function ProdukPageContent() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const initialTab: ProdukTab =
+    searchParams.get('tab') === 'keluar' ? 'keluar' : 'varian';
+
+  const [activeTab, setActiveTab] = useState<ProdukTab>(initialTab);
   const [produkList, setProdukList] = useState<MasterProduk[]>(PRODUK_OPTIONS);
   const [editingKode, setEditingKode] = useState<string | null>(null);
 
@@ -22,6 +32,17 @@ export default function MasterProdukPage() {
   useEffect(() => {
     setProdukList(loadLocalProduk());
   }, []);
+
+  useEffect(() => {
+    setActiveTab(searchParams.get('tab') === 'keluar' ? 'keluar' : 'varian');
+  }, [searchParams]);
+
+  function switchTab(tab: ProdukTab) {
+    setActiveTab(tab);
+    router.replace(tab === 'keluar' ? '/produk?tab=keluar' : '/produk', {
+      scroll: false,
+    });
+  }
 
   function resetForm() {
     setEditingKode(null);
@@ -87,167 +108,214 @@ export default function MasterProdukPage() {
   }
 
   return (
-    <AppShell allowedRoles={['ADMIN']}>
-      <div className="mx-auto max-w-4xl space-y-6">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-zinc-900 sm:text-3xl">
-            Master Produk
-          </h1>
-          <p className="mt-1 text-base text-zinc-600">
-            Atur varian cookies jagung beserta masa simpan (hari) untuk
-            perhitungan tanggal expired otomatis.
-          </p>
-        </div>
-
-        {/* Catatan jujur soal penyimpanan sementara */}
-        <p className="rounded-2xl border border-zinc-200/80 bg-white px-5 py-3.5 text-sm text-zinc-600">
-          Perubahan pada halaman ini disimpan sementara di browser sambil
-          menunggu endpoint <code className="font-mono">/products</code> dari
-          backend.
+    <div className="space-y-6">
+      <div>
+        <h1 className="text-2xl font-bold tracking-tight text-zinc-900 sm:text-3xl">
+          Produk
+        </h1>
+        <p className="mt-1 text-base text-zinc-600">
+          Kelola varian produk beserta masa simpan dan catat pengeluaran produk
+          per batch.
         </p>
+      </div>
 
-        {/* Form tambah / ubah ringkas */}
-        <section className="rounded-3xl border border-zinc-200/80 bg-white p-6 sm:p-8">
-          <div className="flex items-center justify-between gap-2">
-            <h2 className="text-lg font-semibold text-zinc-900">
-              {editingKode ? `Ubah ${editingKode}` : 'Tambah Varian Produk'}
-            </h2>
-            {editingKode && (
-              <button
-                type="button"
-                onClick={resetForm}
-                className="inline-flex min-h-[44px] items-center rounded-full px-3 text-base font-medium text-zinc-600 hover:text-zinc-900"
-              >
-                Batal ubah
-              </button>
-            )}
-          </div>
+      {/* Tab Navigasi */}
+      <div
+        role="tablist"
+        aria-label="Bagian menu produk"
+        className="inline-flex w-full gap-2 rounded-full border border-zinc-200/80 bg-white p-1.5 sm:w-auto"
+      >
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'varian'}
+          onClick={() => switchTab('varian')}
+          className={`inline-flex min-h-[42px] flex-1 items-center justify-center rounded-full px-5 text-sm font-semibold whitespace-nowrap transition sm:flex-initial sm:text-base ${
+            activeTab === 'varian'
+              ? 'bg-[#155E3E] text-white'
+              : 'text-zinc-600 hover:bg-emerald-50 hover:text-[#155E3E]'
+          }`}
+        >
+          Varian Produk
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'keluar'}
+          onClick={() => switchTab('keluar')}
+          className={`inline-flex min-h-[42px] flex-1 items-center justify-center rounded-full px-5 text-sm font-semibold whitespace-nowrap transition sm:flex-initial sm:text-base ${
+            activeTab === 'keluar'
+              ? 'bg-[#155E3E] text-white'
+              : 'text-zinc-600 hover:bg-emerald-50 hover:text-[#155E3E]'
+          }`}
+        >
+          Produk Keluar
+        </button>
+      </div>
 
-          <form onSubmit={handleSubmit} className="mt-5 space-y-5">
-            {error && (
-              <p
-                role="alert"
-                className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-base text-rose-900"
-              >
-                {error}
-              </p>
-            )}
-            {message && (
-              <p className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-base text-emerald-900">
-                {message}
-              </p>
-            )}
-
-            <div className="grid gap-5 sm:grid-cols-3">
-              <div>
-                <label
-                  htmlFor="kode_produk"
-                  className="mb-1.5 block text-base font-medium text-zinc-900"
+      {activeTab === 'varian' ? (
+        <div className="space-y-6">
+          {/* Form tambah / ubah ringkas */}
+          <section className="rounded-3xl border border-zinc-200/80 bg-white p-5 sm:p-8">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-lg font-semibold text-zinc-900">
+                {editingKode ? `Ubah ${editingKode}` : 'Tambah Varian Produk'}
+              </h2>
+              {editingKode && (
+                <button
+                  type="button"
+                  onClick={resetForm}
+                  className="inline-flex min-h-[44px] items-center rounded-full px-3 text-base font-medium text-zinc-600 hover:text-zinc-900"
                 >
-                  Kode produk
-                </label>
-                <input
-                  id="kode_produk"
-                  type="text"
-                  required
-                  disabled={Boolean(editingKode)}
-                  value={kodeProduk}
-                  onChange={(e) => setKodeProduk(e.target.value)}
-                  placeholder="CKJ-1000"
-                  className="min-h-[44px] w-full rounded-xl border border-zinc-300 bg-white px-4 font-mono text-base text-zinc-900 focus:border-emerald-600 focus:outline-none disabled:bg-zinc-100 disabled:text-zinc-500"
-                />
-              </div>
-
-              <div className="sm:col-span-2">
-                <label
-                  htmlFor="nama_produk"
-                  className="mb-1.5 block text-base font-medium text-zinc-900"
-                >
-                  Nama varian produk
-                </label>
-                <input
-                  id="nama_produk"
-                  type="text"
-                  required
-                  value={namaProduk}
-                  onChange={(e) => setNamaProduk(e.target.value)}
-                  placeholder="Cookies jagung 1 kg"
-                  className="min-h-[44px] w-full rounded-xl border border-zinc-300 bg-white px-4 text-base text-zinc-900 focus:border-emerald-600 focus:outline-none"
-                />
-              </div>
+                  Batal ubah
+                </button>
+              )}
             </div>
 
-            <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-              <div className="w-full sm:w-56">
-                <label
-                  htmlFor="masa_simpan_hari"
-                  className="mb-1.5 block text-base font-medium text-zinc-900"
+            <form onSubmit={handleSubmit} className="mt-5 space-y-5">
+              {error && (
+                <p
+                  role="alert"
+                  className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-base text-rose-900"
                 >
-                  Masa simpan (hari)
-                </label>
-                <input
-                  id="masa_simpan_hari"
-                  type="number"
-                  min={1}
-                  step={1}
-                  required
-                  value={masaSimpan}
-                  onChange={(e) => setMasaSimpan(e.target.value)}
-                  className="min-h-[44px] w-full rounded-xl border border-zinc-300 bg-white px-4 text-base text-zinc-900 focus:border-emerald-600 focus:outline-none"
-                />
-              </div>
+                  {error}
+                </p>
+              )}
+              {message && (
+                <p className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-base text-emerald-900">
+                  {message}
+                </p>
+              )}
 
-              <button
-                type="submit"
-                className="inline-flex min-h-[44px] w-full items-center justify-center rounded-full bg-emerald-700 px-6 text-base font-semibold text-white transition hover:bg-emerald-800 sm:w-auto"
-              >
-                {editingKode ? 'Simpan Perubahan' : 'Tambah Produk'}
-              </button>
-            </div>
-          </form>
-        </section>
-
-        {/* Daftar varian produk */}
-        <section className="overflow-hidden rounded-3xl border border-zinc-200/80 bg-white">
-          <div className="border-b border-zinc-200/80 px-6 py-5 sm:px-8">
-            <h2 className="text-lg font-semibold text-zinc-900">
-              Daftar Varian ({produkList.length})
-            </h2>
-          </div>
-
-          <ul className="divide-y divide-zinc-200/80">
-            {produkList.map((produk) => (
-              <li
-                key={produk.kode_produk}
-                className="flex flex-col gap-3 px-6 py-5 sm:flex-row sm:items-center sm:justify-between sm:px-8"
-              >
+              <div className="grid gap-5 sm:grid-cols-3">
                 <div>
-                  <p className="font-mono text-base font-bold text-zinc-900">
-                    {produk.kode_produk}
-                  </p>
-                  <p className="text-base text-zinc-700">
-                    {produk.nama_produk}
-                  </p>
-                  <p className="mt-0.5 text-sm text-zinc-500">
-                    Masa simpan:{' '}
-                    <span className="font-medium tabular-nums text-zinc-900">
-                      {produk.masa_simpan_hari} hari
-                    </span>
-                  </p>
+                  <label
+                    htmlFor="kode_produk"
+                    className="mb-1.5 block text-base font-medium text-zinc-900"
+                  >
+                    Kode produk
+                  </label>
+                  <input
+                    id="kode_produk"
+                    type="text"
+                    required
+                    disabled={Boolean(editingKode)}
+                    value={kodeProduk}
+                    onChange={(e) => setKodeProduk(e.target.value)}
+                    placeholder="CKJ-1000"
+                    className="min-h-[44px] w-full rounded-xl border border-zinc-300 bg-white px-4 font-mono text-base text-zinc-900 focus:border-emerald-600 focus:outline-none disabled:bg-zinc-100 disabled:text-zinc-500"
+                  />
+                </div>
+
+                <div className="sm:col-span-2">
+                  <label
+                    htmlFor="nama_produk"
+                    className="mb-1.5 block text-base font-medium text-zinc-900"
+                  >
+                    Nama varian produk
+                  </label>
+                  <input
+                    id="nama_produk"
+                    type="text"
+                    required
+                    value={namaProduk}
+                    onChange={(e) => setNamaProduk(e.target.value)}
+                    placeholder="Cookies jagung 1 kg"
+                    className="min-h-[44px] w-full rounded-xl border border-zinc-300 bg-white px-4 text-base text-zinc-900 focus:border-emerald-600 focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+                <div className="w-full sm:w-56">
+                  <label
+                    htmlFor="masa_simpan_hari"
+                    className="mb-1.5 block text-base font-medium text-zinc-900"
+                  >
+                    Masa simpan (hari)
+                  </label>
+                  <input
+                    id="masa_simpan_hari"
+                    type="number"
+                    min={1}
+                    step={1}
+                    required
+                    value={masaSimpan}
+                    onChange={(e) => setMasaSimpan(e.target.value)}
+                    className="min-h-[44px] w-full rounded-xl border border-zinc-300 bg-white px-4 text-base text-zinc-900 focus:border-emerald-600 focus:outline-none"
+                  />
                 </div>
 
                 <button
-                  type="button"
-                  onClick={() => startEdit(produk)}
-                  className="inline-flex min-h-[44px] w-full items-center justify-center rounded-full border border-emerald-200 bg-white px-5 text-base font-medium text-emerald-800 transition hover:bg-emerald-50 sm:w-auto"
+                  type="submit"
+                  className="inline-flex min-h-[44px] w-full items-center justify-center rounded-full bg-[#155E3E] px-6 text-base font-semibold text-white transition hover:bg-[#104A31] sm:w-auto"
                 >
-                  Ubah
+                  {editingKode ? 'Simpan Perubahan' : 'Tambah Produk'}
                 </button>
-              </li>
-            ))}
-          </ul>
-        </section>
-      </div>
+              </div>
+            </form>
+          </section>
+
+          {/* Daftar varian produk */}
+          <section className="overflow-hidden rounded-3xl border border-zinc-200/80 bg-white">
+            <div className="border-b border-zinc-200/80 px-5 py-4 sm:px-8 sm:py-5">
+              <h2 className="text-lg font-semibold text-zinc-900">
+                Daftar Varian ({produkList.length})
+              </h2>
+            </div>
+
+            <ul className="divide-y divide-zinc-200/80">
+              {produkList.map((produk) => (
+                <li
+                  key={produk.kode_produk}
+                  className="flex flex-col gap-3 px-5 py-5 sm:flex-row sm:items-center sm:justify-between sm:px-8"
+                >
+                  <div>
+                    <p className="font-mono text-base font-bold text-zinc-900">
+                      {produk.kode_produk}
+                    </p>
+                    <p className="text-base text-zinc-700">
+                      {produk.nama_produk}
+                    </p>
+                    <p className="mt-0.5 text-sm text-zinc-500">
+                      Masa simpan:{' '}
+                      <span className="font-medium tabular-nums text-zinc-900">
+                        {produk.masa_simpan_hari} hari
+                      </span>
+                    </p>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => startEdit(produk)}
+                    className="inline-flex min-h-[44px] w-full items-center justify-center rounded-full border border-emerald-200 bg-white px-5 text-base font-medium text-[#155E3E] transition hover:bg-emerald-50 sm:w-auto"
+                  >
+                    Ubah
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </section>
+        </div>
+      ) : (
+        <ProdukKeluarSection />
+      )}
+    </div>
+  );
+}
+
+export default function ProdukPage() {
+  return (
+    <AppShell allowedRoles={['ADMIN', 'OPERATOR', 'PENGURUS']}>
+      <Suspense
+        fallback={
+          <div className="rounded-3xl border border-zinc-200/80 bg-white p-10 text-center text-base text-zinc-500">
+            Memuat halaman produk...
+          </div>
+        }
+      >
+        <ProdukPageContent />
+      </Suspense>
     </AppShell>
   );
 }

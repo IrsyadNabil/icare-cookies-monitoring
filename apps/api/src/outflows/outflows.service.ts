@@ -93,7 +93,7 @@ export class OutflowsService {
       .sort((a, b) => b.id - a.id);
   }
 
-  async create(dto: CreateOutflowDto, penggunaId?: number) {
+  async create(dto: CreateOutflowDto, penggunaId: number) {
     const jumlah = Number(dto.jumlah);
     const t = new Date(dto.tanggal);
     if (
@@ -138,7 +138,7 @@ export class OutflowsService {
         jumlah,
         tujuan: dto.tujuan,
         keterangan,
-        dicatat_oleh: penggunaId ?? 2,
+        dicatat_oleh: penggunaId,
       };
       this.demo.produkKeluar.push(row);
       batch.jumlah_keluar += jumlah;
@@ -164,12 +164,6 @@ export class OutflowsService {
           throw new BadRequestException(
             `Jumlah melebihi sisa batch (${sisa} pcs).`,
           );
-        // TODO(Albert): ganti dengan pengguna dari login
-        const pengguna =
-          penggunaId ??
-          (await tx.pengguna.findFirst({ where: { peran: 'OPERATOR' } }))?.id;
-        if (!pengguna)
-          throw new BadRequestException('Pengguna pencatat tidak ditemukan.');
         const row = await tx.produkKeluar.create({
           data: {
             tanggal: new Date(dto.tanggal),
@@ -177,12 +171,12 @@ export class OutflowsService {
             jumlah,
             tujuan: dto.tujuan,
             keterangan,
-            dicatat_oleh: pengguna,
+            dicatat_oleh: penggunaId,
           },
         });
         await tx.logAktivitas.create({
           data: {
-            pengguna,
+            pengguna: penggunaId,
             aksi: 'produk_keluar.create',
             data_baru: { ...row, tanggal: dto.tanggal },
           },

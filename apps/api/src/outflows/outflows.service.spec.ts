@@ -17,13 +17,13 @@ describe('OutflowsService (mode demo)', () => {
   });
 
   it('menolak jumlah yang melebihi sisa batch (R-02)', async () => {
-    await expect(service.create({ ...base, jumlah: 100 })).rejects.toThrow(
+    await expect(service.create({ ...base, jumlah: 100 }, 2)).rejects.toThrow(
       'sisa batch (90 pcs)',
     );
   });
 
   it('mengurangi sisa batch setelah produk keluar dicatat', async () => {
-    await service.create({ ...base, jumlah: 5 });
+    await service.create({ ...base, jumlah: 5 }, 2);
     const b = (await service.listBatches('2026-11-23')).find(
       (x) => x.kode_batch === base.kode_batch,
     );
@@ -32,16 +32,16 @@ describe('OutflowsService (mode demo)', () => {
 
   it('menolak tanggal sebelum produksi atau tidak valid', async () => {
     await expect(
-      service.create({ ...base, jumlah: 1, tanggal: '2026-10-31' }),
+      service.create({ ...base, jumlah: 1, tanggal: '2026-10-31' }, 2),
     ).rejects.toThrow('sebelum produksi');
     await expect(
-      service.create({ ...base, jumlah: 1, tanggal: '2026-13-01' }),
+      service.create({ ...base, jumlah: 1, tanggal: '2026-13-01' }, 2),
     ).rejects.toThrow('Tanggal');
   });
 
   it('menolak tujuan di luar daftar', async () => {
     await expect(
-      service.create({ ...base, jumlah: 1, tujuan: 'jual' }),
+      service.create({ ...base, jumlah: 1, tujuan: 'jual' }, 2),
     ).rejects.toThrow('Tujuan');
   });
 

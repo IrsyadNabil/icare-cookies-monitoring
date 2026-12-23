@@ -55,16 +55,19 @@ export class KemasanLabelController {
 
   @Post('receipts')
   @Roles('ADMIN', 'OPERATOR', 'PENGURUS')
-  createReceipt(@CurrentUser() user: AuthUser, @Body() dto: CreateReceiptDto) {
-    return this.service.createReceipt(user.peran, dto);
+  createReceipt(
+    @Body() dto: CreateReceiptDto,
+    @CurrentUser() user: AuthUser,
+  ) {
+    return this.service.createReceipt(user.peran, dto, user);
   }
 
   @Post('adjustments')
   @Roles('ADMIN', 'PENGURUS')
   createAdjustment(
-    @CurrentUser() user: AuthUser,
     @Body() dto: CreateAdjustmentDto,
+    @CurrentUser() user: AuthUser,
   ) {
-    return this.service.createAdjustment(user.peran, dto);
+    return this.service.createAdjustment(user.peran, dto, user);
   }
 }
