@@ -112,6 +112,34 @@ function toKedaluwarsaText(text: string): string {
     .replaceAll('(FEFO)', '(Jual lebih dulu)');
 }
 
+const READ_NOTIF_STORAGE_KEY = 'icare_read_notif_ids';
+
+type StockTabTarget = 'bahan' | 'produk' | 'perlengkapan' | 'kemasan' | 'label';
+
+// Map each in-app notification to the matching dashboard tab (and optional status filter)
+function resolveNotificationTarget(n: InAppNotification): {
+  tab: StockTabTarget;
+  status?: string;
+} {
+  if (n.kategori === 'batch_expired') {
+    return { tab: 'produk', status: 'Expired' };
+  }
+  if (n.kategori === 'batch_mendekati_expired') {
+    return { tab: 'produk', status: 'Mendekati expired' };
+  }
+  if (n.kategori === 'bahan_kedaluwarsa') {
+    return { tab: 'bahan' };
+  }
+  if (n.kategori === 'stok_menipis') {
+    const msg = n.pesan.trim().toLowerCase();
+    if (msg.startsWith('kemasan')) return { tab: 'kemasan' };
+    if (msg.startsWith('label')) return { tab: 'label' };
+    if (msg.startsWith('perlengkapan')) return { tab: 'perlengkapan' };
+    return { tab: 'bahan' };
+  }
+  return { tab: 'bahan' };
+}
+
 function getInitials(nama: string): string {
   const parts = nama.trim().split(/\s+/).filter(Boolean);
   if (parts.length === 0) return 'U';
@@ -151,9 +179,76 @@ function AppShellContent({
   const [searchQuery, setSearchQuery] = useState('');
   const [notifOpen, setNotifOpen] = useState(false);
   const [notifications, setNotifications] = useState<InAppNotification[]>([]);
+  const [readNotifIds, setReadNotifIds] = useState<string[]>([]);
   const [notifLoading, setNotifLoading] = useState(false);
   const [notifError, setNotifError] = useState<string | null>(null);
   const popoverRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    try {
+      const raw = window.localStorage.getItem(READ_NOTIF_STORAGE_KEY);
+      if (!raw) return;
+      const parsed: unknown = JSON.parse(raw);
+      if (
+        Array.isArray(parsed) &&
+        parsed.every((item) => typeof item === 'string')
+      ) {
+        setReadNotifIds(parsed);
+      }
+    } catch {
+      // Ignore storage errors (e.g. private browsing restrictions)
+    }
+  }, []);
+
+  const persistReadIds = (nextIds: string[]) => {
+    setReadNotifIds(nextIds);
+    try {
+      window.localStorage.setItem(
+        READ_NOTIF_STORAGE_KEY,
+        JSON.stringify(nextIds),
+      );
+    } catch {
+      // Ignore storage errors
+    }
+  };
+
+  const readSet = useMemo(() => new Set(readNotifIds), [readNotifIds]);
+  const unreadCount = useMemo(
+    () => notifications.filter((n) => !readSet.has(n.id)).length,
+    [notifications, readSet],
+  );
+
+  const markNotifRead = (id: string) => {
+    if (readSet.has(id)) return;
+    persistReadIds([...readNotifIds, id]);
+  };
+
+  const markAllNotifsRead = () => {
+    const merged = Array.from(
+      new Set([...readNotifIds, ...notifications.map((n) => n.id)]),
+    );
+    persistReadIds(merged);
+  };
+
+  const handleNotificationClick = (n: InAppNotification) => {
+    markNotifRead(n.id);
+    setNotifOpen(false);
+    const target = resolveNotificationTarget(n);
+    const params = new URLSearchParams({ tab: target.tab });
+    if (target.status) params.set('status', target.status);
+    const url = `/?${params.toString()}#stok-utama`;
+
+    if (pathname === '/') {
+      window.history.replaceState(null, '', url);
+      window.dispatchEvent(
+        new CustomEvent('icare:open-stock-tab', {
+          detail: { tab: target.tab, status: target.status ?? 'semua' },
+        }),
+      );
+    } else {
+      router.push(url);
+    }
+  };
 
   const visibleNavItems = useMemo(() => {
     if (!user) return NAV_ITEMS;
@@ -420,13 +515,17 @@ function AppShellContent({
                     if (next) void loadNotifications();
                   }}
                   aria-expanded={notifOpen}
-                  aria-label={`Notifikasi (${notifications.length} peringatan)`}
+                  aria-label={
+                    unreadCount > 0
+                      ? `Notifikasi (${unreadCount} belum dibaca)`
+                      : 'Notifikasi'
+                  }
                   className="relative inline-flex h-11 w-11 items-center justify-center rounded-full border border-zinc-200 bg-white text-zinc-700 transition hover:bg-emerald-50 hover:text-emerald-800"
                 >
                   <Bell className="h-5 w-5" aria-hidden="true" />
-                  {notifications.length > 0 && (
+                  {unreadCount > 0 && (
                     <span className="absolute -right-0.5 -top-0.5 inline-flex min-w-[20px] items-center justify-center rounded-full bg-[#155E3E] px-1.5 py-0.5 text-[12px] font-bold leading-none text-white">
-                      {notifications.length}
+                      {unreadCount}
                     </span>
                   )}
                 </button>
@@ -441,14 +540,25 @@ function AppShellContent({
                       <h2 className="text-[16px] font-semibold text-zinc-900">
                         Notifikasi
                       </h2>
-                      <button
-                        type="button"
-                        onClick={() => setNotifOpen(false)}
-                        aria-label="Tutup panel notifikasi"
-                        className="inline-flex h-11 w-11 items-center justify-center rounded-full text-zinc-600 hover:bg-zinc-100"
-                      >
-                        <X className="h-5 w-5" aria-hidden="true" />
-                      </button>
+                      <div className="flex items-center gap-1">
+                        {unreadCount > 0 && (
+                          <button
+                            type="button"
+                            onClick={markAllNotifsRead}
+                            className="min-h-[44px] cursor-pointer rounded-full px-2.5 text-xs font-semibold text-[#155E3E] hover:bg-emerald-50"
+                          >
+                            Tandai dibaca semua
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => setNotifOpen(false)}
+                          aria-label="Tutup panel notifikasi"
+                          className="inline-flex h-11 w-11 items-center justify-center rounded-full text-zinc-600 hover:bg-zinc-100"
+                        >
+                          <X className="h-5 w-5" aria-hidden="true" />
+                        </button>
+                      </div>
                     </div>
 
                     {notifLoading ? (
@@ -477,25 +587,50 @@ function AppShellContent({
                       </div>
                     ) : (
                       <ul className="max-h-[60vh] divide-y divide-zinc-100 overflow-y-auto">
-                        {notifications.map((n) => (
-                          <li key={n.id}>
-                            <Link
-                              href={n.targetPath}
-                              onClick={() => setNotifOpen(false)}
-                              className="flex items-start justify-between gap-3 px-4 py-4 hover:bg-emerald-50/40"
-                            >
-                              <div className="min-w-0">
-                                <p className="text-[16px] font-semibold text-zinc-900">
-                                  {toKedaluwarsaText(n.judul)}
-                                </p>
-                                <p className="mt-1 text-[14px] text-zinc-600">
-                                  {toKedaluwarsaText(n.pesan)}
-                                </p>
-                              </div>
-                              <ArrowUpRight className="mt-0.5 h-5 w-5 shrink-0 text-zinc-400" />
-                            </Link>
-                          </li>
-                        ))}
+                        {notifications.map((n) => {
+                          const isUnread = !readSet.has(n.id);
+                          return (
+                            <li key={n.id}>
+                              <button
+                                type="button"
+                                onClick={() => handleNotificationClick(n)}
+                                className={`flex w-full cursor-pointer items-start justify-between gap-3 px-4 py-4 text-left transition hover:bg-emerald-50/50 ${
+                                  isUnread ? 'bg-emerald-50/35' : 'bg-white'
+                                }`}
+                              >
+                                <div className="flex min-w-0 items-start gap-2.5">
+                                  {isUnread && (
+                                    <span
+                                      aria-hidden="true"
+                                      className="mt-2 h-2 w-2 shrink-0 rounded-full bg-[#155E3E]"
+                                    />
+                                  )}
+                                  <div className="min-w-0">
+                                    <p
+                                      className={`text-[15px] leading-snug ${
+                                        isUnread
+                                          ? 'font-semibold text-zinc-900'
+                                          : 'font-medium text-zinc-600'
+                                      }`}
+                                    >
+                                      {toKedaluwarsaText(n.judul)}
+                                    </p>
+                                    <p
+                                      className={`mt-1 text-[13px] leading-relaxed ${
+                                        isUnread
+                                          ? 'text-zinc-600'
+                                          : 'text-zinc-500'
+                                      }`}
+                                    >
+                                      {toKedaluwarsaText(n.pesan)}
+                                    </p>
+                                  </div>
+                                </div>
+                                <ArrowUpRight className="mt-0.5 h-5 w-5 shrink-0 text-zinc-400" />
+                              </button>
+                            </li>
+                          );
+                        })}
                       </ul>
                     )}
                   </div>

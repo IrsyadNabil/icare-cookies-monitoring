@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { ArrowUpRight, Plus } from 'lucide-react';
 import { AppShell } from '@/components/AppShell';
@@ -15,6 +15,49 @@ import {
 
 type StockSectionTab = 'bahan' | 'produk' | 'perlengkapan' | 'kemasan' | 'label';
 
+type AlertLevel = 'kritis' | 'mendesak' | 'peringatan';
+
+type TabAlertNote = {
+  level: AlertLevel;
+  text: string;
+};
+
+type TabAlert = {
+  level: AlertLevel | null;
+  count: number;
+  notes: TabAlertNote[];
+};
+
+const VALID_STOCK_TABS: readonly StockSectionTab[] = [
+  'bahan',
+  'produk',
+  'perlengkapan',
+  'kemasan',
+  'label',
+];
+
+const VALID_STATUS_FILTERS: readonly string[] = [
+  'semua',
+  'Expired',
+  'Mendekati expired',
+  'Aman',
+  'Habis',
+];
+
+const STATUS_FILTER_LABEL: Record<string, string> = {
+  Expired: 'Kedaluwarsa',
+  'Mendekati expired': 'Hampir kedaluwarsa',
+  Aman: 'Aman',
+  Habis: 'Habis',
+};
+
+const LOW_STOCK_JENIS_TO_TAB: Record<string, StockSectionTab> = {
+  'Bahan baku': 'bahan',
+  Kemasan: 'kemasan',
+  Label: 'label',
+  Perlengkapan: 'perlengkapan',
+};
+
 interface ActionRow {
   id: string;
   priority: number;
@@ -23,8 +66,9 @@ interface ActionRow {
   sisa: string;
   batasAtauTanggal: string;
   tindakan: string;
-  statusLevel: 'kritis' | 'peringatan';
+  statusLevel: AlertLevel;
   href: string;
+  tab?: StockSectionTab;
 }
 
 export default function DashboardPage() {
@@ -86,12 +130,13 @@ export default function DashboardPage() {
         id: `bahan-exp-${bahan.id_masuk}`,
         priority: isExpired ? 0 : 1,
         barang: bahan.nama_bahan,
-        subLabel: isExpired ? 'Kedaluwarsa' : 'Mendekati kedaluwarsa',
+        subLabel: isExpired ? 'Kedaluwarsa' : 'Hampir kedaluwarsa',
         sisa: `${formatNumberId(bahan.jumlah)} ${bahan.satuan}`,
         batasAtauTanggal: formatDateId(bahan.tanggal_kedaluwarsa),
         tindakan: isExpired ? 'Pisahkan bahan' : 'Pakai lebih dulu',
-        statusLevel: isExpired ? 'kritis' : 'peringatan',
+        statusLevel: isExpired ? 'kritis' : 'mendesak',
         href: '#stok-utama',
+        tab: 'bahan',
       });
     }
 
@@ -100,11 +145,11 @@ export default function DashboardPage() {
         id: `batch-near-${b.kode_batch}`,
         priority: 1,
         barang: `${b.nama_produk} (${b.kode_batch})`,
-        subLabel: 'Mendekati kedaluwarsa',
+        subLabel: 'Hampir kedaluwarsa',
         sisa: `${formatNumberId(b.sisa)} pcs`,
         batasAtauTanggal: formatDateId(b.tanggal_expired),
         tindakan: 'Jual lebih dulu',
-        statusLevel: 'peringatan',
+        statusLevel: 'mendesak',
         href: `/batches/${encodeURIComponent(b.kode_batch)}`,
       });
     }
@@ -120,6 +165,10 @@ export default function DashboardPage() {
         tindakan: 'Beli lagi',
         statusLevel: 'peringatan',
         href: item.jenis === 'Perlengkapan' ? '/perlengkapan' : '#stok-utama',
+        tab:
+          item.jenis === 'Perlengkapan'
+            ? undefined
+            : LOW_STOCK_JENIS_TO_TAB[item.jenis],
       });
     }
 
@@ -156,13 +205,13 @@ export default function DashboardPage() {
         style: 'bg-[#155E3E]',
       },
       {
-        label: 'Hampir Exp',
+        label: 'Hampir Kedaluwarsa',
         value: counts.Mendekati,
         heightPct: Math.max(24, Math.round((counts.Mendekati / maxVal) * 100)),
         style: 'bg-[#34A06B]',
       },
       {
-        label: 'Expired',
+        label: 'Kedaluwarsa',
         value: counts.Expired,
         heightPct: Math.max(24, Math.round((counts.Expired / maxVal) * 100)),
         style: 'bg-[#0F3D29]',
@@ -177,16 +226,216 @@ export default function DashboardPage() {
     ];
   }, [data]);
 
-  const bahanNearestExpiry = useMemo(() => {
-    const map = new Map<string, string>();
+  // Track the most urgent expiry warning per material code so row badges match the tab alert (O(n))
+  const bahanExpiryInfo = useMemo(() => {
+    const map = new Map<
+      string,
+      {
+        dateLabel: string;
+        status: 'Expired' | 'Mendekati kedaluwarsa';
+        sisaHari: number;
+      }
+    >();
     if (!data) return map;
     for (const w of data.peringatan.bahanMendekatiKedaluwarsa) {
-      if (!map.has(w.kode_bahan)) {
-        map.set(w.kode_bahan, formatDateId(w.tanggal_kedaluwarsa));
+      const existing = map.get(w.kode_bahan);
+      if (!existing || w.sisa_hari < existing.sisaHari) {
+        map.set(w.kode_bahan, {
+          dateLabel: formatDateId(w.tanggal_kedaluwarsa),
+          status: w.status,
+          sisaHari: w.sisa_hari,
+        });
       }
     }
     return map;
   }, [data]);
+
+  // Compute per-tab alert badge & summary from unfiltered warning/summary data (O(n))
+  const tabAlerts = useMemo<Record<StockSectionTab, TabAlert>>(() => {
+    const empty: Record<StockSectionTab, TabAlert> = {
+      bahan: { level: null, count: 0, notes: [] },
+      produk: { level: null, count: 0, notes: [] },
+      perlengkapan: { level: null, count: 0, notes: [] },
+      kemasan: { level: null, count: 0, notes: [] },
+      label: { level: null, count: 0, notes: [] },
+    };
+    if (!data) return empty;
+
+    const bahanExpired = data.peringatan.bahanMendekatiKedaluwarsa.filter(
+      (b) => b.sisa_hari < 0,
+    );
+    const bahanNearExp = data.peringatan.bahanMendekatiKedaluwarsa.filter(
+      (b) => b.sisa_hari >= 0,
+    );
+    const lowStockByJenis = (jenis: string) =>
+      data.peringatan.stokMenipis.filter((i) => i.jenis === jenis);
+
+    const bahanLow = lowStockByJenis('Bahan baku');
+    const bahanCodes = new Set([
+      ...data.peringatan.bahanMendekatiKedaluwarsa.map((b) => b.kode_bahan),
+      ...bahanLow.map((i) => i.kode),
+    ]);
+    const bahanNotes: TabAlertNote[] = [];
+    if (bahanExpired.length > 0) {
+      bahanNotes.push({
+        level: 'kritis',
+        text: `${bahanExpired.length} bahan kedaluwarsa — pisahkan`,
+      });
+    }
+    if (bahanNearExp.length > 0) {
+      bahanNotes.push({
+        level: 'mendesak',
+        text: `${bahanNearExp.length} bahan hampir kedaluwarsa — pakai lebih dulu`,
+      });
+    }
+    if (bahanLow.length > 0) {
+      bahanNotes.push({
+        level: 'peringatan',
+        text: `${bahanLow.length} bahan stok menipis — beli lagi`,
+      });
+    }
+    const bahanLevel: TabAlert['level'] =
+      bahanExpired.length > 0
+        ? 'kritis'
+        : bahanNearExp.length > 0
+          ? 'mendesak'
+          : bahanLow.length > 0
+            ? 'peringatan'
+            : null;
+
+    const prodExpired = data.ringkasan.totalBatchExpired;
+    const prodNear = data.ringkasan.totalBatchMendekatiExpired;
+    const prodNotes: TabAlertNote[] = [];
+    if (prodExpired > 0) {
+      prodNotes.push({
+        level: 'kritis',
+        text: `${prodExpired} batch kedaluwarsa — jangan dijual`,
+      });
+    }
+    if (prodNear > 0) {
+      prodNotes.push({
+        level: 'mendesak',
+        text: `${prodNear} batch hampir kedaluwarsa — jual lebih dulu`,
+      });
+    }
+    const prodLevel: TabAlert['level'] =
+      prodExpired > 0 ? 'kritis' : prodNear > 0 ? 'mendesak' : null;
+
+    const simpleLowAlert = (jenis: string, noun: string): TabAlert => {
+      const items = lowStockByJenis(jenis);
+      if (items.length === 0) {
+        return { level: null, count: 0, notes: [] };
+      }
+      return {
+        level: 'peringatan',
+        count: items.length,
+        notes: [
+          {
+            level: 'peringatan',
+            text: `${items.length} ${noun} stok menipis — beli lagi`,
+          },
+        ],
+      };
+    };
+
+    return {
+      bahan: {
+        level: bahanLevel,
+        count: bahanCodes.size,
+        notes: bahanNotes,
+      },
+      produk: {
+        level: prodLevel,
+        count: prodExpired + prodNear,
+        notes: prodNotes,
+      },
+      perlengkapan: simpleLowAlert('Perlengkapan', 'perlengkapan'),
+      kemasan: simpleLowAlert('Kemasan', 'kemasan'),
+      label: simpleLowAlert('Label', 'label'),
+    };
+  }, [data]);
+
+  const firstLowStockTab = useCallback((): StockSectionTab => {
+    if (!data) return 'bahan';
+    const order: Array<{ jenis: string; tab: StockSectionTab }> = [
+      { jenis: 'Bahan baku', tab: 'bahan' },
+      { jenis: 'Kemasan', tab: 'kemasan' },
+      { jenis: 'Label', tab: 'label' },
+      { jenis: 'Perlengkapan', tab: 'perlengkapan' },
+    ];
+    for (const entry of order) {
+      if (data.peringatan.stokMenipis.some((i) => i.jenis === entry.jenis)) {
+        return entry.tab;
+      }
+    }
+    return 'bahan';
+  }, [data]);
+
+  const openStockTab = useCallback(
+    (tab: StockSectionTab, status = 'semua') => {
+      setActiveTab(tab);
+      setStatusFilter(status);
+      requestAnimationFrame(() => {
+        document
+          .getElementById('stok-utama')
+          ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      });
+    },
+    [],
+  );
+
+  // Deep-link support when coming from a notification on another page (/?tab=...&status=...#stok-utama)
+  const pendingScrollRef = useRef(false);
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const tabParam = params.get('tab');
+    if (
+      tabParam &&
+      VALID_STOCK_TABS.includes(tabParam as StockSectionTab)
+    ) {
+      const statusParam = params.get('status');
+      setActiveTab(tabParam as StockSectionTab);
+      setStatusFilter(
+        statusParam && VALID_STATUS_FILTERS.includes(statusParam)
+          ? statusParam
+          : 'semua',
+      );
+      pendingScrollRef.current = true;
+    }
+  }, []);
+
+  useEffect(() => {
+    if (data && pendingScrollRef.current) {
+      pendingScrollRef.current = false;
+      requestAnimationFrame(() => {
+        document
+          .getElementById('stok-utama')
+          ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      });
+    }
+  }, [data]);
+
+  useEffect(() => {
+    const handleOpenEvent = (event: Event) => {
+      const detail = (
+        event as CustomEvent<{ tab?: string; status?: string }>
+      ).detail;
+      if (
+        detail?.tab &&
+        VALID_STOCK_TABS.includes(detail.tab as StockSectionTab)
+      ) {
+        const nextStatus =
+          detail.status && VALID_STATUS_FILTERS.includes(detail.status)
+            ? detail.status
+            : 'semua';
+        openStockTab(detail.tab as StockSectionTab, nextStatus);
+      }
+    };
+    window.addEventListener('icare:open-stock-tab', handleOpenEvent);
+    return () =>
+      window.removeEventListener('icare:open-stock-tab', handleOpenEvent);
+  }, [openStockTab]);
 
   const activeSimpleMaterials: MaterialSummaryRow[] = data
     ? activeTab === 'kemasan'
@@ -203,7 +452,7 @@ export default function DashboardPage() {
         <section className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h1 className="text-2xl font-bold tracking-tight text-zinc-900 sm:text-3xl">
-              Dashboard
+              Beranda
             </h1>
             <p className="mt-1 text-sm text-zinc-500 sm:text-base">
               {data
@@ -232,7 +481,7 @@ export default function DashboardPage() {
         {/* Loading State */}
         {loading && !data && (
           <div className="rounded-3xl border border-zinc-200/80 bg-white p-10 text-center text-base text-zinc-500">
-            Memuat data dashboard...
+            Memuat data beranda...
           </div>
         )}
 
@@ -243,7 +492,7 @@ export default function DashboardPage() {
             className="rounded-3xl border border-rose-200 bg-rose-50 p-6"
           >
             <h2 className="text-base font-semibold text-rose-800">
-              Gagal memuat data dashboard
+              Gagal memuat data beranda
             </h2>
             <p className="mt-1 text-sm text-rose-700">{error}</p>
             <button
@@ -283,9 +532,10 @@ export default function DashboardPage() {
                 </p>
               </Link>
 
-              <Link
-                href="#stok-utama"
-                className="flex flex-col justify-between rounded-3xl border border-zinc-200/80 bg-white p-5 transition hover:border-emerald-300 sm:p-6"
+              <button
+                type="button"
+                onClick={() => openStockTab(firstLowStockTab())}
+                className="flex w-full cursor-pointer flex-col justify-between rounded-3xl border border-zinc-200/80 bg-white p-5 text-left transition hover:border-emerald-300 active:bg-zinc-50 sm:p-6"
               >
                 <div className="flex items-start justify-between gap-2">
                   <span className="text-sm font-medium text-zinc-600">
@@ -298,18 +548,19 @@ export default function DashboardPage() {
                 <p className="mt-4 text-3xl font-bold tabular-nums text-zinc-900 sm:text-4xl">
                   {data.ringkasan.totalItemStokMenipis}
                 </p>
-                <p className="mt-2 text-xs text-amber-700 font-medium">
+                <p className="mt-2 text-xs text-yellow-800 font-medium">
                   Item di bawah stok minimum
                 </p>
-              </Link>
+              </button>
 
-              <Link
-                href="/batches"
-                className="flex flex-col justify-between rounded-3xl border border-zinc-200/80 bg-white p-5 transition hover:border-emerald-300 sm:p-6"
+              <button
+                type="button"
+                onClick={() => openStockTab('produk', 'Mendekati expired')}
+                className="flex w-full cursor-pointer flex-col justify-between rounded-3xl border border-zinc-200/80 bg-white p-5 text-left transition hover:border-emerald-300 active:bg-zinc-50 sm:p-6"
               >
                 <div className="flex items-start justify-between gap-2">
                   <span className="text-sm font-medium text-zinc-600">
-                    Mendekati Exp
+                    Hampir Kedaluwarsa
                   </span>
                   <span className="flex h-8 w-8 items-center justify-center rounded-full border border-zinc-200 text-zinc-700">
                     <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
@@ -321,11 +572,12 @@ export default function DashboardPage() {
                 <p className="mt-2 text-xs text-zinc-500">
                   Prioritaskan jual lebih dulu
                 </p>
-              </Link>
+              </button>
 
-              <Link
-                href="/batches"
-                className="flex flex-col justify-between rounded-3xl border border-zinc-200/80 bg-white p-5 transition hover:border-rose-300 sm:p-6"
+              <button
+                type="button"
+                onClick={() => openStockTab('produk', 'Expired')}
+                className="flex w-full cursor-pointer flex-col justify-between rounded-3xl border border-zinc-200/80 bg-white p-5 text-left transition hover:border-rose-300 active:bg-zinc-50 sm:p-6"
               >
                 <div className="flex items-start justify-between gap-2">
                   <span className="text-sm font-medium text-zinc-600">
@@ -347,7 +599,7 @@ export default function DashboardPage() {
                 <p className="mt-2 text-xs text-zinc-500">
                   Batch melewati masa simpan
                 </p>
-              </Link>
+              </button>
             </section>
 
             {/* Baris Tengah: Ringkasan Status Batch (Chart Pill) + Perlu Tindakan */}
@@ -371,7 +623,7 @@ export default function DashboardPage() {
                   </Link>
                 </div>
 
-                <div className="mt-6 grid h-48 grid-cols-4 items-end gap-4 px-2 sm:gap-8 sm:px-6">
+                <div className="mt-6 grid h-52 grid-cols-4 items-end gap-3 px-1 sm:gap-8 sm:px-6">
                   {batchChartBars.map((bar) => (
                     <div
                       key={bar.label}
@@ -387,7 +639,7 @@ export default function DashboardPage() {
                           aria-label={`${bar.label}: ${bar.value} batch`}
                         />
                       </div>
-                      <span className="text-xs font-medium text-zinc-500 whitespace-nowrap">
+                      <span className="flex h-8 items-start justify-center text-center text-xs font-medium leading-tight text-zinc-500">
                         {bar.label}
                       </span>
                     </div>
@@ -402,7 +654,7 @@ export default function DashboardPage() {
                     <h2 className="text-lg font-bold text-zinc-900">
                       Perlu Tindakan
                     </h2>
-                    <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold tabular-nums text-[#155E3E]">
+                    <span className="inline-flex min-w-[72px] items-center justify-center rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold tabular-nums text-[#155E3E]">
                       {actionRows.length} item
                     </span>
                   </div>
@@ -414,30 +666,51 @@ export default function DashboardPage() {
                     </p>
                   ) : (
                     <ul className="mt-4 divide-y divide-zinc-100">
-                      {actionRows.slice(0, 4).map((row) => (
-                        <li
-                          key={row.id}
-                          className="flex items-start justify-between gap-3 py-3"
-                        >
-                          <div className="min-w-0">
-                            <p className="truncate text-sm font-semibold text-zinc-900">
-                              {row.barang}
-                            </p>
-                            <p className="mt-0.5 text-xs text-zinc-500">
-                              {row.tindakan} · {row.batasAtauTanggal}
-                            </p>
-                          </div>
-                          <span
-                            className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs font-semibold ${
-                              row.statusLevel === 'kritis'
-                                ? 'bg-rose-50 text-rose-700'
-                                : 'bg-amber-50 text-amber-800'
-                            }`}
-                          >
-                            {row.sisa}
-                          </span>
-                        </li>
-                      ))}
+                      {actionRows.slice(0, 4).map((row) => {
+                        const rowContent = (
+                          <>
+                            <div className="min-w-0">
+                              <p className="truncate text-sm font-semibold text-zinc-900">
+                                {row.barang}
+                              </p>
+                              <p className="mt-0.5 text-xs text-zinc-500">
+                                {row.tindakan} · {row.batasAtauTanggal}
+                              </p>
+                            </div>
+                            <span
+                              className={`inline-flex min-w-[72px] shrink-0 items-center justify-center rounded-full px-2.5 py-1 text-xs font-semibold tabular-nums ${
+                                row.statusLevel === 'kritis'
+                                  ? 'bg-rose-50 text-rose-700'
+                                  : row.statusLevel === 'mendesak'
+                                    ? 'bg-orange-50 text-orange-800'
+                                    : 'bg-yellow-50 text-yellow-800'
+                              }`}
+                            >
+                              {row.sisa}
+                            </span>
+                          </>
+                        );
+                        const rowClass =
+                          '-mx-2 flex w-[calc(100%+1rem)] cursor-pointer items-center justify-between gap-3 rounded-xl px-2 py-3 text-left transition hover:bg-zinc-50 active:bg-zinc-50';
+
+                        return (
+                          <li key={row.id}>
+                            {row.href.startsWith('#') ? (
+                              <button
+                                type="button"
+                                onClick={() => openStockTab(row.tab ?? 'bahan')}
+                                className={rowClass}
+                              >
+                                {rowContent}
+                              </button>
+                            ) : (
+                              <Link href={row.href} className={rowClass}>
+                                {rowContent}
+                              </Link>
+                            )}
+                          </li>
+                        );
+                      })}
                     </ul>
                   )}
                 </div>
@@ -446,7 +719,7 @@ export default function DashboardPage() {
                   href="/batches"
                   className="mt-5 inline-flex min-h-[44px] w-full items-center justify-center rounded-full bg-[#155E3E] px-5 text-sm font-semibold text-white transition hover:bg-[#104A31]"
                 >
-                  Buka Daftar Batch (FEFO)
+                  Buka Daftar Batch
                 </Link>
               </div>
             </section>
@@ -455,7 +728,7 @@ export default function DashboardPage() {
             <section
               id="stok-utama"
               aria-labelledby="heading-stok-utama"
-              className="overflow-hidden rounded-3xl border border-zinc-200/80 bg-white"
+              className="scroll-mt-24 overflow-hidden rounded-3xl border border-zinc-200/80 bg-white"
             >
               <div className="flex flex-col gap-4 border-b border-zinc-200/80 p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6">
                 <div>
@@ -463,52 +736,111 @@ export default function DashboardPage() {
                     id="heading-stok-utama"
                     className="text-lg font-bold text-zinc-900"
                   >
-                    {activeTab === 'bahan' && 'Stok Bahan Baku'}
-                    {activeTab === 'produk' && 'Produk per Batch (FEFO)'}
-                    {activeTab === 'perlengkapan' && 'Perlengkapan Habis Pakai'}
-                    {activeTab === 'kemasan' && 'Kemasan Kosong'}
-                    {activeTab === 'label' && 'Label'}
+                    Stok &amp; Produk
                   </h2>
-                  <p className="text-sm text-zinc-500">
-                    Pilih kategori untuk melihat sisa stok dan status.
+                  <p className="mt-0.5 text-sm text-zinc-500">
+                    Pilih kategori untuk melihat status.
                   </p>
                 </div>
 
                 <div
                   role="tablist"
                   aria-label="Pilih kategori stok"
-                  className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1 sm:flex-wrap sm:overflow-visible sm:pb-0"
+                  className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap"
                 >
                   {(
                     [
                       { key: 'bahan', label: 'Bahan' },
                       { key: 'produk', label: 'Produk' },
-                      { key: 'perlengkapan', label: 'Perlengkapan' },
                       { key: 'kemasan', label: 'Kemasan' },
                       { key: 'label', label: 'Label' },
+                      { key: 'perlengkapan', label: 'Perlengkapan' },
                     ] as const
                   ).map((tab) => {
                     const active = activeTab === tab.key;
+                    const alert = tabAlerts[tab.key];
                     return (
                       <button
                         key={tab.key}
                         type="button"
                         role="tab"
                         aria-selected={active}
+                        aria-label={
+                          alert.level
+                            ? `${tab.label}, ${alert.count} perlu dicek`
+                            : tab.label
+                        }
                         onClick={() => setActiveTab(tab.key)}
-                        className={`inline-flex min-h-[42px] shrink-0 items-center rounded-full px-4 text-sm font-semibold whitespace-nowrap transition ${
+                        className={`inline-flex min-h-[44px] cursor-pointer items-center justify-between rounded-2xl px-3.5 text-sm font-semibold whitespace-nowrap transition sm:shrink-0 sm:justify-center sm:rounded-full sm:px-4 ${
+                          tab.key === 'perlengkapan'
+                            ? 'col-span-2 sm:col-span-1'
+                            : ''
+                        } ${
                           active
                             ? 'bg-[#155E3E] text-white'
                             : 'border border-zinc-200 bg-white text-zinc-600 hover:border-emerald-200 hover:text-emerald-800'
                         }`}
                       >
                         {tab.label}
+                        {alert.level && (
+                          <span
+                            aria-hidden="true"
+                            className={`ml-2 inline-flex h-[22px] min-w-[22px] items-center justify-center rounded-full bg-[#C2410C] px-1.5 text-xs font-bold tabular-nums text-white ${
+                              active ? 'ring-2 ring-white' : ''
+                            }`}
+                          >
+                            {alert.count}
+                          </span>
+                        )}
                       </button>
                     );
                   })}
                 </div>
               </div>
 
+              <div
+                key={activeTab}
+                className="animate-tab-enter min-h-[440px] md:min-h-[360px]"
+              >
+                {tabAlerts[activeTab].notes.length > 0 && (
+                  <div
+                    role="status"
+                    className={`border-b px-5 py-3 sm:px-6 ${
+                      tabAlerts[activeTab].level === 'kritis'
+                        ? 'border-rose-100 bg-rose-50/70'
+                        : tabAlerts[activeTab].level === 'mendesak'
+                          ? 'border-orange-100 bg-orange-50/80'
+                          : 'border-yellow-100 bg-yellow-50/80'
+                    }`}
+                  >
+                    <ul className="space-y-1 text-sm">
+                      {tabAlerts[activeTab].notes.map((note) => (
+                        <li
+                          key={note.text}
+                          className={`flex items-center gap-2 font-medium ${
+                            note.level === 'kritis'
+                              ? 'text-rose-800'
+                              : note.level === 'mendesak'
+                                ? 'text-orange-800'
+                                : 'text-yellow-900'
+                          }`}
+                        >
+                          <span
+                            aria-hidden="true"
+                            className={`h-2 w-2 shrink-0 rounded-full ${
+                              note.level === 'kritis'
+                                ? 'bg-rose-600'
+                                : note.level === 'mendesak'
+                                  ? 'bg-orange-500'
+                                  : 'bg-yellow-500'
+                            }`}
+                          />
+                          <span>{note.text}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
               {/* Tab: Bahan / Kemasan / Label */}
               {(activeTab === 'bahan' ||
                 activeTab === 'kemasan' ||
@@ -522,28 +854,44 @@ export default function DashboardPage() {
                     <>
                       {/* Mobile */}
                       <ul className="divide-y divide-zinc-100 md:hidden">
-                        {activeSimpleMaterials.map((row) => (
-                          <li key={row.kode} className="space-y-2 p-5">
-                            <div className="flex items-start justify-between gap-2">
-                              <p className="text-base font-semibold text-zinc-900">
-                                {row.nama}
-                              </p>
-                              <p className="shrink-0 text-base font-bold tabular-nums text-zinc-900">
-                                {formatNumberId(row.sisa)} {row.satuan}
-                              </p>
-                            </div>
-                            <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
-                              <span className="text-zinc-500 tabular-nums">
-                                Min {formatNumberId(row.stok_minimum)}{' '}
-                                {row.satuan}
-                                {activeTab === 'bahan' &&
-                                  bahanNearestExpiry.get(row.kode) &&
-                                  ` · Exp ${bahanNearestExpiry.get(row.kode)}`}
-                              </span>
-                              <StatusBadge status={row.status} />
-                            </div>
-                          </li>
-                        ))}
+                        {activeSimpleMaterials.map((row) => {
+                          const expiryInfo =
+                            activeTab === 'bahan'
+                              ? bahanExpiryInfo.get(row.kode)
+                              : undefined;
+                          return (
+                            <li key={row.kode} className="space-y-2 p-5">
+                              <div className="flex items-start justify-between gap-2">
+                                <p className="text-base font-semibold text-zinc-900">
+                                  {row.nama}
+                                </p>
+                                <p className="shrink-0 text-base font-bold tabular-nums text-zinc-900">
+                                  {formatNumberId(row.sisa)} {row.satuan}
+                                </p>
+                              </div>
+                              <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+                                <span className="text-zinc-500 tabular-nums">
+                                  Min {formatNumberId(row.stok_minimum)}{' '}
+                                  {row.satuan}
+                                  {expiryInfo &&
+                                    ` · Kedaluwarsa ${expiryInfo.dateLabel}`}
+                                </span>
+                                {expiryInfo && row.status === 'Stok menipis' ? (
+                                  <div className="flex flex-wrap items-center gap-1.5">
+                                    <StatusBadge status={expiryInfo.status} />
+                                    <StatusBadge status={row.status} />
+                                  </div>
+                                ) : (
+                                  <StatusBadge
+                                    status={
+                                      expiryInfo ? expiryInfo.status : row.status
+                                    }
+                                  />
+                                )}
+                              </div>
+                            </li>
+                          );
+                        })}
                       </ul>
 
                       {/* Desktop */}
@@ -578,37 +926,59 @@ export default function DashboardPage() {
                             </tr>
                           </thead>
                           <tbody className="divide-y divide-zinc-100">
-                            {activeSimpleMaterials.map((row) => (
-                              <tr
-                                key={row.kode}
-                                className="transition hover:bg-emerald-50/35"
-                              >
-                                <td className="px-6 py-4 font-medium text-zinc-900">
-                                  {row.nama}
-                                </td>
-                                <td className="px-4 py-4 text-right font-bold tabular-nums text-zinc-900">
-                                  {formatNumberId(row.sisa)}
-                                </td>
-                                <td className="px-4 py-4 text-right tabular-nums text-zinc-500">
-                                  {formatNumberId(row.stok_minimum)}
-                                </td>
-                                <td className="px-4 py-4 text-sm text-zinc-500">
-                                  {row.satuan}
-                                </td>
-                                {activeTab === 'bahan' ? (
-                                  <td className="px-4 py-4 text-sm tabular-nums text-zinc-600">
-                                    {bahanNearestExpiry.get(row.kode) ?? '—'}
+                            {activeSimpleMaterials.map((row) => {
+                              const expiryInfo =
+                                activeTab === 'bahan'
+                                  ? bahanExpiryInfo.get(row.kode)
+                                  : undefined;
+                              return (
+                                <tr
+                                  key={row.kode}
+                                  className="transition hover:bg-emerald-50/35"
+                                >
+                                  <td className="px-6 py-4 font-medium text-zinc-900">
+                                    {row.nama}
                                   </td>
-                                ) : (
-                                  <td className="px-4 py-4 text-right tabular-nums text-zinc-600">
-                                    {formatNumberId(row.total_rusak)}
+                                  <td className="px-4 py-4 text-right font-bold tabular-nums text-zinc-900">
+                                    {formatNumberId(row.sisa)}
                                   </td>
-                                )}
-                                <td className="px-6 py-4">
-                                  <StatusBadge status={row.status} />
-                                </td>
-                              </tr>
-                            ))}
+                                  <td className="px-4 py-4 text-right tabular-nums text-zinc-500">
+                                    {formatNumberId(row.stok_minimum)}
+                                  </td>
+                                  <td className="px-4 py-4 text-sm text-zinc-500">
+                                    {row.satuan}
+                                  </td>
+                                  {activeTab === 'bahan' ? (
+                                    <td className="px-4 py-4 text-sm tabular-nums text-zinc-600">
+                                      {expiryInfo?.dateLabel ?? '—'}
+                                    </td>
+                                  ) : (
+                                    <td className="px-4 py-4 text-right tabular-nums text-zinc-600">
+                                      {formatNumberId(row.total_rusak)}
+                                    </td>
+                                  )}
+                                  <td className="px-6 py-4">
+                                    {expiryInfo &&
+                                    row.status === 'Stok menipis' ? (
+                                      <div className="flex flex-wrap items-center gap-1.5">
+                                        <StatusBadge
+                                          status={expiryInfo.status}
+                                        />
+                                        <StatusBadge status={row.status} />
+                                      </div>
+                                    ) : (
+                                      <StatusBadge
+                                        status={
+                                          expiryInfo
+                                            ? expiryInfo.status
+                                            : row.status
+                                        }
+                                      />
+                                    )}
+                                  </td>
+                                </tr>
+                              );
+                            })}
                           </tbody>
                         </table>
                       </div>
@@ -620,17 +990,17 @@ export default function DashboardPage() {
               {/* Tab: Produk per Batch */}
               {activeTab === 'produk' && (
                 <div>
-                  <div className="flex flex-wrap gap-2.5 border-b border-zinc-100 px-5 py-4 sm:px-6">
+                  <div className="grid grid-cols-1 gap-2 border-b border-zinc-100 px-5 py-4 sm:flex sm:flex-wrap sm:items-center sm:gap-2.5 sm:px-6">
                     <select
                       aria-label="Filter status batch"
                       value={statusFilter}
                       onChange={(e) => setStatusFilter(e.target.value)}
-                      className="min-h-[42px] rounded-full border border-zinc-200 bg-white px-4 text-sm text-zinc-900 focus:border-emerald-600 focus:outline-none"
+                      className="min-h-[44px] w-full rounded-2xl border border-zinc-200 bg-white px-4 text-sm text-zinc-900 focus:border-emerald-600 focus:outline-none sm:w-auto sm:rounded-full"
                     >
                       <option value="semua">Semua status</option>
                       <option value="Expired">Kedaluwarsa</option>
                       <option value="Mendekati expired">
-                        Mendekati kedaluwarsa
+                        Hampir kedaluwarsa
                       </option>
                       <option value="Aman">Aman</option>
                       <option value="Habis">Habis</option>
@@ -640,7 +1010,7 @@ export default function DashboardPage() {
                       aria-label="Filter varian produk"
                       value={produkFilter}
                       onChange={(e) => setProdukFilter(e.target.value)}
-                      className="min-h-[42px] rounded-full border border-zinc-200 bg-white px-4 text-sm text-zinc-900 focus:border-emerald-600 focus:outline-none"
+                      className="min-h-[44px] w-full rounded-2xl border border-zinc-200 bg-white px-4 text-sm text-zinc-900 focus:border-emerald-600 focus:outline-none sm:w-auto sm:rounded-full"
                     >
                       <option value="semua">Semua produk</option>
                       {data.daftarProduk.map((p) => (
@@ -650,6 +1020,24 @@ export default function DashboardPage() {
                       ))}
                     </select>
                   </div>
+
+                  {statusFilter !== 'semua' && (
+                    <div className="flex items-center justify-between gap-3 border-b border-zinc-100 bg-zinc-50/70 px-5 py-3 sm:px-6">
+                      <div className="min-w-0">
+                        <p className="text-xs text-zinc-500">Menampilkan</p>
+                        <p className="truncate text-sm font-semibold text-zinc-900">
+                          {STATUS_FILTER_LABEL[statusFilter] ?? statusFilter}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setStatusFilter('semua')}
+                        className="inline-flex min-h-[44px] shrink-0 cursor-pointer items-center rounded-2xl border border-zinc-300 bg-white px-4 text-sm font-semibold text-zinc-800 whitespace-nowrap transition hover:bg-zinc-100 active:bg-zinc-200 sm:rounded-full"
+                      >
+                        Tampilkan semua
+                      </button>
+                    </div>
+                  )}
 
                   {data.produkBatch.length === 0 ? (
                     <p className="p-8 text-center text-base text-zinc-500">
@@ -681,7 +1069,7 @@ export default function DashboardPage() {
                                 <strong className="text-zinc-900">
                                   {b.sisa} pcs
                                 </strong>{' '}
-                                (Exp {formatDateId(b.tanggal_expired)})
+                                (Kedaluwarsa {formatDateId(b.tanggal_expired)})
                               </span>
                             </div>
                           </li>
@@ -761,15 +1149,15 @@ export default function DashboardPage() {
               {/* Tab: Perlengkapan */}
               {activeTab === 'perlengkapan' && (
                 <div>
-                  <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-zinc-100 px-5 py-4 sm:px-6">
+                  <div className="grid grid-cols-1 gap-2 border-b border-zinc-100 px-5 py-4 sm:flex sm:flex-wrap sm:items-center sm:justify-between sm:gap-2.5 sm:px-6">
                     <select
                       aria-label="Filter kategori perlengkapan"
                       value={kategoriPerlengkapan}
                       onChange={(e) => setKategoriPerlengkapan(e.target.value)}
-                      className="min-h-[42px] rounded-full border border-zinc-200 bg-white px-4 text-sm text-zinc-900 focus:border-emerald-600 focus:outline-none"
+                      className="min-h-[44px] w-full rounded-2xl border border-zinc-200 bg-white px-4 text-sm text-zinc-900 focus:border-emerald-600 focus:outline-none sm:w-auto sm:rounded-full"
                     >
                       <option value="semua">Semua kategori</option>
-                      <option value="APD/higiene">APD/higiene</option>
+                      <option value="APD/higiene">APD / Higiene</option>
                       <option value="pendukung produksi">
                         Pendukung produksi
                       </option>
@@ -777,7 +1165,7 @@ export default function DashboardPage() {
 
                     <Link
                       href="/perlengkapan"
-                      className="inline-flex min-h-[42px] items-center rounded-full border border-emerald-200 bg-white px-4 text-sm font-semibold text-[#155E3E] hover:bg-emerald-50"
+                      className="inline-flex min-h-[44px] w-full items-center justify-center rounded-2xl border border-emerald-200 bg-white px-4 text-sm font-semibold text-[#155E3E] hover:bg-emerald-50 sm:w-auto sm:rounded-full"
                     >
                       Kelola perlengkapan
                     </Link>
@@ -878,6 +1266,7 @@ export default function DashboardPage() {
                   )}
                 </div>
               )}
+              </div>
             </section>
           </>
         )}
