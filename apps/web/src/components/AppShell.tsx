@@ -6,14 +6,12 @@ import { usePathname, useRouter } from 'next/navigation';
 import {
   ArrowUpRight,
   Bell,
-  Box,
   Cookie,
   FileBarChart2,
   LayoutDashboard,
   Layers,
   Menu,
   Package,
-  Plus,
   Search,
   Wrench,
   X,
@@ -23,9 +21,8 @@ import { fetchNotifications, type InAppNotification } from '@/lib/api';
 const NAV_ITEMS = [
   { href: '/', label: 'Dashboard', icon: LayoutDashboard },
   { href: '/batches', label: 'Batch Produksi', icon: Layers },
-  { href: '/produk', label: 'Master Produk', icon: Package },
+  { href: '/produk', label: 'Produk', icon: Package },
   { href: '/perlengkapan', label: 'Perlengkapan', icon: Wrench },
-  { href: '/produk-keluar', label: 'Produk Keluar', icon: Box },
   { href: '/laporan', label: 'Laporan', icon: FileBarChart2 },
 ];
 
@@ -33,13 +30,16 @@ const MOBILE_BOTTOM_ITEMS = [
   { href: '/', label: 'Dashboard', icon: LayoutDashboard },
   { href: '/batches', label: 'Batch', icon: Layers },
   { href: '/produk', label: 'Produk', icon: Package },
-  { href: '/produk-keluar', label: 'Keluar', icon: Box },
+  { href: '/laporan', label: 'Laporan', icon: FileBarChart2 },
 ];
 
 function isNavActive(pathname: string, href: string): boolean {
   if (href === '/') return pathname === '/';
   if (href === '/batches') {
     return pathname.startsWith('/batches') || pathname.startsWith('/batch/');
+  }
+  if (href === '/produk') {
+    return pathname.startsWith('/produk');
   }
   return pathname === href || pathname.startsWith(`${href}/`);
 }
@@ -223,25 +223,6 @@ export function AppShell({
                 );
               })}
             </nav>
-          </div>
-        </div>
-
-        {/* Kartu Aksi Cepat di bawah sidebar (terinspirasi kartu gelap hijau di referensi) */}
-        <div className="p-4">
-          <div className="overflow-hidden rounded-2xl bg-gradient-to-br from-[#0B3D26] via-[#0F5132] to-[#198754] p-4 text-white">
-            <p className="text-sm font-semibold leading-snug">
-              Catat Batch Harian
-            </p>
-            <p className="mt-1 text-xs text-emerald-100/90">
-              Input hasil produksi & material dalam satu layar.
-            </p>
-            <Link
-              href="/batches/baru"
-              className="mt-3 inline-flex min-h-[40px] w-full items-center justify-center gap-1.5 rounded-full bg-white px-4 text-sm font-semibold text-[#0F5132] transition hover:bg-emerald-50"
-            >
-              <Plus className="h-4 w-4" aria-hidden="true" />
-              Catat Produksi
-            </Link>
           </div>
         </div>
       </aside>
