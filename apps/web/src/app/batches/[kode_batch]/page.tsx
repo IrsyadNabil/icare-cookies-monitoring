@@ -3,7 +3,7 @@
 import { FormEvent, useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
-import { AppNav } from '@/components/AppNav';
+import { AppShell } from '@/components/AppShell';
 import { StatusBadge } from '@/components/StatusBadge';
 import {
   type BatchProduksi,
@@ -72,10 +72,8 @@ export default function BatchDetailPage() {
   }
 
   return (
-    <div className="min-h-screen bg-[#F5F7F5]">
-      <AppNav />
-
-      <main className="mx-auto max-w-4xl space-y-6 px-4 py-6 sm:px-6 sm:py-8">
+    <AppShell>
+      <div className="mx-auto max-w-4xl space-y-6">
         <div>
           <Link
             href="/batches"
@@ -403,7 +401,7 @@ export default function BatchDetailPage() {
             </section>
           </>
         )}
-      </main>
-    </div>
+      </div>
+    </AppShell>
   );
 }

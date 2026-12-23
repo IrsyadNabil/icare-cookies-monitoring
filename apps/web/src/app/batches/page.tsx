@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { AppNav } from '@/components/AppNav';
+import { AppShell } from '@/components/AppShell';
 import { StatusBadge } from '@/components/StatusBadge';
 import {
   type BatchProduksi,
@@ -77,10 +77,8 @@ export default function BatchesPage() {
   const totalPerluPerhatian = counts.Expired + counts['Mendekati expired'];
 
   return (
-    <div className="min-h-screen bg-[#F5F7F5]">
-      <AppNav />
-
-      <main className="mx-auto max-w-5xl space-y-6 px-4 py-6 sm:px-6 sm:py-8">
+    <AppShell>
+      <div className="space-y-6">
         {/* Header halaman langsung ke fungsi utama */}
         <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div>
@@ -100,36 +98,39 @@ export default function BatchesPage() {
           </button>
         </div>
 
-        {/* Ringkasan status (satu panel putih tanpa nested cards) */}
         <section
           aria-label="Ringkasan status batch"
-          className="grid grid-cols-2 divide-y divide-zinc-200/80 rounded-3xl border border-zinc-200/80 bg-white sm:grid-cols-4 sm:divide-x sm:divide-y-0"
+          className="grid grid-cols-2 gap-4 sm:grid-cols-4"
         >
-          <div className="p-5">
-            <p className="text-sm font-medium text-emerald-700">Aman</p>
-            <p className="mt-1 text-3xl font-bold tabular-nums text-zinc-900">
+          <div className="rounded-3xl bg-gradient-to-br from-[#0F5132] to-[#198754] p-5 text-white">
+            <p className="text-sm font-medium text-emerald-100">Aman</p>
+            <p className="mt-2 text-3xl font-bold tabular-nums">
               {counts.Aman}
             </p>
+            <p className="mt-1 text-xs text-emerald-100/90">Batch siap jual</p>
           </div>
-          <div className="border-l border-zinc-200/80 p-5 sm:border-l-0">
+          <div className="rounded-3xl border border-zinc-200/80 bg-white p-5">
             <p className="text-sm font-medium text-amber-700">
               Mendekati expired
             </p>
-            <p className="mt-1 text-3xl font-bold tabular-nums text-zinc-900">
+            <p className="mt-2 text-3xl font-bold tabular-nums text-zinc-900">
               {counts['Mendekati expired']}
             </p>
+            <p className="mt-1 text-xs text-zinc-500">Prioritaskan keluar</p>
           </div>
-          <div className="p-5">
+          <div className="rounded-3xl border border-zinc-200/80 bg-white p-5">
             <p className="text-sm font-medium text-rose-700">Expired</p>
-            <p className="mt-1 text-3xl font-bold tabular-nums text-zinc-900">
+            <p className="mt-2 text-3xl font-bold tabular-nums text-zinc-900">
               {counts.Expired}
             </p>
+            <p className="mt-1 text-xs text-zinc-500">Perlu tindak lanjut</p>
           </div>
-          <div className="border-l border-zinc-200/80 p-5 sm:border-l-0">
+          <div className="rounded-3xl border border-zinc-200/80 bg-white p-5">
             <p className="text-sm font-medium text-zinc-600">Habis</p>
-            <p className="mt-1 text-3xl font-bold tabular-nums text-zinc-900">
+            <p className="mt-2 text-3xl font-bold tabular-nums text-zinc-900">
               {counts.Habis}
             </p>
+            <p className="mt-1 text-xs text-zinc-500">Stok sisa 0 pcs</p>
           </div>
         </section>
 
@@ -290,7 +291,7 @@ export default function BatchesPage() {
             <div className="hidden overflow-hidden rounded-3xl border border-zinc-200/80 bg-white md:block">
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-base">
-                  <thead className="border-b border-zinc-200/80 text-sm text-zinc-500">
+                  <thead className="border-b border-zinc-200/80 bg-[#F7FAF8] text-sm text-zinc-600">
                     <tr>
                       <th className="px-6 py-4 font-medium">Kode Batch</th>
                       <th className="px-4 py-4 font-medium">Varian Produk</th>
@@ -352,7 +353,7 @@ export default function BatchesPage() {
             </div>
           </>
         )}
-      </main>
-    </div>
+      </div>
+    </AppShell>
   );
 }
