@@ -1,0 +1,159 @@
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+} from '@nestjs/common';
+import { DemoStore } from '../common/demo-store';
+import { PrismaService } from '../prisma/prisma.service';
+import { BahanBakuController } from './bahan-baku.controller';
+import { BahanBakuService } from './bahan-baku.service';
+
+describe('BahanBakuService & BahanBakuController (A-01 s.d. A-12)', () => {
+  let service: BahanBakuService;
+  let controller: BahanBakuController;
+
+  beforeEach(() => {
+    const prismaMock = { useDemoMode: true } as unknown as PrismaService;
+    const demoStore = new DemoStore();
+    service = new BahanBakuService(prismaMock, demoStore);
+    controller = new BahanBakuController(service);
+  });
+
+  it('A-10: returns monitoring balances matching Contoh Data', async () => {
+    const res = await service.getMonitoring({ referenceDate: '2026-11-23' });
+    expect(res.summary.totalJenis).toBe(5);
+
+    const byKode = new Map(res.items.map((i) => [i.kode_bahan, i]));
+    expect(byKode.get('TPG-01')?.sisa).toBe(17.5);
+    expect(byKode.get('GLA-01')?.sisa).toBe(11);
+    expect(byKode.get('MRG-01')?.sisa).toBe(7.5);
+    expect(byKode.get('TLR-01')?.sisa).toBe(10);
+    expect(byKode.get('CHP-01')?.sisa).toBe(3.5);
+
+    expect(byKode.get('TLR-01')?.expiry_status).toBe('mendekati');
+  });
+
+  it('A-01, A-06, A-08: createMasuk adds stock with lot, sangrai, and expiry', async () => {
+    const created = await service.createMasuk({
+      kode_bahan: 'TPG-01',
+      jumlah: 5.5,
+      tanggal: '2026-11-24',
+      sumber: 'Hasil penepungan KWT',
+      no_lot: 'LOT-24B',
+      tgl_sangrai: '2026-11-23',
+      catatan: 'Kering optimal',
+    });
+
+    expect(created.jumlah).toBe(5.5);
+    expect(created.no_lot).toBe('LOT-24B');
+    expect(created.tgl_sangrai).toBe('2026-11-23');
+
+    const res = await service.getMonitoring();
+    const tepung = res.items.find((i) => i.kode_bahan === 'TPG-01');
+    expect(tepung?.total_masuk).toBe(55.5);
+    expect(tepung?.sisa).toBe(23);
+  });
+
+  it('A-05, R-02, R-10: createPenyesuaian enforces non-negative stock and required alasan', async () => {
+    await expect(
+      service.createPenyesuaian({
+        kode_bahan: 'CHP-01',
+        selisih: -10,
+        alasan: 'Tes negatif',
+      }),
+    ).rejects.toThrow(BadRequestException);
+
+    await expect(
+      service.createPenyesuaian({
+        kode_bahan: 'GLA-01',
+        selisih: -2,
+        alasan: ' ',
+      }),
+    ).rejects.toThrow(BadRequestException);
+
+    const adj = await service.createPenyesuaian({
+      kode_bahan: 'GLA-01',
+      selisih: -7,
+      alasan: 'Susut timbangan gudang',
+    });
+    expect(adj.sisa_baru).toBe(4);
+
+    const res = await service.getMonitoring();
+    const gula = res.items.find((i) => i.kode_bahan === 'GLA-01');
+    expect(gula?.status).toBe('Stok menipis');
+  });
+
+  it('A-07: createMaster creates new item and rejects duplicates', async () => {
+    await expect(
+      service.createMaster({
+        kode_bahan: 'TPG-01',
+        nama_bahan: 'Duplikat',
+        satuan: 'kg',
+        stok_minimum: 5,
+      }),
+    ).rejects.toThrow(ConflictException);
+
+    const created = await service.createMaster({
+      kode_bahan: 'SSB-01',
+      nama_bahan: 'Susu bubuk',
+      satuan: 'kg',
+      stok_minimum: 2,
+    });
+    expect(created.kode_bahan).toBe('SSB-01');
+
+    const detail = await service.getDetail('SSB-01');
+    expect(detail.summary.sisa).toBe(0);
+    expect(detail.summary.status).toBe('Habis');
+  });
+
+  it('R-11: getDetail orders FEFO lots by earliest expiry', async () => {
+    await service.createMasuk({
+      kode_bahan: 'TLR-01',
+      jumlah: 10,
+      tanggal: '2026-11-24',
+      sumber: 'Pembelian baru',
+      tgl_kedaluwarsa: '2027-01-15',
+    });
+
+    const detail = await service.getDetail('TLR-01');
+    expect(detail.fefo_lots).toHaveLength(2);
+    expect(detail.fefo_lots[0].tgl_kedaluwarsa).toBe('2026-11-30');
+    expect(detail.fefo_lots[1].tgl_kedaluwarsa).toBe('2027-01-15');
+  });
+
+  it('E-01: controller enforces role permissions when x-user-role header is present', () => {
+    expect(() =>
+      controller.createMaster(
+        {
+          kode_bahan: 'BHN-99',
+          nama_bahan: 'Tes',
+          satuan: 'kg',
+          stok_minimum: 1,
+        },
+        'PENGURUS',
+      ),
+    ).toThrow(ForbiddenException);
+
+    expect(() =>
+      controller.createPenyesuaian(
+        {
+          kode_bahan: 'TPG-01',
+          selisih: -1,
+          alasan: 'Opname tidak sah',
+        },
+        'OPERATOR',
+      ),
+    ).toThrow(ForbiddenException);
+
+    expect(() =>
+      controller.createMasuk(
+        {
+          kode_bahan: 'TPG-01',
+          jumlah: 5,
+          sumber: 'Pembelian',
+        },
+        'PEMBINA',
+      ),
+    ).toThrow(ForbiddenException);
+  });
+});

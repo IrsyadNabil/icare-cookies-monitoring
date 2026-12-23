@@ -1,0 +1,1095 @@
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { JenisMaterial } from '@prisma/client';
+import { DemoStore } from '../common/demo-store';
+import {
+  calculateDaysRemaining,
+  calculateStockBalance,
+  validateNonNegativeStock,
+} from '../common/stock-rules';
+import { PrismaService } from '../prisma/prisma.service';
+import type {
+  BahanDisplayStatus,
+  BahanLogRecord,
+  BahanMasukRecord,
+  BahanMonitoringItem,
+  BahanNotification,
+  CreateBahanMasukDto,
+  CreateMasterBahanDto,
+  CreatePenyesuaianBahanDto,
+  ExpiryStatus,
+  FefoLotAllocation,
+  PenyesuaianBahanRecord,
+  UpdateMasterBahanDto,
+} from './bahan-baku.dto';
+
+const DEFAULT_EXPIRY_WARNING_DAYS = 10;
+
+@Injectable()
+export class BahanBakuService {
+  private readonly demoLogs: BahanLogRecord[] = [];
+  private nextDemoLogId = 1;
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly demo: DemoStore,
+  ) {}
+
+  private resolveParams(query?: {
+    warningDays?: number;
+    referenceDate?: string;
+  }) {
+    const warningDays =
+      query?.warningDays && Number.isFinite(Number(query.warningDays))
+        ? Math.max(1, Number(query.warningDays))
+        : DEFAULT_EXPIRY_WARNING_DAYS;
+
+    const referenceDate =
+      query?.referenceDate?.trim() ||
+      new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta' }).format(
+        new Date(),
+      );
+
+    return { warningDays, referenceDate };
+  }
+
+  private round2(value: number): number {
+    return Math.round(value * 100) / 100;
+  }
+
+  private getDisplayStatus(
+    sisa: number,
+    stokMinimum: number,
+  ): BahanDisplayStatus {
+    if (sisa <= 0) return 'Habis';
+    if (sisa < stokMinimum) return 'Stok menipis';
+    return 'Aman';
+  }
+
+  private getExpiryStatus(
+    expiryDate: string | null | undefined,
+    warningDays: number,
+    referenceDate: string,
+  ): { status: ExpiryStatus; daysRemaining: number | null } {
+    if (!expiryDate) {
+      return { status: 'tidak_ada', daysRemaining: null };
+    }
+    const daysRemaining = calculateDaysRemaining(expiryDate, referenceDate);
+    if (daysRemaining <= 0) {
+      return { status: 'kedaluwarsa', daysRemaining };
+    }
+    if (daysRemaining <= warningDays) {
+      return { status: 'mendekati', daysRemaining };
+    }
+    return { status: 'aman', daysRemaining };
+  }
+
+  private buildFefoLots(
+    masukList: BahanMasukRecord[],
+    totalConsumedNet: number,
+    warningDays: number,
+    referenceDate: string,
+  ): FefoLotAllocation[] {
+    const sorted = [...masukList].sort((a, b) => {
+      const expA = a.tgl_kedaluwarsa ?? '9999-12-31';
+      const expB = b.tgl_kedaluwarsa ?? '9999-12-31';
+      if (expA !== expB) return expA.localeCompare(expB);
+      if (a.tanggal !== b.tanggal) return a.tanggal.localeCompare(b.tanggal);
+      return a.id - b.id;
+    });
+
+    let remaining = Math.max(0, totalConsumedNet);
+    return sorted.map((lot) => {
+      const used = Math.min(lot.jumlah, remaining);
+      remaining = this.round2(remaining - used);
+      const perkiraanSisa = this.round2(lot.jumlah - used);
+      const expInfo = this.getExpiryStatus(
+        lot.tgl_kedaluwarsa,
+        warningDays,
+        referenceDate,
+      );
+
+      return {
+        id_masuk: lot.id,
+        tanggal_masuk: lot.tanggal,
+        sumber: lot.sumber,
+        no_lot: lot.no_lot ?? null,
+        tgl_sangrai: lot.tgl_sangrai ?? null,
+        tgl_kedaluwarsa: lot.tgl_kedaluwarsa ?? null,
+        jumlah_awal: lot.jumlah,
+        perkiraan_sisa: perkiraanSisa,
+        sisa_hari: expInfo.daysRemaining,
+        expiry_status: expInfo.status,
+      };
+    });
+  }
+
+  private buildNotifications(
+    items: BahanMonitoringItem[],
+  ): BahanNotification[] {
+    const notifications: BahanNotification[] = [];
+
+    for (const row of items) {
+      if (row.status === 'Habis') {
+        notifications.push({
+          id: `habis-${row.kode_bahan}`,
+          kode_bahan: row.kode_bahan,
+          nama_bahan: row.nama_bahan,
+          level: 'kritis',
+          kategori: 'habis',
+          judul: `Stok ${row.nama_bahan} habis`,
+          pesan: `Sisa 0 ${row.satuan} (batas minimum ${row.stok_minimum} ${row.satuan}).`,
+        });
+      } else if (row.status === 'Stok menipis') {
+        notifications.push({
+          id: `menipis-${row.kode_bahan}`,
+          kode_bahan: row.kode_bahan,
+          nama_bahan: row.nama_bahan,
+          level: 'peringatan',
+          kategori: 'stok_menipis',
+          judul: `Stok ${row.nama_bahan} menipis`,
+          pesan: `Sisa ${row.sisa} ${row.satuan} (batas minimum ${row.stok_minimum} ${row.satuan}).`,
+        });
+      }
+
+      if (
+        row.nearest_expiry &&
+        row.sisa > 0 &&
+        (row.expiry_status === 'kedaluwarsa' || row.expiry_status === 'mendekati')
+      ) {
+        const days = row.nearest_expiry_days ?? 0;
+        notifications.push({
+          id: `exp-${row.kode_bahan}`,
+          kode_bahan: row.kode_bahan,
+          nama_bahan: row.nama_bahan,
+          level: row.expiry_status === 'kedaluwarsa' ? 'kritis' : 'peringatan',
+          kategori: 'bahan_kedaluwarsa',
+          judul:
+            row.expiry_status === 'kedaluwarsa'
+              ? `Bahan ${row.nama_bahan} kedaluwarsa`
+              : `Bahan ${row.nama_bahan} mendekati kedaluwarsa`,
+          pesan:
+            days <= 0
+              ? `Tanggal kedaluwarsa ${row.nearest_expiry} telah lewat. Pisahkan lot terkait.`
+              : `Kedaluwarsa dalam ${days} hari (${row.nearest_expiry}). Pakai lebih dulu (FEFO).`,
+        });
+      }
+    }
+
+    return notifications.sort((a, b) => {
+      if (a.level === b.level) return 0;
+      return a.level === 'kritis' ? -1 : 1;
+    });
+  }
+
+  private async loadRawBahanData(): Promise<{
+    masters: Array<{
+      kode_bahan: string;
+      nama_bahan: string;
+      satuan: string;
+      stok_minimum: number;
+    }>;
+    masukList: BahanMasukRecord[];
+    pemakaianList: Array<{
+      id: number;
+      kode_batch: string;
+      tanggal_produksi: string;
+      nama_produk: string;
+      kode_material: string;
+      id_bahan_masuk: number | null;
+      jumlah_terpakai: number;
+      jumlah_rusak: number;
+    }>;
+    penyesuaianList: PenyesuaianBahanRecord[];
+  }> {
+    if (this.prisma.useDemoMode) {
+      return {
+        masters: this.demo.masterBahan.map((m) => ({ ...m })),
+        masukList: this.demo.bahanMasuk.map((r) => ({
+          id: r.id,
+          tanggal: r.tanggal,
+          kode_bahan: r.kode_bahan,
+          jumlah: r.jumlah,
+          sumber: r.sumber,
+          no_lot: r.no_lot ?? null,
+          tgl_sangrai: r.tgl_sangrai ?? null,
+          tgl_kedaluwarsa: r.tgl_kedaluwarsa ?? null,
+          catatan: r.catatan ?? null,
+          dicatat_oleh: r.dicatat_oleh,
+        })),
+        pemakaianList: this.demo.pemakaianMaterial
+          .filter((p) => p.jenis === 'bahan')
+          .map((p) => {
+            const batch = this.demo.batches.find(
+              (b) => b.kode_batch === p.kode_batch,
+            );
+            return {
+              id: p.id,
+              kode_batch: p.kode_batch,
+              tanggal_produksi: batch?.tanggal_produksi ?? '-',
+              nama_produk: batch?.nama_produk ?? '-',
+              kode_material: p.kode_material,
+              id_bahan_masuk: null,
+              jumlah_terpakai: p.jumlah_terpakai,
+              jumlah_rusak: p.jumlah_rusak,
+            };
+          }),
+        penyesuaianList: this.demo.penyesuaianStok
+          .filter((s) => s.jenis_item === 'bahan')
+          .map((s) => ({
+            id: s.id,
+            tanggal: s.tanggal,
+            jenis_item: 'bahan' as const,
+            kode_item: s.kode_item,
+            selisih: s.selisih,
+            alasan: s.alasan,
+            dicatat_oleh: s.dicatat_oleh,
+          })),
+      };
+    }
+
+    const [masters, masukRows, pemakaianRows, penyesuaianRows] =
+      await Promise.all([
+        this.prisma.masterBahan.findMany({ orderBy: { kode_bahan: 'asc' } }),
+        this.prisma.bahanMasuk.findMany({
+          orderBy: [{ tanggal: 'desc' }, { id: 'desc' }],
+        }),
+        this.prisma.pemakaianMaterialBatch.findMany({
+          where: { jenis: JenisMaterial.bahan },
+          include: { batch: { include: { produk: true } } },
+          orderBy: { id: 'desc' },
+        }),
+        this.prisma.penyesuaianStok.findMany({
+          where: { jenis_item: JenisMaterial.bahan },
+          orderBy: [{ tanggal: 'desc' }, { id: 'desc' }],
+        }),
+      ]);
+
+    return {
+      masters: masters.map((m) => ({
+        kode_bahan: m.kode_bahan,
+        nama_bahan: m.nama_bahan,
+        satuan: m.satuan,
+        stok_minimum: Number(m.stok_minimum),
+      })),
+      masukList: masukRows.map((r) => ({
+        id: r.id,
+        tanggal: r.tanggal.toISOString().slice(0, 10),
+        kode_bahan: r.kode_bahan,
+        jumlah: Number(r.jumlah),
+        sumber: r.sumber,
+        no_lot: r.no_lot,
+        tgl_sangrai: r.tgl_sangrai
+          ? r.tgl_sangrai.toISOString().slice(0, 10)
+          : null,
+        tgl_kedaluwarsa: r.tgl_kedaluwarsa
+          ? r.tgl_kedaluwarsa.toISOString().slice(0, 10)
+          : null,
+        catatan: r.catatan,
+        dicatat_oleh: r.dicatat_oleh,
+      })),
+      pemakaianList: pemakaianRows.map((p) => ({
+        id: p.id,
+        kode_batch: p.kode_batch,
+        tanggal_produksi: p.batch.tanggal_produksi.toISOString().slice(0, 10),
+        nama_produk: p.batch.produk.nama_produk,
+        kode_material: p.kode_material,
+        id_bahan_masuk: p.id_bahan_masuk,
+        jumlah_terpakai: Number(p.jumlah_terpakai),
+        jumlah_rusak: Number(p.jumlah_rusak),
+      })),
+      penyesuaianList: penyesuaianRows.map((s) => ({
+        id: s.id,
+        tanggal: s.tanggal.toISOString().slice(0, 10),
+        jenis_item: 'bahan' as const,
+        kode_item: s.kode_item,
+        selisih: Number(s.selisih),
+        alasan: s.alasan,
+        dicatat_oleh: s.dicatat_oleh,
+      })),
+    };
+  }
+
+  private computeSummaryItems(
+    raw: Awaited<ReturnType<BahanBakuService['loadRawBahanData']>>,
+    warningDays: number,
+    referenceDate: string,
+  ): Array<BahanMonitoringItem & { fefo_lots: FefoLotAllocation[] }> {
+    return raw.masters.map((m) => {
+      const masukRows = raw.masukList.filter(
+        (r) => r.kode_bahan === m.kode_bahan,
+      );
+      const pemakaianRows = raw.pemakaianList.filter(
+        (p) => p.kode_material === m.kode_bahan,
+      );
+      const penyesuaianRows = raw.penyesuaianList.filter(
+        (s) => s.kode_item === m.kode_bahan,
+      );
+
+      const totalMasuk = this.round2(
+        masukRows.reduce((acc, r) => acc + r.jumlah, 0),
+      );
+      const totalTerpakai = this.round2(
+        pemakaianRows.reduce((acc, p) => acc + p.jumlah_terpakai, 0),
+      );
+      const totalRusak = this.round2(
+        pemakaianRows.reduce((acc, p) => acc + p.jumlah_rusak, 0),
+      );
+      const totalPenyesuaian = this.round2(
+        penyesuaianRows.reduce((acc, s) => acc + s.selisih, 0),
+      );
+
+      const sisa = calculateStockBalance({
+        totalMasuk,
+        totalTerpakai,
+        totalRusak,
+        totalPenyesuaian,
+      });
+      const status = this.getDisplayStatus(sisa, m.stok_minimum);
+
+      const totalConsumedNet = Math.max(
+        0,
+        totalTerpakai + totalRusak - totalPenyesuaian,
+      );
+      const fefoLots = this.buildFefoLots(
+        masukRows,
+        totalConsumedNet,
+        warningDays,
+        referenceDate,
+      );
+
+      const activeLotWithExpiry = fefoLots.find(
+        (l) => l.perkiraan_sisa > 0 && l.tgl_kedaluwarsa,
+      );
+      const fallbackLotWithExpiry = fefoLots.find((l) => l.tgl_kedaluwarsa);
+      const nearestLot = activeLotWithExpiry ?? fallbackLotWithExpiry ?? null;
+      const nearestExpiry = nearestLot?.tgl_kedaluwarsa ?? null;
+      const expiryInfo = this.getExpiryStatus(
+        nearestExpiry,
+        warningDays,
+        referenceDate,
+      );
+
+      const sortedMasukDesc = [...masukRows].sort(
+        (a, b) => b.tanggal.localeCompare(a.tanggal) || b.id - a.id,
+      );
+      const sortedPenyesuaianDesc = [...penyesuaianRows].sort(
+        (a, b) => b.tanggal.localeCompare(a.tanggal) || b.id - a.id,
+      );
+
+      return {
+        kode_bahan: m.kode_bahan,
+        nama_bahan: m.nama_bahan,
+        satuan: m.satuan,
+        stok_minimum: m.stok_minimum,
+        total_masuk: totalMasuk,
+        total_terpakai: totalTerpakai,
+        total_rusak: totalRusak,
+        total_penyesuaian: totalPenyesuaian,
+        sisa,
+        status,
+        nearest_expiry: nearestExpiry,
+        nearest_expiry_days: expiryInfo.daysRemaining,
+        expiry_status: expiryInfo.status,
+        last_masuk: sortedMasukDesc[0] ?? null,
+        last_penyesuaian: sortedPenyesuaianDesc[0] ?? null,
+        fefo_lots: fefoLots,
+      };
+    });
+  }
+
+  private recordDemoLog(
+    pengguna: number,
+    aksi: string,
+    dataLama: Record<string, unknown> | null,
+    dataBaru: Record<string, unknown> | null,
+  ) {
+    this.demoLogs.unshift({
+      id: this.nextDemoLogId++,
+      waktu: new Date().toISOString(),
+      pengguna,
+      aksi,
+      data_lama: dataLama,
+      data_baru: dataBaru,
+    });
+  }
+
+  /**
+   * A-10, A-04, A-11, A-12: Monitoring stok bahan baku, filter status/search, dan peringatan.
+   */
+  async getMonitoring(filters?: {
+    status?: string;
+    search?: string;
+    warningDays?: number;
+    referenceDate?: string;
+  }) {
+    const { warningDays, referenceDate } = this.resolveParams(filters);
+    const raw = await this.loadRawBahanData();
+    const allItems = this.computeSummaryItems(raw, warningDays, referenceDate);
+
+    const filtered = allItems
+      .filter((item) => {
+        if (filters?.status && filters.status !== 'semua') {
+          const target = filters.status.toLowerCase();
+          if (target === 'menipis' && item.status !== 'Stok menipis') {
+            return false;
+          }
+          if (target === 'habis' && item.status !== 'Habis') {
+            return false;
+          }
+          if (
+            target !== 'menipis' &&
+            target !== 'habis' &&
+            item.status.toLowerCase() !== target
+          ) {
+            return false;
+          }
+        }
+        if (filters?.search?.trim()) {
+          const q = filters.search.trim().toLowerCase();
+          const matched =
+            item.nama_bahan.toLowerCase().includes(q) ||
+            item.kode_bahan.toLowerCase().includes(q);
+          if (!matched) return false;
+        }
+        return true;
+      })
+      .map(({ fefo_lots: _omit, ...item }) => item);
+
+    const notifications = this.buildNotifications(allItems);
+
+    return {
+      mode: this.prisma.useDemoMode ? 'demo' : 'database',
+      referenceDate,
+      warningDays,
+      summary: {
+        totalJenis: allItems.length,
+        stokAman: allItems.filter((i) => i.status === 'Aman').length,
+        stokMenipis: allItems.filter((i) => i.status === 'Stok menipis').length,
+        stokHabis: allItems.filter((i) => i.status === 'Habis').length,
+        mendekatiKedaluwarsa: allItems.filter(
+          (i) => i.sisa > 0 && i.expiry_status === 'mendekati',
+        ).length,
+        sudahKedaluwarsa: allItems.filter(
+          (i) => i.sisa > 0 && i.expiry_status === 'kedaluwarsa',
+        ).length,
+      },
+      items: filtered,
+      notifications,
+    };
+  }
+
+  /**
+   * Detail lengkap satu bahan baku: ringkasan, FEFO lots, riwayat masuk, pemakaian batch, & penyesuaian.
+   */
+  async getDetail(
+    kodeRaw: string,
+    query?: { warningDays?: number; referenceDate?: string },
+  ) {
+    const kode = kodeRaw.trim().toUpperCase();
+    const { warningDays, referenceDate } = this.resolveParams(query);
+    const raw = await this.loadRawBahanData();
+    const items = this.computeSummaryItems(raw, warningDays, referenceDate);
+    const target = items.find((i) => i.kode_bahan === kode);
+    if (!target) {
+      throw new NotFoundException(`Bahan baku ${kode} tidak ditemukan.`);
+    }
+
+    const { fefo_lots, ...summary } = target;
+    const riwayatMasuk = raw.masukList
+      .filter((r) => r.kode_bahan === kode)
+      .sort((a, b) => b.tanggal.localeCompare(a.tanggal) || b.id - a.id);
+    const riwayatPemakaian = raw.pemakaianList
+      .filter((p) => p.kode_material === kode)
+      .sort((a, b) => b.tanggal_produksi.localeCompare(a.tanggal_produksi));
+    const riwayatPenyesuaian = raw.penyesuaianList
+      .filter((s) => s.kode_item === kode)
+      .sort((a, b) => b.tanggal.localeCompare(a.tanggal) || b.id - a.id);
+
+    return {
+      mode: this.prisma.useDemoMode ? 'demo' : 'database',
+      referenceDate,
+      warningDays,
+      summary,
+      fefo_lots,
+      riwayat_masuk: riwayatMasuk,
+      riwayat_pemakaian: riwayatPemakaian,
+      riwayat_penyesuaian: riwayatPenyesuaian,
+    };
+  }
+
+  /**
+   * A-07: Daftar master bahan baku.
+   */
+  async listMaster() {
+    if (this.prisma.useDemoMode) {
+      return this.demo.masterBahan;
+    }
+    const rows = await this.prisma.masterBahan.findMany({
+      orderBy: { kode_bahan: 'asc' },
+    });
+    return rows.map((r) => ({
+      kode_bahan: r.kode_bahan,
+      nama_bahan: r.nama_bahan,
+      satuan: r.satuan,
+      stok_minimum: Number(r.stok_minimum),
+    }));
+  }
+
+  /**
+   * A-07: Tambah master bahan baku baru (Admin).
+   */
+  async createMaster(dto: CreateMasterBahanDto, dicatatOleh = 1) {
+    const kode = dto.kode_bahan?.trim().toUpperCase();
+    const nama = dto.nama_bahan?.trim();
+    const satuan = dto.satuan?.trim();
+    const stokMin = Number(dto.stok_minimum);
+
+    if (!kode || !nama || !satuan) {
+      throw new BadRequestException(
+        'Kode bahan, nama bahan, dan satuan wajib diisi.',
+      );
+    }
+    if (!/^[A-Z0-9-]+$/.test(kode)) {
+      throw new BadRequestException(
+        'Kode bahan hanya boleh berisi huruf, angka, dan tanda hubung (-).',
+      );
+    }
+    if (!Number.isFinite(stokMin) || stokMin < 0) {
+      throw new BadRequestException('Stok minimum harus berupa angka >= 0.');
+    }
+
+    if (this.prisma.useDemoMode) {
+      if (this.demo.masterBahan.some((m) => m.kode_bahan === kode)) {
+        throw new ConflictException(`Kode bahan ${kode} sudah terdaftar.`);
+      }
+      const created = {
+        kode_bahan: kode,
+        nama_bahan: nama,
+        satuan,
+        stok_minimum: this.round2(stokMin),
+      };
+      this.demo.masterBahan.push(created);
+      this.recordDemoLog(dicatatOleh, 'TAMBAH_MASTER_BAHAN', null, created);
+      return created;
+    }
+
+    const existing = await this.prisma.masterBahan.findUnique({
+      where: { kode_bahan: kode },
+    });
+    if (existing) {
+      throw new ConflictException(`Kode bahan ${kode} sudah terdaftar.`);
+    }
+
+    const created = await this.prisma.$transaction(async (tx) => {
+      const row = await tx.masterBahan.create({
+        data: {
+          kode_bahan: kode,
+          nama_bahan: nama,
+          satuan,
+          stok_minimum: this.round2(stokMin),
+        },
+      });
+      await tx.logAktivitas.create({
+        data: {
+          pengguna: dicatatOleh,
+          aksi: 'TAMBAH_MASTER_BAHAN',
+          data_baru: {
+            kode_bahan: kode,
+            nama_bahan: nama,
+            satuan,
+            stok_minimum: this.round2(stokMin),
+          },
+        },
+      });
+      return row;
+    });
+
+    return {
+      kode_bahan: created.kode_bahan,
+      nama_bahan: created.nama_bahan,
+      satuan: created.satuan,
+      stok_minimum: Number(created.stok_minimum),
+    };
+  }
+
+  /**
+   * A-07: Ubah master bahan baku (Admin).
+   */
+  async updateMaster(
+    kodeRaw: string,
+    dto: UpdateMasterBahanDto,
+    dicatatOleh = 1,
+  ) {
+    const kode = kodeRaw.trim().toUpperCase();
+
+    if (dto.stok_minimum !== undefined) {
+      const n = Number(dto.stok_minimum);
+      if (!Number.isFinite(n) || n < 0) {
+        throw new BadRequestException('Stok minimum harus berupa angka >= 0.');
+      }
+    }
+
+    if (this.prisma.useDemoMode) {
+      const target = this.demo.masterBahan.find((m) => m.kode_bahan === kode);
+      if (!target) {
+        throw new NotFoundException(`Bahan baku ${kode} tidak ditemukan.`);
+      }
+      const oldData = { ...target };
+      if (dto.nama_bahan?.trim()) target.nama_bahan = dto.nama_bahan.trim();
+      if (dto.satuan?.trim()) target.satuan = dto.satuan.trim();
+      if (dto.stok_minimum !== undefined) {
+        target.stok_minimum = this.round2(Number(dto.stok_minimum));
+      }
+      this.recordDemoLog(dicatatOleh, 'UBAH_MASTER_BAHAN', oldData, {
+        ...target,
+      });
+      return target;
+    }
+
+    const existing = await this.prisma.masterBahan.findUnique({
+      where: { kode_bahan: kode },
+    });
+    if (!existing) {
+      throw new NotFoundException(`Bahan baku ${kode} tidak ditemukan.`);
+    }
+
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const row = await tx.masterBahan.update({
+        where: { kode_bahan: kode },
+        data: {
+          nama_bahan: dto.nama_bahan?.trim() || existing.nama_bahan,
+          satuan: dto.satuan?.trim() || existing.satuan,
+          stok_minimum:
+            dto.stok_minimum !== undefined
+              ? this.round2(Number(dto.stok_minimum))
+              : existing.stok_minimum,
+        },
+      });
+      await tx.logAktivitas.create({
+        data: {
+          pengguna: dicatatOleh,
+          aksi: 'UBAH_MASTER_BAHAN',
+          data_lama: {
+            kode_bahan: existing.kode_bahan,
+            nama_bahan: existing.nama_bahan,
+            satuan: existing.satuan,
+            stok_minimum: Number(existing.stok_minimum),
+          },
+          data_baru: {
+            kode_bahan: row.kode_bahan,
+            nama_bahan: row.nama_bahan,
+            satuan: row.satuan,
+            stok_minimum: Number(row.stok_minimum),
+          },
+        },
+      });
+      return row;
+    });
+
+    return {
+      kode_bahan: updated.kode_bahan,
+      nama_bahan: updated.nama_bahan,
+      satuan: updated.satuan,
+      stok_minimum: Number(updated.stok_minimum),
+    };
+  }
+
+  /**
+   * A-01, A-06, A-08: Riwayat bahan masuk.
+   */
+  async listMasuk(kodeBahan?: string): Promise<BahanMasukRecord[]> {
+    const filterKode = kodeBahan?.trim().toUpperCase();
+
+    if (this.prisma.useDemoMode) {
+      return [...this.demo.bahanMasuk]
+        .filter((r) => !filterKode || r.kode_bahan === filterKode)
+        .sort((a, b) => b.tanggal.localeCompare(a.tanggal) || b.id - a.id)
+        .map((r) => {
+          const m = this.demo.masterBahan.find(
+            (x) => x.kode_bahan === r.kode_bahan,
+          );
+          return {
+            id: r.id,
+            tanggal: r.tanggal,
+            kode_bahan: r.kode_bahan,
+            nama_bahan: m?.nama_bahan ?? r.kode_bahan,
+            satuan: m?.satuan ?? 'kg',
+            jumlah: r.jumlah,
+            sumber: r.sumber,
+            no_lot: r.no_lot ?? null,
+            tgl_sangrai: r.tgl_sangrai ?? null,
+            tgl_kedaluwarsa: r.tgl_kedaluwarsa ?? null,
+            catatan: r.catatan ?? null,
+            dicatat_oleh: r.dicatat_oleh,
+          };
+        });
+    }
+
+    const rows = await this.prisma.bahanMasuk.findMany({
+      where: filterKode ? { kode_bahan: filterKode } : undefined,
+      include: { masterbahan: true },
+      orderBy: [{ tanggal: 'desc' }, { id: 'desc' }],
+    });
+
+    return rows.map((r) => ({
+      id: r.id,
+      tanggal: r.tanggal.toISOString().slice(0, 10),
+      kode_bahan: r.kode_bahan,
+      nama_bahan: r.masterbahan.nama_bahan,
+      satuan: r.masterbahan.satuan,
+      jumlah: Number(r.jumlah),
+      sumber: r.sumber,
+      no_lot: r.no_lot,
+      tgl_sangrai: r.tgl_sangrai
+        ? r.tgl_sangrai.toISOString().slice(0, 10)
+        : null,
+      tgl_kedaluwarsa: r.tgl_kedaluwarsa
+        ? r.tgl_kedaluwarsa.toISOString().slice(0, 10)
+        : null,
+      catatan: r.catatan,
+      dicatat_oleh: r.dicatat_oleh,
+    }));
+  }
+
+  /**
+   * A-01, A-06, A-08: Catat stok bahan masuk + log aktivitas.
+   */
+  async createMasuk(dto: CreateBahanMasukDto): Promise<BahanMasukRecord> {
+    const kode = dto.kode_bahan?.trim().toUpperCase();
+    const jumlah = Number(dto.jumlah);
+    const sumber = dto.sumber?.trim();
+    const tanggalStr =
+      dto.tanggal?.trim() || new Date().toISOString().slice(0, 10);
+    const dicatatOleh = dto.dicatat_oleh ?? 2;
+
+    if (!kode) {
+      throw new BadRequestException('Kode bahan wajib dipilih.');
+    }
+    if (!Number.isFinite(jumlah) || jumlah <= 0) {
+      throw new BadRequestException('Jumlah masuk harus lebih dari 0.');
+    }
+    if (!sumber) {
+      throw new BadRequestException(
+        'Sumber bahan (pembelian / hasil penepungan) wajib diisi.',
+      );
+    }
+
+    const roundedJumlah = this.round2(jumlah);
+    const noLot = dto.no_lot?.trim() || null;
+    const tglSangrai = dto.tgl_sangrai?.trim() || null;
+    const tglKedaluwarsa = dto.tgl_kedaluwarsa?.trim() || null;
+    const catatan = dto.catatan?.trim() || null;
+
+    if (this.prisma.useDemoMode) {
+      const master = this.demo.masterBahan.find((m) => m.kode_bahan === kode);
+      if (!master) {
+        throw new NotFoundException(`Bahan baku ${kode} tidak ditemukan.`);
+      }
+      const nextId =
+        this.demo.bahanMasuk.reduce((max, r) => Math.max(max, r.id), 0) + 1;
+      const created = {
+        id: nextId,
+        tanggal: tanggalStr,
+        kode_bahan: kode,
+        jumlah: roundedJumlah,
+        sumber,
+        no_lot: noLot,
+        tgl_sangrai: tglSangrai,
+        tgl_kedaluwarsa: tglKedaluwarsa,
+        catatan,
+        dicatat_oleh: dicatatOleh,
+      };
+      this.demo.bahanMasuk.push(created);
+      this.recordDemoLog(dicatatOleh, 'CATAT_BAHAN_MASUK', null, created);
+      return {
+        ...created,
+        nama_bahan: master.nama_bahan,
+        satuan: master.satuan,
+      };
+    }
+
+    const master = await this.prisma.masterBahan.findUnique({
+      where: { kode_bahan: kode },
+    });
+    if (!master) {
+      throw new NotFoundException(`Bahan baku ${kode} tidak ditemukan.`);
+    }
+
+    const created = await this.prisma.$transaction(async (tx) => {
+      const row = await tx.bahanMasuk.create({
+        data: {
+          tanggal: new Date(tanggalStr),
+          kode_bahan: kode,
+          jumlah: roundedJumlah,
+          sumber,
+          no_lot: noLot,
+          tgl_sangrai: tglSangrai ? new Date(tglSangrai) : null,
+          tgl_kedaluwarsa: tglKedaluwarsa ? new Date(tglKedaluwarsa) : null,
+          catatan,
+          dicatat_oleh: dicatatOleh,
+        },
+      });
+      await tx.logAktivitas.create({
+        data: {
+          pengguna: dicatatOleh,
+          aksi: 'CATAT_BAHAN_MASUK',
+          data_baru: {
+            id: row.id,
+            kode_bahan: kode,
+            jumlah: roundedJumlah,
+            sumber,
+            no_lot: noLot,
+            tgl_sangrai: tglSangrai,
+            tgl_kedaluwarsa: tglKedaluwarsa,
+            tanggal: tanggalStr,
+          },
+        },
+      });
+      return row;
+    });
+
+    return {
+      id: created.id,
+      tanggal: created.tanggal.toISOString().slice(0, 10),
+      kode_bahan: created.kode_bahan,
+      nama_bahan: master.nama_bahan,
+      satuan: master.satuan,
+      jumlah: Number(created.jumlah),
+      sumber: created.sumber,
+      no_lot: created.no_lot,
+      tgl_sangrai: created.tgl_sangrai
+        ? created.tgl_sangrai.toISOString().slice(0, 10)
+        : null,
+      tgl_kedaluwarsa: created.tgl_kedaluwarsa
+        ? created.tgl_kedaluwarsa.toISOString().slice(0, 10)
+        : null,
+      catatan: created.catatan,
+      dicatat_oleh: created.dicatat_oleh,
+    };
+  }
+
+  /**
+   * A-05: Daftar penyesuaian stok (opname) bahan baku.
+   */
+  async listPenyesuaian(kodeBahan?: string): Promise<PenyesuaianBahanRecord[]> {
+    const filterKode = kodeBahan?.trim().toUpperCase();
+
+    if (this.prisma.useDemoMode) {
+      return [...this.demo.penyesuaianStok]
+        .filter(
+          (s) =>
+            s.jenis_item === 'bahan' &&
+            (!filterKode || s.kode_item === filterKode),
+        )
+        .sort((a, b) => b.tanggal.localeCompare(a.tanggal) || b.id - a.id)
+        .map((s) => {
+          const m = this.demo.masterBahan.find(
+            (x) => x.kode_bahan === s.kode_item,
+          );
+          return {
+            id: s.id,
+            tanggal: s.tanggal,
+            jenis_item: 'bahan' as const,
+            kode_item: s.kode_item,
+            nama_bahan: m?.nama_bahan ?? s.kode_item,
+            satuan: m?.satuan ?? 'kg',
+            selisih: s.selisih,
+            alasan: s.alasan,
+            dicatat_oleh: s.dicatat_oleh,
+          };
+        });
+    }
+
+    const [rows, masters] = await Promise.all([
+      this.prisma.penyesuaianStok.findMany({
+        where: {
+          jenis_item: JenisMaterial.bahan,
+          ...(filterKode ? { kode_item: filterKode } : {}),
+        },
+        orderBy: [{ tanggal: 'desc' }, { id: 'desc' }],
+      }),
+      this.prisma.masterBahan.findMany(),
+    ]);
+    const masterMap = new Map(masters.map((m) => [m.kode_bahan, m]));
+
+    return rows.map((r) => {
+      const m = masterMap.get(r.kode_item);
+      return {
+        id: r.id,
+        tanggal: r.tanggal.toISOString().slice(0, 10),
+        jenis_item: 'bahan' as const,
+        kode_item: r.kode_item,
+        nama_bahan: m?.nama_bahan ?? r.kode_item,
+        satuan: m?.satuan ?? 'kg',
+        selisih: Number(r.selisih),
+        alasan: r.alasan,
+        dicatat_oleh: r.dicatat_oleh,
+      };
+    });
+  }
+
+  /**
+   * A-05, R-02, R-10: Penyesuaian stok bahan baku (alasan wajib, menolak stok negatif).
+   */
+  async createPenyesuaian(dto: CreatePenyesuaianBahanDto) {
+    const kode = dto.kode_bahan?.trim().toUpperCase();
+    const selisih = Number(dto.selisih);
+    const alasan = dto.alasan?.trim();
+    const tanggalStr =
+      dto.tanggal?.trim() || new Date().toISOString().slice(0, 10);
+    const dicatatOleh = dto.dicatat_oleh ?? 3;
+
+    if (!kode) {
+      throw new BadRequestException('Kode bahan wajib dipilih.');
+    }
+    if (!Number.isFinite(selisih) || selisih === 0) {
+      throw new BadRequestException('Selisih penyesuaian tidak boleh 0.');
+    }
+    if (!alasan || alasan.length < 3) {
+      throw new BadRequestException(
+        'Alasan penyesuaian wajib diisi (minimal 3 karakter).',
+      );
+    }
+
+    const roundedSelisih = this.round2(selisih);
+    const monitoring = await this.getMonitoring();
+    const currentItem = monitoring.items.find((i) => i.kode_bahan === kode);
+    if (!currentItem) {
+      throw new NotFoundException(`Bahan baku ${kode} tidak ditemukan.`);
+    }
+
+    const check = validateNonNegativeStock(currentItem.sisa, roundedSelisih);
+    if (!check.valid) {
+      throw new BadRequestException(check.message);
+    }
+
+    if (this.prisma.useDemoMode) {
+      const created = {
+        id: this.demo.nextPenyesuaianId++,
+        tanggal: tanggalStr,
+        jenis_item: 'bahan' as const,
+        kode_item: kode,
+        selisih: roundedSelisih,
+        alasan,
+        dicatat_oleh: dicatatOleh,
+      };
+      this.demo.penyesuaianStok.push(created);
+      this.recordDemoLog(
+        dicatatOleh,
+        'PENYESUAIAN_STOK',
+        { kode_item: kode, sisa: currentItem.sisa },
+        {
+          kode_item: kode,
+          selisih: roundedSelisih,
+          sisa: check.nextBalance,
+          alasan,
+        },
+      );
+      return {
+        ...created,
+        nama_bahan: currentItem.nama_bahan,
+        satuan: currentItem.satuan,
+        sisa_baru: check.nextBalance,
+      };
+    }
+
+    const created = await this.prisma.$transaction(async (tx) => {
+      const row = await tx.penyesuaianStok.create({
+        data: {
+          tanggal: new Date(tanggalStr),
+          jenis_item: JenisMaterial.bahan,
+          kode_item: kode,
+          selisih: roundedSelisih,
+          alasan,
+          dicatat_oleh: dicatatOleh,
+        },
+      });
+      await tx.logAktivitas.create({
+        data: {
+          pengguna: dicatatOleh,
+          aksi: 'PENYESUAIAN_STOK',
+          data_lama: { kode_item: kode, sisa: currentItem.sisa },
+          data_baru: {
+            kode_item: kode,
+            selisih: roundedSelisih,
+            sisa: check.nextBalance,
+            alasan,
+          },
+        },
+      });
+      return row;
+    });
+
+    return {
+      id: created.id,
+      tanggal: created.tanggal.toISOString().slice(0, 10),
+      jenis_item: 'bahan' as const,
+      kode_item: created.kode_item,
+      nama_bahan: currentItem.nama_bahan,
+      satuan: currentItem.satuan,
+      selisih: Number(created.selisih),
+      alasan: created.alasan,
+      dicatat_oleh: created.dicatat_oleh,
+      sisa_baru: check.nextBalance,
+    };
+  }
+
+  /**
+   * A-02, A-09: Riwayat pemakaian bahan baku per batch produksi.
+   */
+  async listRiwayatPemakaian(kodeBahan?: string) {
+    const filterKode = kodeBahan?.trim().toUpperCase();
+    const raw = await this.loadRawBahanData();
+    const masterMap = new Map(raw.masters.map((m) => [m.kode_bahan, m]));
+
+    return raw.pemakaianList
+      .filter((p) => !filterKode || p.kode_material === filterKode)
+      .map((p) => {
+        const m = masterMap.get(p.kode_material);
+        return {
+          ...p,
+          nama_bahan: m?.nama_bahan ?? p.kode_material,
+          satuan: m?.satuan ?? 'kg',
+        };
+      })
+      .sort((a, b) => b.tanggal_produksi.localeCompare(a.tanggal_produksi));
+  }
+
+  /**
+   * E-04 & R-10: Riwayat perubahan (LogAktivitas) untuk modul bahan baku.
+   */
+  async listLogAktivitas(): Promise<BahanLogRecord[]> {
+    if (this.prisma.useDemoMode) {
+      return this.demoLogs;
+    }
+
+    const rows = await this.prisma.logAktivitas.findMany({
+      where: {
+        aksi: {
+          in: [
+            'TAMBAH_MASTER_BAHAN',
+            'UBAH_MASTER_BAHAN',
+            'CATAT_BAHAN_MASUK',
+            'PENYESUAIAN_STOK',
+          ],
+        },
+      },
+      orderBy: { waktu: 'desc' },
+      take: 100,
+    });
+
+    return rows.map((r) => ({
+      id: r.id,
+      waktu: r.waktu.toISOString(),
+      pengguna: r.pengguna,
+      aksi: r.aksi,
+      data_lama: (r.data_lama as Record<string, unknown> | null) ?? null,
+      data_baru: (r.data_baru as Record<string, unknown> | null) ?? null,
+    }));
+  }
+}

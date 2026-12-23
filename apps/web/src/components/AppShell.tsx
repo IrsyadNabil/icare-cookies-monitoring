@@ -8,15 +8,14 @@ import { PERAN_LABELS, type PeranType } from '@cookies/shared';
 import {
   ArrowUpRight,
   Bell,
-  Box,
   FileBarChart2,
   LayoutDashboard,
   Layers,
   LogOut,
   Menu,
   Package,
-  Plus,
   Search,
+  Tags,
   Wrench,
   X,
   type LucideIcon,
@@ -49,6 +48,13 @@ const NAV_ITEMS: NavItem[] = [
     icon: LayoutDashboard,
     roles: ALL_ROLES,
   },
+    {
+    href: '/bahan-baku',
+    label: 'Bahan Baku',
+    mobileLabel: 'Bahan',
+    icon: Package,
+    roles: ALL_ROLES,
+  },
   {
     href: '/batches',
     label: 'Batch Produksi',
@@ -64,10 +70,17 @@ const NAV_ITEMS: NavItem[] = [
     roles: ALL_ROLES,
   },
   {
-    href: '/produk-keluar',
-    label: 'Produk Keluar',
-    mobileLabel: 'Keluar',
-    icon: Box,
+    href: '/kemasan-label',
+    label: 'Kemasan & Label',
+    mobileLabel: 'Kemasan',
+    icon: Tags,
+    roles: ALL_ROLES,
+  },
+  {
+    href: '/produk',
+    label: 'Produk',
+    mobileLabel: 'Produk',
+    icon: Package,
     roles: PRODUCTION_ROLES,
   },
   {
@@ -77,19 +90,15 @@ const NAV_ITEMS: NavItem[] = [
     icon: FileBarChart2,
     roles: REPORT_ROLES,
   },
-  {
-    href: '/produk',
-    label: 'Master Produk',
-    mobileLabel: 'Produk',
-    icon: Package,
-    roles: ['ADMIN'],
-  },
 ];
 
 function isNavActive(pathname: string, href: string): boolean {
   if (href === '/') return pathname === '/';
   if (href === '/batches') {
     return pathname.startsWith('/batches') || pathname.startsWith('/batch/');
+  }
+  if (href === '/produk') {
+    return pathname.startsWith('/produk');
   }
   return pathname === href || pathname.startsWith(`${href}/`);
 }
@@ -251,10 +260,6 @@ function AppShellContent({
     [visibleNavItems],
   );
 
-  const canCreateBatch = Boolean(
-    user && PRODUCTION_ROLES.includes(user.peran),
-  );
-
   const loadNotifications = async () => {
     setNotifLoading(true);
     setNotifError(null);
@@ -311,7 +316,11 @@ function AppShellContent({
       router.push(`/batches/${encodeURIComponent(upper)}`);
       return;
     }
-    if (q.toLowerCase().includes('produk') && user?.peran === 'ADMIN') {
+    if (
+      q.toLowerCase().includes('produk') &&
+      user &&
+      PRODUCTION_ROLES.includes(user.peran)
+    ) {
       router.push('/produk');
       return;
     }
@@ -427,28 +436,10 @@ function AppShellContent({
           </div>
         </div>
 
-        {/* Bagian bawah sidebar: Catat Produksi (khusus peran produksi) + Info akun & Keluar untuk mobile */}
-        <div className="space-y-3 border-t border-zinc-100 p-4">
-          {canCreateBatch && (
-            <div className="overflow-hidden rounded-2xl bg-gradient-to-br from-[#0B3D26] via-[#0F5132] to-[#198754] p-4 text-white">
-              <p className="text-[16px] font-semibold leading-snug">
-                Catat Batch Harian
-              </p>
-              <p className="mt-1 text-[14px] leading-snug text-emerald-100/95">
-                Input hasil produksi &amp; material dalam satu layar.
-              </p>
-              <Link
-                href="/batches/baru"
-                className="mt-3 inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-full bg-white px-4 text-[16px] font-semibold text-[#0F5132] transition hover:bg-emerald-50"
-              >
-                <Plus className="h-5 w-5" aria-hidden="true" />
-                Catat Produksi
-              </Link>
-            </div>
-          )}
-
-          {user && (
-            <div className="rounded-2xl border border-zinc-200/80 bg-[#F4F6F5] p-3 lg:hidden">
+        {/* Info akun & Keluar khusus mobile */}
+        {user && (
+          <div className="border-t border-zinc-100 p-4 lg:hidden">
+            <div className="rounded-2xl border border-zinc-200/80 bg-[#F4F6F5] p-3">
               <p className="truncate text-[16px] font-semibold text-[#1D1D1F]">
                 {user.nama}
               </p>
@@ -467,15 +458,15 @@ function AppShellContent({
                 Keluar
               </Button>
             </div>
-          )}
-        </div>
+          </div>
+        )}
       </aside>
 
       {/* Area Konten Utama */}
       <div className="flex min-h-screen flex-col lg:pl-64">
         {/* Topbar */}
         <header className="sticky top-0 z-30 border-b border-zinc-200/70 bg-white/95 backdrop-blur-xs">
-          <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
+          <div className="mx-auto flex max-w-[1600px] items-center justify-between gap-3 px-4 py-3 sm:px-6">
             <div className="flex min-w-0 flex-1 items-center gap-3">
               <button
                 type="button"
@@ -486,23 +477,25 @@ function AppShellContent({
                 <Menu className="h-5 w-5" aria-hidden="true" />
               </button>
 
-              <form
-                onSubmit={handleSearchSubmit}
-                className="relative hidden w-full max-w-sm sm:block"
-              >
-                <Search
-                  className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400"
-                  aria-hidden="true"
-                />
-                <input
-                  type="search"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Cari kode batch (mis. CKJ-261116-01)..."
-                  aria-label="Cari kode batch"
-                  className="min-h-[44px] w-full rounded-full border border-zinc-200/80 bg-[#F4F6F5] pl-10 pr-4 text-[16px] text-zinc-900 placeholder:text-zinc-500 focus:border-emerald-600 focus:bg-white focus:outline-none"
-                />
-              </form>
+              {!['/bahan-baku', '/kemasan-label'].includes(pathname) && (
+                <form
+                  onSubmit={handleSearchSubmit}
+                  className="relative hidden w-full max-w-sm sm:block"
+                >
+                  <Search
+                    className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400"
+                    aria-hidden="true"
+                  />
+                  <input
+                    type="search"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder="Cari kode batch (mis. CKJ-261116-01)..."
+                    aria-label="Cari kode batch"
+                    className="min-h-[44px] w-full rounded-full border border-zinc-200/80 bg-[#F4F6F5] pl-10 pr-4 text-[16px] text-zinc-900 placeholder:text-zinc-500 focus:border-emerald-600 focus:bg-white focus:outline-none"
+                  />
+                </form>
+              )}
             </div>
 
             <div className="flex items-center gap-2 sm:gap-3">
@@ -661,7 +654,7 @@ function AppShellContent({
                 </div>
               )}
 
-              {/* Badge peran ringkas di layar medium/desktop atau tombol Keluar */}
+              {/* Tombol Keluar */}
               <Button
                 type="button"
                 variant="secondary"
@@ -679,7 +672,7 @@ function AppShellContent({
         </header>
 
         {/* Konten halaman */}
-        <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 pb-24 sm:px-6 sm:py-7 lg:pb-10">
+        <main className="mx-auto w-full max-w-[1600px] flex-1 px-4 py-6 pb-24 sm:px-6 sm:py-7 lg:pb-10">
           {children}
         </main>
       </div>

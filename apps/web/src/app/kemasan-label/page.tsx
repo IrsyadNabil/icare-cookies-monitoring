@@ -1,6 +1,8 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
+import { AppShell } from '@/components/AppShell';
+import { useSessionQuery } from '@/features/auth';
 import { ambilData, kirimData, hariIni } from './api';
 import Riwayat from './riwayat';
 
@@ -47,7 +49,9 @@ const CARD_SHADOW =
   'shadow-[0_4px_16px_-2px_rgba(23,43,39,0.09),0_1px_4px_-1px_rgba(23,43,39,0.05)]';
 
 export default function KemasanLabelPage() {
-  const [role, setRole] = useState<UserRole>('PENGURUS');
+  // Peran diambil dari akun yang sedang login
+  const { data: user } = useSessionQuery();
+  const role: UserRole = user?.peran ?? 'PEMBINA';
   const [items, setItems] = useState<StockItem[]>([]);
   const [batches, setBatches] = useState<BatchReconciliation[]>([]);
   const [search, setSearch] = useState('');
@@ -58,7 +62,6 @@ export default function KemasanLabelPage() {
   const [tampilSemua, setTampilSemua] = useState(false);
   const [riwayatItem, setRiwayatItem] = useState<StockItem | null>(null);
   const [drawer, setDrawer] = useState<DrawerMode>(null);
-  const [mobileNavOpen, setMobileNavOpen] = useState(false);
 
   // Form states
   const [selectedKode, setSelectedKode] = useState('');
@@ -246,129 +249,10 @@ export default function KemasanLabelPage() {
   }
 
   return (
-    <div className="min-h-screen bg-[#F5F7F5] text-[#172B27] font-sans antialiased flex">
-      {/* SIDEBAR (#075B46) */}
-      <aside
-        className={`fixed inset-y-0 left-0 z-30 w-64 shrink-0 bg-[#075B46] text-white flex flex-col justify-between p-4 transition-transform duration-200 lg:static lg:translate-x-0 ${
-          mobileNavOpen ? 'translate-x-0' : '-translate-x-full'
-        }`}
-      >
-        <div>
-          <div className="flex items-center justify-between px-2 py-2 mb-6">
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-[#E8F5F0] text-[#075B46] flex items-center justify-center font-bold text-sm shrink-0">
-                JJ
-              </div>
-              <div className="leading-tight">
-                <div className="text-base font-bold text-white">Jagung Jaya</div>
-                <div className="text-xs text-white/75">Koperasi · ICARE BRMP</div>
-              </div>
-            </div>
-            <button
-              onClick={() => setMobileNavOpen(false)}
-              className="lg:hidden text-base text-white/80 px-2 py-1"
-            >
-              ✕
-            </button>
-          </div>
+    <AppShell>
+      <div className="flex flex-col gap-6 text-[#172B27]">
+          <h1 className="text-3xl font-bold tracking-tight">Kemasan &amp; Label</h1>
 
-          <nav aria-label="Navigasi utama" className="flex flex-col gap-5">
-            <div>
-              <div className="px-3 mb-1.5 text-xs font-semibold uppercase tracking-wider text-white/75">
-                Ikhtisar
-              </div>
-              <button className="w-full text-left flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-base font-medium text-white/85 hover:bg-white/10 hover:text-white transition-colors">
-                Dashboard
-              </button>
-            </div>
-
-            <div>
-              <div className="px-3 mb-1.5 text-xs font-semibold uppercase tracking-wider text-white/75">
-                Inventaris
-              </div>
-              <div className="flex flex-col gap-1">
-                <button className="w-full text-left flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-base font-medium text-white/85 hover:bg-white/10 hover:text-white transition-colors">
-                  Bahan Baku
-                </button>
-                <button
-                  aria-current="page"
-                  className="w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-base font-semibold bg-white/15 text-white ring-1 ring-white/15"
-                >
-                  <span>Kemasan &amp; Label</span>
-                  <span className="w-2 h-2 rounded-full bg-[#F5BD28]" />
-                </button>
-                <button className="w-full text-left flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-base font-medium text-white/85 hover:bg-white/10 hover:text-white transition-colors">
-                  Perlengkapan
-                </button>
-              </div>
-            </div>
-
-            <div>
-              <div className="px-3 mb-1.5 text-xs font-semibold uppercase tracking-wider text-white/75">
-                Produksi
-              </div>
-              <div className="flex flex-col gap-1">
-                <button className="w-full text-left flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-base font-medium text-white/85 hover:bg-white/10 hover:text-white transition-colors">
-                  Batch Produksi
-                </button>
-                <button className="w-full text-left flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-base font-medium text-white/85 hover:bg-white/10 hover:text-white transition-colors">
-                  Produk Keluar
-                </button>
-                <button className="w-full text-left flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-base font-medium text-white/85 hover:bg-white/10 hover:text-white transition-colors">
-                  Laporan
-                </button>
-              </div>
-            </div>
-          </nav>
-        </div>
-
-        <div className="rounded-xl bg-white/10 border border-white/10 p-3 flex items-center gap-3">
-          <div className="w-9 h-9 rounded-full bg-white text-[#075B46] font-bold text-sm flex items-center justify-center shrink-0">
-            DL
-          </div>
-          <div className="min-w-0 leading-tight">
-            <div className="text-sm font-semibold text-white truncate">Dewi Lestari</div>
-            <div className="text-xs text-white/85 truncate">{role} · KWT Dahlia</div>
-          </div>
-        </div>
-      </aside>
-
-      {/* MAIN CONTENT */}
-      <div className="flex-1 flex flex-col min-w-0">
-        <header className="px-4 sm:px-8 h-16 flex items-center justify-between border-b border-[#E1E8E4] bg-white sticky top-0 z-20">
-          <div className="flex items-center gap-3">
-            <button
-              onClick={() => setMobileNavOpen(true)}
-              aria-label="Buka menu"
-              className="lg:hidden w-11 h-11 flex items-center justify-center rounded-lg border border-[#E1E8E4]"
-            >
-              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
-                <path d="M4 6h16M4 12h16M4 18h16" />
-              </svg>
-            </button>
-            <h1 className="text-xl font-bold tracking-tight text-[#172B27]">
-              Kemasan &amp; Label
-            </h1>
-          </div>
-
-          <div className="flex items-center gap-3">
-            <span className="hidden md:inline text-base font-medium text-[#556B65]">
-              23 Nov 2026
-            </span>
-            <select
-              value={role}
-              onChange={(e) => setRole(e.target.value as UserRole)}
-              className="text-base bg-[#F5F7F5] border border-[#E1E8E4] rounded-xl px-3 py-1.5 font-medium text-[#172B27]"
-            >
-              <option value="ADMIN">Admin</option>
-              <option value="PENGURUS">Pengurus</option>
-              <option value="OPERATOR">Operator</option>
-              <option value="PEMBINA">Pembina</option>
-            </select>
-          </div>
-        </header>
-
-        <main className="flex-1 px-4 sm:px-8 py-7 flex flex-col gap-6 w-full">
           {toast && (
             <div
               className={`px-4 py-3 rounded-xl text-base font-medium flex items-center justify-between border ${
@@ -431,15 +315,12 @@ export default function KemasanLabelPage() {
                         <strong className="tabular-nums">{b.label_terpakai}</strong> (selisih{' '}
                         <strong className="tabular-nums">{diff}</strong>).
                       </div>
-                      {canAdjust && (
-                        <button
-                          type="button"
-                          onClick={() => openDrawer('opname', b.kode_kemasan ?? undefined)}
-                          className="px-4 py-2 rounded-xl bg-white border border-[#172B27]/25 text-[#172B27] text-base font-semibold hover:bg-[#F5F7F5] transition-colors shrink-0 self-start sm:self-auto"
-                        >
-                          Hitung Ulang
-                        </button>
-                      )}
+                      <a
+                        href={`/batches/${encodeURIComponent(b.kode_batch)}`}
+                        className="px-4 py-2 rounded-xl bg-white border border-[#172B27]/25 text-[#172B27] text-base font-semibold hover:bg-[#F5F7F5] transition-colors shrink-0 self-start sm:self-auto"
+                      >
+                        Lihat Batch
+                      </a>
                     </div>
                   );
                 })}
@@ -722,12 +603,10 @@ export default function KemasanLabelPage() {
               )}
             </div>
           </section>
-        </main>
-      </div>
 
       {/* SLIDE-OVER DRAWER */}
       {drawer && (
-        <div className="fixed inset-0 z-40 flex justify-end bg-black/25 backdrop-blur-[1px]">
+        <div className="fixed inset-0 z-[60] flex justify-end bg-black/25 backdrop-blur-[1px]">
           <div className="w-full max-w-md bg-white h-full shadow-2xl flex flex-col rounded-l-2xl">
             <div className="px-6 py-4 border-b border-[#E1E8E4] flex items-center justify-between">
               <h2 className="text-lg font-bold text-[#172B27]">
@@ -928,6 +807,7 @@ export default function KemasanLabelPage() {
       )}
 
       {riwayatItem && <Riwayat item={riwayatItem} onClose={() => setRiwayatItem(null)} />}
-    </div>
+      </div>
+    </AppShell>
   );
 }
