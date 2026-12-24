@@ -4,16 +4,16 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { JenisMaterial } from '@prisma/client';
+import { JenisMaterial, Prisma } from '@prisma/client';
 import { DemoStore } from '../common/demo-store';
 import {
   calculateDaysRemaining,
   calculateStockBalance,
+  getStockStatus,
   validateNonNegativeStock,
 } from '../common/stock-rules';
 import { PrismaService } from '../prisma/prisma.service';
 import type {
-  BahanDisplayStatus,
   BahanLogRecord,
   BahanMasukRecord,
   BahanMonitoringItem,
@@ -59,15 +59,6 @@ export class BahanBakuService {
 
   private round2(value: number): number {
     return Math.round(value * 100) / 100;
-  }
-
-  private getDisplayStatus(
-    sisa: number,
-    stokMinimum: number,
-  ): BahanDisplayStatus {
-    if (sisa <= 0) return 'Habis';
-    if (sisa < stokMinimum) return 'Stok menipis';
-    return 'Aman';
   }
 
   private getExpiryStatus(
@@ -349,7 +340,7 @@ export class BahanBakuService {
         totalRusak,
         totalPenyesuaian,
       });
-      const status = this.getDisplayStatus(sisa, m.stok_minimum);
+      const status = getStockStatus(sisa, m.stok_minimum);
 
       const totalConsumedNet = Math.max(
         0,
@@ -699,6 +690,85 @@ export class BahanBakuService {
     };
   }
 
+  async deleteMaster(kodeRaw: string, dicatatOleh = 1) {
+    const kode = kodeRaw.trim().toUpperCase();
+
+    if (this.prisma.useDemoMode) {
+      const index = this.demo.masterBahan.findIndex(
+        (m) => m.kode_bahan === kode,
+      );
+      if (index < 0) {
+        throw new NotFoundException(`Bahan baku ${kode} tidak ditemukan.`);
+      }
+      const hasRelations =
+        this.demo.bahanMasuk.some((r) => r.kode_bahan === kode) ||
+        this.demo.pemakaianMaterial.some(
+          (p) => p.jenis === 'bahan' && p.kode_material === kode,
+        ) ||
+        this.demo.penyesuaianStok.some(
+          (s) => s.jenis_item === 'bahan' && s.kode_item === kode,
+        );
+      if (hasRelations) {
+        throw new ConflictException(
+          `Master bahan ${kode} tidak dapat dihapus karena masih memiliki riwayat stok atau pemakaian.`,
+        );
+      }
+      const [deleted] = this.demo.masterBahan.splice(index, 1);
+      this.recordDemoLog(
+        dicatatOleh,
+        'HAPUS_MASTER_BAHAN',
+        {
+          kode_bahan: deleted.kode_bahan,
+          nama_bahan: deleted.nama_bahan,
+          satuan: deleted.satuan,
+          stok_minimum: deleted.stok_minimum,
+        },
+        null,
+      );
+      return { kode_bahan: kode, deleted: true };
+    }
+
+    return this.prisma.$transaction(
+      async (tx) => {
+        const existing = await tx.masterBahan.findUnique({
+          where: { kode_bahan: kode },
+        });
+        if (!existing) {
+          throw new NotFoundException(`Bahan baku ${kode} tidak ditemukan.`);
+        }
+
+        const [masuk, pemakaian, penyesuaian] = await Promise.all([
+          tx.bahanMasuk.count({ where: { kode_bahan: kode } }),
+          tx.pemakaianMaterialBatch.count({
+            where: { jenis: JenisMaterial.bahan, kode_material: kode },
+          }),
+          tx.penyesuaianStok.count({
+            where: { jenis_item: JenisMaterial.bahan, kode_item: kode },
+          }),
+        ]);
+        if (masuk + pemakaian + penyesuaian > 0) {
+          throw new ConflictException(
+            `Master bahan ${kode} tidak dapat dihapus karena masih memiliki riwayat stok atau pemakaian.`,
+          );
+        }
+
+        await tx.masterBahan.delete({ where: { kode_bahan: kode } });
+        await tx.logAktivitas.create({
+          data: {
+            pengguna: dicatatOleh,
+            aksi: 'HAPUS_MASTER_BAHAN',
+            data_lama: {
+              kode_bahan: existing.kode_bahan,
+              nama_bahan: existing.nama_bahan,
+            },
+          },
+        });
+        return { kode_bahan: kode, deleted: true };
+      },
+      { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+    );
+  }
+
   /**
    * A-01, A-06, A-08: Riwayat bahan masuk.
    */
@@ -873,6 +943,109 @@ export class BahanBakuService {
     };
   }
 
+  async deleteMasuk(id: number, dicatatOleh = 1) {
+    if (this.prisma.useDemoMode) {
+      const index = this.demo.bahanMasuk.findIndex((r) => r.id === id);
+      if (index < 0) {
+        throw new NotFoundException(`Catatan bahan masuk #${id} tidak ditemukan.`);
+      }
+      const existing = this.demo.bahanMasuk[index];
+      if (
+        this.demo.pemakaianMaterial.some(
+          (p) => p.jenis === 'bahan' && p.id_bahan_masuk === id,
+        )
+      ) {
+        throw new ConflictException(
+          `Catatan bahan masuk #${id} tidak dapat dihapus karena sudah dipakai pada batch produksi.`,
+        );
+      }
+      const item = (await this.getMonitoring()).items.find(
+        (row) => row.kode_bahan === existing.kode_bahan,
+      );
+      if (!item || this.round2(item.sisa - existing.jumlah) < 0) {
+        throw new ConflictException(
+          `Catatan bahan masuk #${id} tidak dapat dihapus karena akan membuat stok ${existing.kode_bahan} menjadi minus.`,
+        );
+      }
+      this.demo.bahanMasuk.splice(index, 1);
+      this.recordDemoLog(
+        dicatatOleh,
+        'HAPUS_BAHAN_MASUK',
+        {
+          id,
+          kode_bahan: existing.kode_bahan,
+          jumlah: existing.jumlah,
+        },
+        null,
+      );
+      return { id, deleted: true };
+    }
+
+    return this.prisma.$transaction(
+      async (tx) => {
+        const existing = await tx.bahanMasuk.findUnique({ where: { id } });
+        if (!existing) {
+          throw new NotFoundException(`Catatan bahan masuk #${id} tidak ditemukan.`);
+        }
+        const linkedUsage = await tx.pemakaianMaterialBatch.count({
+          where: { id_bahan_masuk: id },
+        });
+        if (linkedUsage > 0) {
+          throw new ConflictException(
+            `Catatan bahan masuk #${id} tidak dapat dihapus karena sudah dipakai pada batch produksi.`,
+          );
+        }
+
+        const [masuk, pemakaian, penyesuaian] = await Promise.all([
+          tx.bahanMasuk.aggregate({
+            where: { kode_bahan: existing.kode_bahan },
+            _sum: { jumlah: true },
+          }),
+          tx.pemakaianMaterialBatch.aggregate({
+            where: {
+              jenis: JenisMaterial.bahan,
+              kode_material: existing.kode_bahan,
+            },
+            _sum: { jumlah_terpakai: true, jumlah_rusak: true },
+          }),
+          tx.penyesuaianStok.aggregate({
+            where: {
+              jenis_item: JenisMaterial.bahan,
+              kode_item: existing.kode_bahan,
+            },
+            _sum: { selisih: true },
+          }),
+        ]);
+        const sisa = calculateStockBalance({
+          totalMasuk: Number(masuk._sum.jumlah ?? 0) - Number(existing.jumlah),
+          totalTerpakai: Number(pemakaian._sum.jumlah_terpakai ?? 0),
+          totalRusak: Number(pemakaian._sum.jumlah_rusak ?? 0),
+          totalPenyesuaian: Number(penyesuaian._sum.selisih ?? 0),
+        });
+        if (sisa < 0) {
+          throw new ConflictException(
+            `Catatan bahan masuk #${id} tidak dapat dihapus karena akan membuat stok ${existing.kode_bahan} menjadi minus.`,
+          );
+        }
+
+        await tx.bahanMasuk.delete({ where: { id } });
+        await tx.logAktivitas.create({
+          data: {
+            pengguna: dicatatOleh,
+            aksi: 'HAPUS_BAHAN_MASUK',
+            data_lama: {
+              id,
+              kode_bahan: existing.kode_bahan,
+              jumlah: Number(existing.jumlah),
+            },
+          },
+        });
+        return { id, deleted: true };
+      },
+      { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+    );
+  }
+
   /**
    * A-05: Daftar penyesuaian stok (opname) bahan baku.
    */
@@ -1039,6 +1212,99 @@ export class BahanBakuService {
     };
   }
 
+  async deletePenyesuaian(id: number, dicatatOleh = 1) {
+    if (this.prisma.useDemoMode) {
+      const index = this.demo.penyesuaianStok.findIndex(
+        (s) => s.id === id && s.jenis_item === 'bahan',
+      );
+      if (index < 0) {
+        throw new NotFoundException(`Penyesuaian stok #${id} tidak ditemukan.`);
+      }
+      const existing = this.demo.penyesuaianStok[index];
+      const item = (await this.getMonitoring()).items.find(
+        (row) => row.kode_bahan === existing.kode_item,
+      );
+      if (!item || this.round2(item.sisa - existing.selisih) < 0) {
+        throw new ConflictException(
+          `Penyesuaian stok #${id} tidak dapat dihapus karena akan membuat stok ${existing.kode_item} menjadi minus.`,
+        );
+      }
+      this.demo.penyesuaianStok.splice(index, 1);
+      this.recordDemoLog(
+        dicatatOleh,
+        'HAPUS_PENYESUAIAN_STOK',
+        {
+          id,
+          kode_item: existing.kode_item,
+          selisih: existing.selisih,
+          alasan: existing.alasan,
+        },
+        null,
+      );
+      return { id, deleted: true };
+    }
+
+    return this.prisma.$transaction(
+      async (tx) => {
+        const existing = await tx.penyesuaianStok.findFirst({
+          where: { id, jenis_item: JenisMaterial.bahan },
+        });
+        if (!existing) {
+          throw new NotFoundException(`Penyesuaian stok #${id} tidak ditemukan.`);
+        }
+
+        const [masuk, pemakaian, penyesuaian] = await Promise.all([
+          tx.bahanMasuk.aggregate({
+            where: { kode_bahan: existing.kode_item },
+            _sum: { jumlah: true },
+          }),
+          tx.pemakaianMaterialBatch.aggregate({
+            where: {
+              jenis: JenisMaterial.bahan,
+              kode_material: existing.kode_item,
+            },
+            _sum: { jumlah_terpakai: true, jumlah_rusak: true },
+          }),
+          tx.penyesuaianStok.aggregate({
+            where: {
+              jenis_item: JenisMaterial.bahan,
+              kode_item: existing.kode_item,
+            },
+            _sum: { selisih: true },
+          }),
+        ]);
+        const sisa = calculateStockBalance({
+          totalMasuk: Number(masuk._sum.jumlah ?? 0),
+          totalTerpakai: Number(pemakaian._sum.jumlah_terpakai ?? 0),
+          totalRusak: Number(pemakaian._sum.jumlah_rusak ?? 0),
+          totalPenyesuaian:
+            Number(penyesuaian._sum.selisih ?? 0) - Number(existing.selisih),
+        });
+        if (sisa < 0) {
+          throw new ConflictException(
+            `Penyesuaian stok #${id} tidak dapat dihapus karena akan membuat stok ${existing.kode_item} menjadi minus.`,
+          );
+        }
+
+        await tx.penyesuaianStok.delete({ where: { id } });
+        await tx.logAktivitas.create({
+          data: {
+            pengguna: dicatatOleh,
+            aksi: 'HAPUS_PENYESUAIAN_STOK',
+            data_lama: {
+              id,
+              kode_item: existing.kode_item,
+              selisih: Number(existing.selisih),
+              alasan: existing.alasan,
+            },
+          },
+        });
+        return { id, deleted: true };
+      },
+      { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+    );
+  }
+
   /**
    * A-02, A-09: Riwayat pemakaian bahan baku per batch produksi.
    */
@@ -1076,6 +1342,9 @@ export class BahanBakuService {
             'UBAH_MASTER_BAHAN',
             'CATAT_BAHAN_MASUK',
             'PENYESUAIAN_STOK',
+            'HAPUS_MASTER_BAHAN',
+            'HAPUS_BAHAN_MASUK',
+            'HAPUS_PENYESUAIAN_STOK',
           ],
         },
       },

@@ -65,7 +65,7 @@ const NAV_ITEMS: NavItem[] = [
   {
     href: '/perlengkapan',
     label: 'Perlengkapan',
-    mobileLabel: 'Stok',
+    mobileLabel: 'Perlengkapan',
     icon: Wrench,
     roles: ALL_ROLES,
   },
@@ -696,14 +696,14 @@ function AppShellContent({
                 key={item.href}
                 href={item.href}
                 aria-current={active ? 'page' : undefined}
-                className={`flex min-h-[48px] flex-col items-center justify-center gap-0.5 rounded-xl px-1 text-[13px] font-medium transition ${
+                className={`flex min-h-[48px] flex-col items-center justify-center gap-0.5 rounded-xl px-1 text-[11px] font-medium transition sm:text-[13px] ${
                   active
                     ? 'bg-emerald-50 font-semibold text-[#155E3E]'
                     : 'text-zinc-600 hover:text-zinc-900'
                 }`}
               >
                 <Icon className="h-5 w-5" aria-hidden="true" />
-                <span className="truncate">{item.mobileLabel}</span>
+                <span className="max-w-full truncate">{item.mobileLabel}</span>
               </Link>
             );
           })}

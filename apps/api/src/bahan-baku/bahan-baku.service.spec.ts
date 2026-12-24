@@ -106,6 +106,79 @@ describe('BahanBakuService & BahanBakuController (A-01 s.d. A-12)', () => {
     expect(detail.summary.status).toBe('Habis');
   });
 
+  it('blocks deleting an inbound lot referenced by production and deletes an unused lot', async () => {
+    await expect(service.deleteMasuk(1)).rejects.toThrow(ConflictException);
+
+    const created = await service.createMasuk({
+      kode_bahan: 'TLR-01',
+      jumlah: 2,
+      sumber: 'Pembelian',
+    });
+    await expect(service.deleteMasuk(created.id)).resolves.toEqual({
+      id: created.id,
+      deleted: true,
+    });
+  });
+
+  it('rejects deleting receipts or adjustments that would leave a negative balance', async () => {
+    await service.createMaster({
+      kode_bahan: 'UJI-01',
+      nama_bahan: 'Bahan uji',
+      satuan: 'kg',
+      stok_minimum: 1,
+    });
+    const receipt = await service.createMasuk({
+      kode_bahan: 'UJI-01',
+      jumlah: 5,
+      sumber: 'Pembelian',
+    });
+    await service.createPenyesuaian({
+      kode_bahan: 'UJI-01',
+      selisih: -4,
+      alasan: 'Koreksi stok',
+    });
+    await expect(service.deleteMasuk(receipt.id)).rejects.toThrow(
+      ConflictException,
+    );
+
+    await service.createMaster({
+      kode_bahan: 'UJI-02',
+      nama_bahan: 'Bahan uji 2',
+      satuan: 'kg',
+      stok_minimum: 1,
+    });
+    const positiveAdjustment = await service.createPenyesuaian({
+      kode_bahan: 'UJI-02',
+      selisih: 5,
+      alasan: 'Koreksi awal',
+    });
+    await service.createPenyesuaian({
+      kode_bahan: 'UJI-02',
+      selisih: -3,
+      alasan: 'Koreksi lanjutan',
+    });
+    await expect(
+      service.deletePenyesuaian(positiveAdjustment.id),
+    ).rejects.toThrow(ConflictException);
+  });
+
+  it('blocks deleting a master with history and allows deleting an unused master', async () => {
+    await expect(service.deleteMaster('TPG-01')).rejects.toThrow(
+      ConflictException,
+    );
+
+    await service.createMaster({
+      kode_bahan: 'SSB-02',
+      nama_bahan: 'Susu bubuk',
+      satuan: 'kg',
+      stok_minimum: 1,
+    });
+    await expect(service.deleteMaster('SSB-02')).resolves.toEqual({
+      kode_bahan: 'SSB-02',
+      deleted: true,
+    });
+  });
+
   it('R-11: getDetail orders FEFO lots by earliest expiry', async () => {
     await service.createMasuk({
       kode_bahan: 'TLR-01',

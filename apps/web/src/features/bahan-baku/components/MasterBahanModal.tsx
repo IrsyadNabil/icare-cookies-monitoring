@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Pencil, Plus, SlidersHorizontal, X } from 'lucide-react';
+import { Pencil, Plus, SlidersHorizontal, Trash2, X } from 'lucide-react';
 import { formatNumberId, parseLocaleNumber } from '../rules';
 import type { MasterBahan } from '../types';
 
@@ -14,6 +14,7 @@ interface MasterBahanModalProps {
     item: MasterBahan,
     isEdit: boolean,
   ) => Promise<string | null> | string | null;
+  onDeleteMaster: (kodeBahan: string) => Promise<string | null>;
 }
 
 export function MasterBahanModal({
@@ -22,6 +23,7 @@ export function MasterBahanModal({
   canManage,
   onClose,
   onSaveMaster,
+  onDeleteMaster,
 }: MasterBahanModalProps) {
   const [editingKode, setEditingKode] = useState<string | null>(null);
   const [kode, setKode] = useState('');
@@ -29,6 +31,8 @@ export function MasterBahanModal({
   const [satuan, setSatuan] = useState('kg');
   const [stokMinStr, setStokMinStr] = useState('5');
   const [error, setError] = useState<string | null>(null);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [deletingKode, setDeletingKode] = useState<string | null>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -38,6 +42,7 @@ export function MasterBahanModal({
     setSatuan('kg');
     setStokMinStr('5');
     setError(null);
+    setDeleteError(null);
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
     };
@@ -104,6 +109,24 @@ export function MasterBahanModal({
     resetForm();
   };
 
+  const handleDelete = async (item: MasterBahan) => {
+    if (
+      !window.confirm(
+        `Hapus master bahan ${item.kode_bahan}? Penghapusan akan ditolak jika masih ada riwayat stok atau pemakaian.`,
+      )
+    ) {
+      return;
+    }
+    setDeleteError(null);
+    setDeletingKode(item.kode_bahan);
+    try {
+      const deleteMessage = await onDeleteMaster(item.kode_bahan);
+      if (deleteMessage) setDeleteError(deleteMessage);
+    } finally {
+      setDeletingKode(null);
+    }
+  };
+
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-[#191C1A]/50 p-4 sm:p-6"
@@ -153,6 +176,12 @@ export function MasterBahanModal({
             </div>
           )}
 
+          {deleteError && (
+            <p role="alert" className="rounded-[10px] border border-[#BA1A1A]/30 bg-[#FFDAD6] px-4 py-3 text-[13px] text-[#93000A]">
+              {deleteError}
+            </p>
+          )}
+
           {/* Tabel Master Bahan */}
           <div className="overflow-x-auto rounded-[10px] border border-[#E2E6E3]">
             <table className="w-full border-collapse text-left text-[13px]">
@@ -163,7 +192,7 @@ export function MasterBahanModal({
                   <th className="px-4 py-2.5 font-medium">Satuan</th>
                   <th className="px-4 py-2.5 font-medium">Stok Minimum</th>
                   {canManage && (
-                    <th className="px-4 py-2.5 text-right font-medium">Ubah</th>
+                    <th className="px-4 py-2.5 text-right font-medium">Aksi</th>
                   )}
                 </tr>
               </thead>
@@ -182,14 +211,25 @@ export function MasterBahanModal({
                     </td>
                     {canManage && (
                       <td className="px-4 py-2.5 text-right">
-                        <button
-                          type="button"
-                          onClick={() => startEdit(m)}
-                          className="inline-flex items-center gap-1 rounded-[6px] border border-[#E2E6E3] bg-white px-2.5 py-1 text-[12px] font-semibold text-[#191C1A] hover:bg-[#F3F4F0]"
-                        >
-                          <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
-                          <span>Edit</span>
-                        </button>
+                        <div className="inline-flex gap-2">
+                          <button
+                            type="button"
+                            onClick={() => startEdit(m)}
+                            className="inline-flex items-center gap-1 rounded-[6px] border border-[#E2E6E3] bg-white px-2.5 py-1 text-[12px] font-semibold text-[#191C1A] hover:bg-[#F3F4F0]"
+                          >
+                            <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                            <span>Edit</span>
+                          </button>
+                          <button
+                            type="button"
+                            disabled={deletingKode === m.kode_bahan}
+                            onClick={() => void handleDelete(m)}
+                            className="inline-flex items-center gap-1 rounded-[6px] border border-red-200 bg-white px-2.5 py-1 text-[12px] font-semibold text-red-700 hover:bg-red-50 disabled:opacity-50"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                            <span>Hapus</span>
+                          </button>
+                        </div>
                       </td>
                     )}
                   </tr>

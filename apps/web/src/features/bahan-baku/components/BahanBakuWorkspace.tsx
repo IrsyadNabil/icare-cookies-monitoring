@@ -9,6 +9,9 @@ import {
   createBahanMasukApi,
   createMasterBahanApi,
   createPenyesuaianBahanApi,
+  deleteBahanMasukApi,
+  deleteMasterBahanApi,
+  deletePenyesuaianBahanApi,
   fetchBahanBakuDetail,
   fetchBahanBakuLogs,
   fetchBahanBakuMonitoring,
@@ -263,6 +266,51 @@ export function BahanBakuWorkspace() {
     }
   };
 
+  const handleDeleteMasterBahan = async (
+    kodeBahan: string,
+  ): Promise<string | null> => {
+    try {
+      await deleteMasterBahanApi(kodeBahan, currentUser);
+      await refreshFromApi();
+      setModal(null);
+      setFeedback(`Master bahan ${kodeBahan} berhasil dihapus.`);
+      return null;
+    } catch (err) {
+      if (err instanceof ApiHttpError) return err.message;
+      return 'Gagal terhubung ke server API.';
+    }
+  };
+
+  const handleDeleteBahanMasuk = async (
+    id: number,
+  ): Promise<string | null> => {
+    try {
+      await deleteBahanMasukApi(id, currentUser);
+      await refreshFromApi();
+      setModal(null);
+      setFeedback(`Catatan bahan masuk #${id} berhasil dihapus.`);
+      return null;
+    } catch (err) {
+      if (err instanceof ApiHttpError) return err.message;
+      return 'Gagal terhubung ke server API.';
+    }
+  };
+
+  const handleDeletePenyesuaianBahan = async (
+    id: number,
+  ): Promise<string | null> => {
+    try {
+      await deletePenyesuaianBahanApi(id, currentUser);
+      await refreshFromApi();
+      setModal(null);
+      setFeedback(`Penyesuaian stok #${id} berhasil dihapus.`);
+      return null;
+    } catch (err) {
+      if (err instanceof ApiHttpError) return err.message;
+      return 'Gagal terhubung ke server API.';
+    }
+  };
+
   const tombolPutih =
     'px-4 py-2 rounded-xl text-base font-semibold shadow-sm transition-colors bg-white border border-[#E1E8E4] text-[#172B27] hover:bg-[#F5F7F5]';
   const tombolHijau =
@@ -373,6 +421,7 @@ export function BahanBakuWorkspace() {
         penyesuaianList={detailPenyesuaian}
         canAddStock={allowAddStock}
         canAdjust={allowAdjust}
+        canDelete={allowAdjust}
         onClose={() => setModal(null)}
         onOpenHitungUlang={(kodeBahan) =>
           setModal({ type: 'penyesuaian', kodeBahan })
@@ -380,6 +429,8 @@ export function BahanBakuWorkspace() {
         onOpenStokMasuk={(kodeBahan) =>
           setModal({ type: 'stok-masuk', kodeBahan })
         }
+        onDeleteMasuk={handleDeleteBahanMasuk}
+        onDeletePenyesuaian={handleDeletePenyesuaianBahan}
       />
 
       {/* Modal Pendukung: Master Bahan Baku*/}
@@ -389,6 +440,7 @@ export function BahanBakuWorkspace() {
         canManage={allowManageMaster}
         onClose={() => setModal(null)}
         onSaveMaster={handleSaveMasterBahan}
+        onDeleteMaster={handleDeleteMasterBahan}
       />
 
       {/* Modal Pendukung: Riwayat Aktivitas (E-04) */}

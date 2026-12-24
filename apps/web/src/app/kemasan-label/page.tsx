@@ -4,7 +4,7 @@ import React, { useEffect, useState } from 'react';
 import { X } from 'lucide-react';
 import { AppShell } from '@/components/AppShell';
 import { useSessionQuery } from '@/features/auth';
-import { ambilData, kirimData, hariIni } from './api';
+import { ambilData, hapusData, kirimData, hariIni } from './api';
 import Riwayat from './riwayat';
 
 type ItemType = 'kemasan' | 'label';
@@ -85,7 +85,7 @@ export default function KemasanLabelPage() {
 
   // Habis dan menipis sama-sama perlu dicek, yang habis ditaruh paling atas
   const lowItems = items
-    .filter((i) => i.sisa <= 0 || i.sisa < i.stok_minimum)
+    .filter((i) => i.sisa <= 0 || i.sisa <= i.stok_minimum + 10)
     .sort((a, b) => Number(b.sisa <= 0) - Number(a.sisa <= 0));
   const diffBatches = batches.filter((b) => b.selisih !== 0);
   const hasAlerts = lowItems.length > 0 || diffBatches.length > 0;
@@ -127,6 +127,28 @@ export default function KemasanLabelPage() {
     }
   }
 
+  async function hapusRiwayat(
+    recordType: 'masuk' | 'penyesuaian',
+    id: number,
+  ): Promise<string | null> {
+    if (!riwayatItem) return 'Item yang dipilih tidak ditemukan.';
+    const path =
+      recordType === 'masuk'
+        ? `/receipts/${riwayatItem.jenis}/${id}`
+        : `/adjustments/${riwayatItem.jenis}/${id}`;
+    try {
+      await hapusData(path, role);
+      setToast({
+        type: 'ok',
+        text: `${recordType === 'masuk' ? 'Catatan stok masuk' : 'Penyesuaian stok'} #${id} berhasil dihapus.`,
+      });
+      await muatData();
+      return null;
+    } catch (error) {
+      return error instanceof Error ? error.message : 'Gagal menghapus data.';
+    }
+  }
+
   // Jenis item yang sedang dipilih di form
   const jenisTerpilih = items.find((i) => i.kode === selectedKode)?.jenis;
 
@@ -149,7 +171,9 @@ export default function KemasanLabelPage() {
     }
     if (filter === 'kemasan') return item.jenis === 'kemasan';
     if (filter === 'label') return item.jenis === 'label';
-    if (filter === 'low') return item.sisa <= 0 || item.sisa < item.stok_minimum;
+    if (filter === 'low') {
+      return item.sisa <= 0 || item.sisa <= item.stok_minimum + 10;
+    }
     return true;
   });
 
@@ -496,7 +520,7 @@ export default function KemasanLabelPage() {
                     {itemsTampil.map((item) => {
                       const sisa = item.sisa;
                       const isHabis = sisa <= 0;
-                      const isLow = sisa < item.stok_minimum;
+                      const isLow = sisa <= item.stok_minimum + 10;
                       return (
                         <tr
                           key={item.kode}
@@ -540,7 +564,7 @@ export default function KemasanLabelPage() {
                           <td className="py-5 px-2 xl:px-4 text-center whitespace-nowrap">
                             {isHabis ? (
                               <span className="inline-flex items-center px-3 py-1 rounded-full bg-red-600 text-white text-sm font-semibold whitespace-nowrap">
-                                Stok habis
+                                Habis
                               </span>
                             ) : isLow ? (
                               <span className="inline-flex items-center px-3 py-1 rounded-full bg-[#F5BD28] text-[#172B27] text-sm font-semibold whitespace-nowrap">
@@ -854,7 +878,7 @@ export default function KemasanLabelPage() {
                       className="w-full bg-[#F5F7F5] border border-[#E1E8E4] rounded-xl px-3 py-2.5 text-base tabular-nums"
                     />
                     <p className="mt-1 text-sm text-[#556B65]">
-                      Jika sisa kurang dari angka ini, statusnya menjadi “Stok menipis”.
+                      Stok menjadi “Stok menipis” sampai 10 unit di atas batas minimum.
                     </p>
                   </div>
                   <button
@@ -880,6 +904,8 @@ export default function KemasanLabelPage() {
             setToast({ type: 'ok', text: pesan });
             muatData();
           }}
+          canDeleteRecords={canAdjust}
+          onDeleteRecord={hapusRiwayat}
         />
       )}
       </div>

@@ -150,16 +150,16 @@ export class DashboardService {
       .items;
     const stokMenipis = [
       ...bahanBaku
-        .filter((i) => i.status === 'Stok menipis')
+        .filter((i) => i.status !== 'Aman')
         .map((i) => ({ jenis: 'Bahan baku', ...i })),
       ...kemasan
-        .filter((i) => i.status === 'Stok menipis')
+        .filter((i) => i.status !== 'Aman')
         .map((i) => ({ jenis: 'Kemasan', ...i })),
       ...label
-        .filter((i) => i.status === 'Stok menipis')
+        .filter((i) => i.status !== 'Aman')
         .map((i) => ({ jenis: 'Label', ...i })),
       ...allPerlengkapan
-        .filter((i) => i.status === 'Stok menipis')
+        .filter((i) => i.status !== 'Aman')
         .map((i) => ({
           jenis: 'Perlengkapan',
           kode: i.kode_perlengkapan,
@@ -244,6 +244,7 @@ export class DashboardService {
       sisa: number;
       stok_minimum: number;
       satuan: string;
+      status: StockStatus;
     }>,
     bahanExpiryWarnings: BahanExpiryWarning[],
   ): InAppNotification[] {
@@ -274,12 +275,15 @@ export class DashboardService {
     }
 
     for (const item of stokMenipis) {
+      const habis = item.status === 'Habis';
       list.push({
         id: `stok-low-${item.kode}`,
-        level: 'peringatan',
+        level: habis ? 'kritis' : 'peringatan',
         kategori: 'stok_menipis',
-        judul: `Stok ${item.nama} menipis`,
-        pesan: `${item.jenis}: sisa ${item.sisa} ${item.satuan} (batas minimum ${item.stok_minimum} ${item.satuan}).`,
+        judul: `Stok ${item.nama} ${habis ? 'habis' : 'menipis'}`,
+        pesan: habis
+          ? `${item.jenis}: stok saat ini 0 ${item.satuan}. Segera lakukan pengadaan.`
+          : `${item.jenis}: sisa ${item.sisa} ${item.satuan} (batas minimum ${item.stok_minimum} ${item.satuan}).`,
         targetPath:
           item.jenis === 'Perlengkapan' ? '/perlengkapan' : '/#stok-material',
       });

@@ -2,11 +2,13 @@
 
 import { FormEvent, useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useParams } from 'next/navigation';
 import { AppShell } from '@/components/AppShell';
 import { StatusBadge } from '@/components/StatusBadge';
 import {
   type BatchProduksi,
+  deleteBatch,
   fetchBatchDetail,
   formatTanggalID,
   updateBatchHasil,
@@ -14,6 +16,7 @@ import {
 
 export default function BatchDetailPage() {
   const params = useParams<{ kode_batch: string }>();
+  const router = useRouter();
   const kodeBatch = decodeURIComponent(params.kode_batch);
 
   const [batch, setBatch] = useState<BatchProduksi | null>(null);
@@ -24,6 +27,7 @@ export default function BatchDetailPage() {
   const [jumlahReject, setJumlahReject] = useState('');
   const [catatan, setCatatan] = useState('');
   const [saving, setSaving] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [saveMessage, setSaveMessage] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
 
@@ -68,6 +72,32 @@ export default function BatchDetailPage() {
       );
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function handleDeleteBatch() {
+    if (!batch) return;
+    if ((batch.material?.length ?? 0) > 0 || (batch.keluar?.length ?? 0) > 0) {
+      setSaveError(
+        'Batch tidak dapat dihapus karena masih memiliki riwayat pemakaian material atau produk keluar.',
+      );
+      return;
+    }
+    if (!window.confirm(`Hapus batch ${batch.kode_batch}? Tindakan ini tidak dapat dibatalkan.`)) {
+      return;
+    }
+
+    setDeleting(true);
+    setSaveError(null);
+    try {
+      await deleteBatch(batch.kode_batch);
+      router.push('/batches');
+    } catch (err) {
+      setSaveError(
+        err instanceof Error ? err.message : 'Gagal menghapus batch.',
+      );
+    } finally {
+      setDeleting(false);
     }
   }
 
@@ -118,8 +148,40 @@ export default function BatchDetailPage() {
                     Pelaksana: {batch.pelaksana}
                   </p>
                 </div>
-                <StatusBadge status={batch.status} />
+                <div className="flex flex-col items-start gap-2 sm:items-end">
+                  <StatusBadge status={batch.status} />
+                  <button
+                    type="button"
+                    onClick={() => void handleDeleteBatch()}
+                    disabled={
+                      deleting ||
+                      (batch.material?.length ?? 0) > 0 ||
+                      (batch.keluar?.length ?? 0) > 0
+                    }
+                    title={
+                      (batch.material?.length ?? 0) > 0 ||
+                      (batch.keluar?.length ?? 0) > 0
+                        ? 'Batch yang memiliki riwayat tidak dapat dihapus.'
+                        : undefined
+                    }
+                    className="inline-flex min-h-[40px] items-center justify-center rounded-full border border-red-200 px-4 text-sm font-semibold text-red-700 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    {deleting ? 'Menghapus...' : 'Hapus Batch'}
+                  </button>
+                  {((batch.material?.length ?? 0) > 0 ||
+                    (batch.keluar?.length ?? 0) > 0) && (
+                    <p className="max-w-56 text-right text-xs text-zinc-500">
+                      Tidak dapat dihapus karena memiliki riwayat pemakaian material atau produk keluar.
+                    </p>
+                  )}
+                </div>
               </div>
+
+              {saveError && (
+                <p role="alert" className="border-b border-rose-200 bg-rose-50 px-6 py-3 text-sm text-rose-900 sm:px-8">
+                  {saveError}
+                </p>
+              )}
 
               <dl className="grid grid-cols-2 divide-y divide-zinc-200/80 sm:grid-cols-4 sm:divide-x sm:divide-y-0">
                 <div className="p-5 sm:p-6">

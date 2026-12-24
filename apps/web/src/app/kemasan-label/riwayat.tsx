@@ -6,6 +6,8 @@ import { formatDateTimeId } from '@/features/bahan-baku/rules';
 import { ambilData, kirimData } from './api';
 
 interface Catatan {
+  id?: number;
+  record_type?: 'masuk' | 'penyesuaian';
   tanggal: string;
   jenis: string;
   jumlah: number;
@@ -20,10 +22,19 @@ interface Props {
   role: string;
   onClose: () => void;
   onChanged: (pesan: string) => void;
+  canDeleteRecords: boolean;
+  onDeleteRecord: (recordType: 'masuk' | 'penyesuaian', id: number) => Promise<string | null>;
 }
 
 // Jendela detail satu barang: data, ubah, riwayat stok, dan hapus
-export default function Riwayat({ item, role, onClose, onChanged }: Props) {
+export default function Riwayat({
+  item,
+  role,
+  onClose,
+  onChanged,
+  canDeleteRecords,
+  onDeleteRecord,
+}: Props) {
   const bolehKelola = role === 'ADMIN';
   const [edit, setEdit] = useState(false);
   const [nama, setNama] = useState(item.nama);
@@ -272,6 +283,20 @@ export default function Riwayat({ item, role, onClose, onChanged }: Props) {
                     </strong>
                     {(c.oleh || c.peran) && ` · oleh ${c.oleh ?? kapital(c.peran!)}`}
                   </p>
+                  {canDeleteRecords && c.id !== undefined && c.record_type && (
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        if (!window.confirm('Hapus catatan ini?')) return;
+                        const gagal = await onDeleteRecord(c.record_type!, c.id!);
+                        if (gagal) setPesanGagal(gagal);
+                        else onChanged('Catatan berhasil dihapus.');
+                      }}
+                      className="mt-1 min-h-[40px] rounded-lg border border-red-200 px-3 text-sm font-semibold text-red-700 hover:bg-red-50"
+                    >
+                      Hapus catatan
+                    </button>
+                  )}
                 </li>
               ))}
             </ul>
