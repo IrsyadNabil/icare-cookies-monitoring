@@ -441,6 +441,7 @@ export class DashboardService {
     const [masters, masukRows, pemakaianRows, penyesuaianRows] =
       await Promise.all([
         this.prisma.masterKemasan.findMany({
+          where: { deleted_at: null },
           orderBy: { kode_kemasan: 'asc' },
         }),
         this.prisma.kemasanMasuk.groupBy({
@@ -544,7 +545,7 @@ export class DashboardService {
 
     const [masters, masukRows, pemakaianRows, penyesuaianRows] =
       await Promise.all([
-        this.prisma.masterLabel.findMany({ orderBy: { kode_label: 'asc' } }),
+        this.prisma.masterLabel.findMany({ where: { deleted_at: null }, orderBy: { kode_label: 'asc' } }),
         this.prisma.labelMasuk.groupBy({
           by: ['kode_label'],
           _sum: { jumlah: true },

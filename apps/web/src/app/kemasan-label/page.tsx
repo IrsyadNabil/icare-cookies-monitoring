@@ -237,12 +237,13 @@ export default function KemasanLabelPage() {
 
     try {
       // 1. Daftarkan barangnya
-      await kirimData(`/master/${masterJenis}`, role, data);
+      const baru = await kirimData(`/master/${masterJenis}`, role, data);
       // 2. Kalau sudah punya stok, catat sebagai stok masuk pertama
       if (jumlahAwal > 0) {
         await kirimData('/receipts', role, {
           jenis: masterJenis,
-          kode,
+          // Pakai kode dari server, bisa berbeda dari usulan di atas
+          kode: baru.kode_kemasan ?? baru.kode_label,
           tanggal: hariIni(),
           jumlah: jumlahAwal,
           catatan: 'Stok awal',

@@ -25,6 +25,8 @@ export async function kirimData(
     const error = await res.json().catch(() => null);
     throw new Error(error?.message ?? 'Gagal menyimpan data.');
   }
+
+  return res.json();
 }
 
 export function hariIni() {

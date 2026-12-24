@@ -219,8 +219,8 @@ export default function Riwayat({ item, role, onClose, onChanged }: Props) {
                 <div role="alert" className="rounded-xl border border-red-300 bg-red-50 p-4">
                   <p className="text-base font-semibold text-red-700">
                     {tahapHapus === 1
-                      ? `Yakin mau hapus ${item.nama}?`
-                      : `Sekali lagi: ${item.nama} akan hilang selamanya.`}
+                      ? `Yakin mau hapus ${item.nama}?${item.sisa > 0 ? ` Masih ada sisa ${item.sisa} ${item.satuan}.` : ''}`
+                      : `Sekali lagi: ${item.nama} akan dihapus dari daftar. Riwayatnya tetap tersimpan.`}
                   </p>
                   <div className="mt-3 grid grid-cols-2 gap-3">
                     <button type="button" className={tombolPutih} disabled={proses} onClick={() => setTahapHapus(0)}>

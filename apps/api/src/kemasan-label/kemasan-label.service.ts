@@ -60,8 +60,8 @@ export class KemasanLabelService {
 
   async getStockSummary() {
     const [kemasanList, labelList, pemakaianList, penyesuaianList, logs] = await Promise.all([
-      this.prisma.masterKemasan.findMany({ include: { masuk: true } }),
-      this.prisma.masterLabel.findMany({ include: { masuk: true } }),
+      this.prisma.masterKemasan.findMany({ where: { deleted_at: null }, include: { masuk: true } }),
+      this.prisma.masterLabel.findMany({ where: { deleted_at: null }, include: { masuk: true } }),
       this.prisma.pemakaianMaterialBatch.findMany({
         where: { jenis: { in: ['kemasan', 'label'] } },
         include: { batch: true },
@@ -261,9 +261,13 @@ export class KemasanLabelService {
     if (!dto.kode_kemasan?.trim() || !dto.nama_ukuran?.trim()) {
       throw new BadRequestException('kode_kemasan dan nama_ukuran wajib diisi.');
     }
+    // Kode milik barang yang sudah dihapus tidak boleh dipakai lagi
+    const semua = await this.prisma.masterKemasan.findMany({ select: { kode_kemasan: true } });
+    const kode = this.kodeBaru('KMS', dto.kode_kemasan.trim().toUpperCase(), semua.map((b) => b.kode_kemasan));
+
     return this.prisma.masterKemasan.create({
       data: {
-        kode_kemasan: dto.kode_kemasan.trim().toUpperCase(),
+        kode_kemasan: kode,
         nama_ukuran: dto.nama_ukuran.trim(),
         satuan: dto.satuan?.trim() || 'pcs',
         stok_minimum: Math.max(0, Number(dto.stok_minimum) || 0),
@@ -276,14 +280,24 @@ export class KemasanLabelService {
     if (!dto.kode_label?.trim() || !dto.nama_varian?.trim()) {
       throw new BadRequestException('kode_label dan nama_varian wajib diisi.');
     }
+    // Kode milik barang yang sudah dihapus tidak boleh dipakai lagi
+    const semua = await this.prisma.masterLabel.findMany({ select: { kode_label: true } });
+    const kode = this.kodeBaru('LBL', dto.kode_label.trim().toUpperCase(), semua.map((b) => b.kode_label));
+
     return this.prisma.masterLabel.create({
       data: {
-        kode_label: dto.kode_label.trim().toUpperCase(),
+        kode_label: kode,
         nama_varian: dto.nama_varian.trim(),
         ukuran: dto.ukuran?.trim() || '-',
         stok_minimum: Math.max(0, Number(dto.stok_minimum) || 0),
       },
     });
+  }
+
+  private kodeBaru(awalan: string, usulan: string, terpakai: string[]) {
+    if (!terpakai.includes(usulan)) return usulan;
+    const nomor = Math.max(0, ...terpakai.map((k) => Number(k.split('-')[1]) || 0)) + 1;
+    return `${awalan}-${String(nomor).padStart(2, '0')}`;
   }
 
   private async cariBarang(jenis: ItemType, kode: string) {
@@ -294,7 +308,7 @@ export class KemasanLabelService {
       jenis === 'kemasan'
         ? await this.prisma.masterKemasan.findUnique({ where: { kode_kemasan: kode } })
         : await this.prisma.masterLabel.findUnique({ where: { kode_label: kode } });
-    if (!barang) throw new NotFoundException(`Item ${jenis} ${kode} tidak ditemukan.`);
+    if (!barang || barang.deleted_at) throw new NotFoundException(`Item ${jenis} ${kode} tidak ditemukan.`);
     return barang;
   }
 
@@ -332,35 +346,17 @@ export class KemasanLabelService {
     });
   }
 
-  // Hanya untuk salah input: belum pernah dipakai, dihitung ulang, atau ditambah stoknya
+  // Soft delete: barang disembunyikan, riwayat stoknya tetap tersimpan
   async deleteMaster(jenis: ItemType, kode: string, user: AuthUser) {
     this.assertRole(user.peran, ['ADMIN']);
     const barang = await this.cariBarang(jenis, kode);
-    const [dipakai, koreksi, stokTambahan] = await Promise.all([
-      this.prisma.pemakaianMaterialBatch.count({ where: { jenis, kode_material: kode } }),
-      this.prisma.penyesuaianStok.count({ where: { jenis_item: jenis, kode_item: kode } }),
-      // "Stok awal" dibuat otomatis saat barang didaftarkan, jadi tidak dihitung
-      jenis === 'kemasan'
-        ? this.prisma.kemasanMasuk.count({
-            where: { kode_kemasan: kode, OR: [{ catatan: null }, { catatan: { not: 'Stok awal' } }] },
-          })
-        : this.prisma.labelMasuk.count({
-            where: { kode_label: kode, OR: [{ catatan: null }, { catatan: { not: 'Stok awal' } }] },
-          }),
-    ]);
-    if (dipakai || koreksi || stokTambahan) {
-      throw new BadRequestException(
-        'Barang ini sudah punya riwayat stok, jadi tidak bisa dihapus.',
-      );
-    }
+    const data = { deleted_at: new Date(), deleted_by: user.id };
 
     return this.prisma.$transaction(async (tx) => {
       if (jenis === 'kemasan') {
-        await tx.kemasanMasuk.deleteMany({ where: { kode_kemasan: kode } });
-        await tx.masterKemasan.delete({ where: { kode_kemasan: kode } });
+        await tx.masterKemasan.update({ where: { kode_kemasan: kode }, data });
       } else {
-        await tx.labelMasuk.deleteMany({ where: { kode_label: kode } });
-        await tx.masterLabel.delete({ where: { kode_label: kode } });
+        await tx.masterLabel.update({ where: { kode_label: kode }, data });
       }
       await tx.logAktivitas.create({
         data: {
@@ -380,13 +376,7 @@ export class KemasanLabelService {
       throw new BadRequestException('Jumlah masuk harus angka bulat lebih dari 0.');
     }
 
-    const where =
-      dto.jenis === 'kemasan'
-        ? this.prisma.masterKemasan.findUnique({ where: { kode_kemasan: dto.kode } })
-        : this.prisma.masterLabel.findUnique({ where: { kode_label: dto.kode } });
-    if (!(await where)) {
-      throw new NotFoundException(`Item ${dto.jenis} ${dto.kode} tidak ditemukan.`);
-    }
+    await this.cariBarang(dto.jenis, dto.kode);
 
     const data = {
       tanggal: dto.tanggal ? new Date(dto.tanggal) : new Date(),

@@ -27,6 +27,8 @@ model MasterBahan {
   satuan String
   stok_minimum Decimal @db.Decimal(12, 2)
   masuk BahanMasuk[]
+  deleted_at DateTime?
+  deleted_by Int?
 }
 
 model BahanMasuk {
@@ -41,6 +43,8 @@ model BahanMasuk {
   catatan String?
   dicatat_oleh Int
   masterbahan MasterBahan @relation(fields: [kode_bahan], references: [kode_bahan])
+  deleted_at DateTime?
+  deleted_by Int?
 }
 
 model MasterKemasan {
@@ -49,6 +53,8 @@ model MasterKemasan {
   satuan String
   stok_minimum Decimal @db.Decimal(12, 2)
   masuk KemasanMasuk[]
+  deleted_at DateTime?
+  deleted_by Int?
 }
 
 model KemasanMasuk {
@@ -59,6 +65,8 @@ model KemasanMasuk {
   catatan String?
   dicatat_oleh Int
   masterkemasan MasterKemasan @relation(fields: [kode_kemasan], references: [kode_kemasan])
+  deleted_at DateTime?
+  deleted_by Int?
 }
 
 model MasterLabel {
@@ -67,6 +75,8 @@ model MasterLabel {
   ukuran String
   stok_minimum Decimal @db.Decimal(12, 2)
   masuk LabelMasuk[]
+  deleted_at DateTime?
+  deleted_by Int?
 }
 
 model LabelMasuk {
@@ -77,6 +87,8 @@ model LabelMasuk {
   catatan String?
   dicatat_oleh Int
   masterlabel MasterLabel @relation(fields: [kode_label], references: [kode_label])
+  deleted_at DateTime?
+  deleted_by Int?
 }
 
 model MasterPerlengkapan {
@@ -86,6 +98,8 @@ model MasterPerlengkapan {
   satuan String
   stok_minimum Decimal @db.Decimal(12, 2)
   masuk PerlengkapanMasuk[]
+  deleted_at DateTime?
+  deleted_by Int?
 }
 
 model PerlengkapanMasuk {
@@ -96,6 +110,8 @@ model PerlengkapanMasuk {
   catatan String?
   dicatat_oleh Int
   masterperlengkapan MasterPerlengkapan @relation(fields: [kode_perlengkapan], references: [kode_perlengkapan])
+  deleted_at DateTime?
+  deleted_by Int?
 }
 
 model MasterProduk {
@@ -103,6 +119,8 @@ model MasterProduk {
   nama_produk String
   masa_simpan_hari Int
   batch BatchProduksi[]
+  deleted_at DateTime?
+  deleted_by Int?
 }
 
 model BatchProduksi {
@@ -118,6 +136,8 @@ model BatchProduksi {
   produk MasterProduk @relation(fields: [kode_produk], references: [kode_produk])
   material PemakaianMaterialBatch[]
   keluar ProdukKeluar[]
+  deleted_at DateTime?
+  deleted_by Int?
 }
 
 model PemakaianMaterialBatch {
@@ -129,6 +149,8 @@ model PemakaianMaterialBatch {
   jumlah_terpakai Decimal @db.Decimal(12, 2)
   jumlah_rusak Decimal @db.Decimal(12, 2)
   batch BatchProduksi @relation(fields: [kode_batch], references: [kode_batch])
+  deleted_at DateTime?
+  deleted_by Int?
 }
 
 model ProdukKeluar {
@@ -140,6 +162,8 @@ model ProdukKeluar {
   keterangan String?
   dicatat_oleh Int
   batch BatchProduksi @relation(fields: [kode_batch], references: [kode_batch])
+  deleted_at DateTime?
+  deleted_by Int?
 }
 
 model PenyesuaianStok {
@@ -150,6 +174,8 @@ model PenyesuaianStok {
   selisih Decimal @db.Decimal(12, 2)
   alasan String
   dicatat_oleh Int
+  deleted_at DateTime?
+  deleted_by Int?
 }
 
 model Pengguna {
@@ -160,6 +186,8 @@ model Pengguna {
   password_hash String
   peran Peran
   status_aktif Boolean @default(true)
+  deleted_at DateTime?
+  deleted_by Int?
 }
 
 model LogAktivitas {
