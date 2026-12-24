@@ -1,0 +1,44 @@
+
+-- AlterTable
+ALTER TABLE "MasterBahan" ADD COLUMN IF NOT EXISTS     "deleted_at" TIMESTAMP(3),
+ADD COLUMN IF NOT EXISTS "deleted_by" INTEGER;
+
+ALTER TABLE "BahanMasuk" ADD COLUMN IF NOT EXISTS  "deleted_at" TIMESTAMP(3),
+ADD COLUMN IF NOT EXISTS     "deleted_by" INTEGER;
+
+ALTER TABLE "MasterKemasan" ADD COLUMN IF NOT EXISTS     "deleted_at" TIMESTAMP(3),
+ADD COLUMN IF NOT EXISTS     "deleted_by" INTEGER;
+
+ALTER TABLE "KemasanMasuk" ADD COLUMN IF NOT EXISTS     "deleted_at" TIMESTAMP(3),
+ADD COLUMN IF NOT EXISTS     "deleted_by" INTEGER;
+
+ALTER TABLE "MasterLabel" ADD COLUMN IF NOT EXISTS     "deleted_at" TIMESTAMP(3),
+ADD COLUMN IF NOT EXISTS     "deleted_by" INTEGER;
+
+ALTER TABLE "LabelMasuk" ADD COLUMN IF NOT EXISTS     "deleted_at" TIMESTAMP(3),
+ADD COLUMN IF NOT EXISTS     "deleted_by" INTEGER;
+
+ALTER TABLE "MasterPerlengkapan" ADD COLUMN IF NOT EXISTS     "deleted_at" TIMESTAMP(3),
+ADD COLUMN IF NOT EXISTS     "deleted_by" INTEGER;
+
+ALTER TABLE "PerlengkapanMasuk" ADD COLUMN IF NOT EXISTS     "deleted_at" TIMESTAMP(3),
+ADD COLUMN IF NOT EXISTS     "deleted_by" INTEGER;
+
+ALTER TABLE "MasterProduk" ADD COLUMN IF NOT EXISTS     "deleted_at" TIMESTAMP(3),
+ADD COLUMN IF NOT EXISTS     "deleted_by" INTEGER;
+
+ALTER TABLE "BatchProduksi" ADD COLUMN IF NOT EXISTS     "deleted_at" TIMESTAMP(3),
+ADD COLUMN IF NOT EXISTS     "deleted_by" INTEGER;
+
+ALTER TABLE "PemakaianMaterialBatch" ADD COLUMN IF NOT EXISTS     "deleted_at" TIMESTAMP(3),
+ADD COLUMN IF NOT EXISTS     "deleted_by" INTEGER;
+
+ALTER TABLE "ProdukKeluar" ADD COLUMN IF NOT EXISTS     "deleted_at" TIMESTAMP(3),
+ADD COLUMN IF NOT EXISTS     "deleted_by" INTEGER;
+
+ALTER TABLE "PenyesuaianStok" ADD COLUMN IF NOT EXISTS     "deleted_at" TIMESTAMP(3),
+ADD COLUMN IF NOT EXISTS     "deleted_by" INTEGER;
+
+ALTER TABLE "Pengguna" ADD COLUMN IF NOT EXISTS     "deleted_at" TIMESTAMP(3),
+ADD COLUMN IF NOT EXISTS     "deleted_by" INTEGER;
+

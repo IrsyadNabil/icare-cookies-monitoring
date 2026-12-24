@@ -16,7 +16,7 @@ describe('KemasanLabelService deletions', () => {
 
   beforeEach(() => {
     tx = {
-      masterKemasan: { findUnique: jest.fn(), delete: jest.fn() },
+      masterKemasan: { findUnique: jest.fn(), update: jest.fn(), delete: jest.fn() },
       masterLabel: { findUnique: jest.fn(), delete: jest.fn() },
       kemasanMasuk: {
         count: jest.fn().mockResolvedValue(0),
@@ -45,6 +45,7 @@ describe('KemasanLabelService deletions', () => {
       logAktivitas: { create: jest.fn() },
     };
     const prisma = {
+      masterKemasan: tx.masterKemasan,
       $transaction: jest.fn(async (callback: (client: typeof tx) => unknown) =>
         callback(tx),
       ),
@@ -52,13 +53,16 @@ describe('KemasanLabelService deletions', () => {
     service = new KemasanLabelService(prisma);
   });
 
-  it('blocks deleting a master that still has receipt history', async () => {
-    tx.masterKemasan.findUnique.mockResolvedValue({ kode_kemasan: 'KMS-01' });
-    tx.kemasanMasuk.count.mockResolvedValue(1);
+  it('soft deletes a master so its history is kept', async () => {
+    tx.masterKemasan.findUnique.mockResolvedValue({
+      kode_kemasan: 'KMS-01',
+      nama_ukuran: 'Pouch',
+      deleted_at: null,
+    });
 
-    await expect(
-      service.deleteMaster('ADMIN', 'kemasan', 'KMS-01'),
-    ).rejects.toThrow(ConflictException);
+    await service.deleteMaster('kemasan', 'KMS-01', user);
+
+    expect(tx.masterKemasan.update).toHaveBeenCalled();
     expect(tx.masterKemasan.delete).not.toHaveBeenCalled();
   });
 

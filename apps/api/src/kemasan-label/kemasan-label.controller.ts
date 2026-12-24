@@ -1,5 +1,4 @@
 import {
-  BadRequestException,
   Body,
   Controller,
   Delete,
@@ -7,8 +6,10 @@ import {
   Headers,
   Param,
   ParseIntPipe,
+  Patch,
   Post,
   UseGuards,
+  BadRequestException,
 } from '@nestjs/common';
 import type { AuthUser } from '@cookies/shared';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
@@ -16,6 +17,7 @@ import { AuthenticatedGuard } from '../auth/guards/authenticated.guard';
 import { KemasanLabelService } from './kemasan-label.service';
 import type {
   CreateAdjustmentDto,
+  UpdateMasterDto,
   CreateMasterKemasanDto,
   CreateMasterLabelDto,
   CreateReceiptDto,
@@ -71,13 +73,25 @@ export class KemasanLabelController {
     return this.service.createMasterLabel(this.parseRole(role), dto);
   }
 
-  @Delete('master/:jenis/:kode')
-  deleteMaster(
-    @Param('jenis') jenis: string,
+  @Patch('master/:jenis/:kode')
+  @UseGuards(AuthenticatedGuard)
+  updateMaster(
+    @Param('jenis') jenis: 'kemasan' | 'label',
     @Param('kode') kode: string,
-    @Headers('x-user-role') role: string | undefined,
+    @Body() dto: UpdateMasterDto,
+    @CurrentUser() user: AuthUser,
   ) {
-    return this.service.deleteMaster(this.parseRole(role), this.parseJenis(jenis), kode);
+    return this.service.updateMaster(jenis, kode, dto, user);
+  }
+
+  @Delete('master/:jenis/:kode')
+  @UseGuards(AuthenticatedGuard)
+  deleteMaster(
+    @Param('jenis') jenis: 'kemasan' | 'label',
+    @Param('kode') kode: string,
+    @CurrentUser() user: AuthUser,
+  ) {
+    return this.service.deleteMaster(jenis, kode, user);
   }
 
   @Post('receipts')

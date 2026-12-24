@@ -149,25 +149,6 @@ export default function KemasanLabelPage() {
     }
   }
 
-  async function hapusMasterTerpilih(): Promise<string | null> {
-    if (!riwayatItem) return 'Item yang dipilih tidak ditemukan.';
-    try {
-      await hapusData(
-        `/master/${riwayatItem.jenis}/${encodeURIComponent(riwayatItem.kode)}`,
-        role,
-      );
-      setToast({
-        type: 'ok',
-        text: `Master ${riwayatItem.kode} berhasil dihapus.`,
-      });
-      setRiwayatItem(null);
-      await muatData();
-      return null;
-    } catch (error) {
-      return error instanceof Error ? error.message : 'Gagal menghapus master.';
-    }
-  }
-
   // Jenis item yang sedang dipilih di form
   const jenisTerpilih = items.find((i) => i.kode === selectedKode)?.jenis;
 
@@ -280,12 +261,13 @@ export default function KemasanLabelPage() {
 
     try {
       // 1. Daftarkan barangnya
-      await kirimData(`/master/${masterJenis}`, role, data);
+      const baru = await kirimData(`/master/${masterJenis}`, role, data);
       // 2. Kalau sudah punya stok, catat sebagai stok masuk pertama
       if (jumlahAwal > 0) {
         await kirimData('/receipts', role, {
           jenis: masterJenis,
-          kode,
+          // Pakai kode dari server, bisa berbeda dari usulan di atas
+          kode: baru.kode_kemasan ?? baru.kode_label,
           tanggal: hariIni(),
           jumlah: jumlahAwal,
           catatan: 'Stok awal',
@@ -619,7 +601,7 @@ export default function KemasanLabelPage() {
                                 onClick={() => setRiwayatItem(item)}
                                 className="px-3.5 py-2 rounded-lg bg-[#F5F7F5] border border-[#075B46]/30 text-[#075B46] text-base font-semibold hover:bg-white transition-colors whitespace-nowrap"
                               >
-                                Riwayat
+                                Detail
                               </button>
                             </div>
                           </td>
@@ -915,11 +897,15 @@ export default function KemasanLabelPage() {
       {riwayatItem && (
         <Riwayat
           item={riwayatItem}
+          role={role}
           onClose={() => setRiwayatItem(null)}
+          onChanged={(pesan) => {
+            setRiwayatItem(null);
+            setToast({ type: 'ok', text: pesan });
+            muatData();
+          }}
           canDeleteRecords={canAdjust}
-          canDeleteMaster={canManageMaster}
           onDeleteRecord={hapusRiwayat}
-          onDeleteMaster={hapusMasterTerpilih}
         />
       )}
       </div>
