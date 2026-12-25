@@ -15,6 +15,7 @@ import {
   type MasterProduk,
   PRODUK_OPTIONS,
 } from '@/lib/batches';
+import { adaResep, hitungMaterial } from '@/lib/resep';
 
 interface MaterialRow {
   jenis: JenisMaterial;
@@ -150,6 +151,8 @@ export default function NewBatchPage() {
     return expIso ? formatTanggalID(`${expIso}T00:00:00Z`) : '-';
   }, [tanggalProduksi, selectedProduk.masa_simpan_hari]);
 
+  const otomatis = hitungMaterial(kodeProduk, Number(jumlahDiproduksi), Number(jumlahReject || 0), stok);
+
   function addMaterialRow() {
     setMaterials((prev) => [
       ...prev,
@@ -196,6 +199,11 @@ export default function NewBatchPage() {
       return;
     }
 
+    if (otomatis.masalah.length > 0) {
+      setError(otomatis.masalah.join(' '));
+      return;
+    }
+
     setSubmitting(true);
 
     try {
@@ -215,7 +223,10 @@ export default function NewBatchPage() {
         jumlah_reject: rejectNum,
         pelaksana: pelaksana.trim(),
         catatan: catatan.trim() || null,
-        material: cleanedMaterial,
+        material: [
+          ...otomatis.baris.map((m) => ({ jenis: m.jenis, kode_material: m.kode, jumlah_terpakai: m.jumlah, jumlah_rusak: 0 })),
+          ...cleanedMaterial,
+        ],
       });
 
       router.push(`/batches/${encodeURIComponent(created.kode_batch)}`);
@@ -438,8 +449,9 @@ export default function NewBatchPage() {
                   3. Pemakaian Material
                 </h2>
                 <p className="text-sm text-zinc-500">
-                  Opsional. Catat bahan baku, kemasan, label, atau perlengkapan
-                  yang dipakai.
+                  {adaResep(kodeProduk)
+                    ? 'Bahan, kemasan, dan label dihitung otomatis. Tambah material hanya untuk perlengkapan atau barang rusak.'
+                    : 'Opsional. Catat bahan baku, kemasan, label, atau perlengkapan yang dipakai.'}
                 </p>
               </div>
               <button
@@ -451,7 +463,28 @@ export default function NewBatchPage() {
               </button>
             </div>
 
-            {materials.length === 0 ? (
+            {otomatis.baris.length > 0 && (
+              <ul className="divide-y divide-zinc-100 rounded-2xl border border-zinc-200">
+                {otomatis.baris.map((m) => (
+                  <li key={`${m.jenis}-${m.kode}`} className="flex justify-between gap-3 px-4 py-2.5 text-sm">
+                    <span className="text-zinc-700">{m.nama}</span>
+                    <span className={`text-right font-semibold ${m.jumlah > m.sisa ? 'text-rose-700' : 'text-zinc-900'}`}>
+                      {m.jumlah} {m.satuan}
+                      <span className="ml-1 font-normal text-zinc-500">(sisa {m.sisa})</span>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {otomatis.masalah.length > 0 && (
+              <ul role="alert" className="space-y-1 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-900">
+                {otomatis.masalah.map((m) => (
+                  <li key={m}>{m}</li>
+                ))}
+              </ul>
+            )}
+
+            {adaResep(kodeProduk) && materials.length === 0 ? null : materials.length === 0 ? (
               <p className="border-t border-dashed border-zinc-200 pt-4 text-base text-zinc-500">
                 Belum ada material ditambahkan. Anda tetap bisa menyimpan batch
                 tanpa rincian material.
@@ -588,7 +621,7 @@ export default function NewBatchPage() {
             </Link>
             <button
               type="submit"
-              disabled={submitting}
+              disabled={submitting || otomatis.masalah.length > 0}
               className="inline-flex min-h-[44px] w-full items-center justify-center rounded-full bg-emerald-700 px-6 text-base font-semibold text-white transition hover:bg-emerald-800 disabled:opacity-60 sm:w-auto"
             >
               {submitting ? 'Menyimpan...' : 'Simpan Batch'}
