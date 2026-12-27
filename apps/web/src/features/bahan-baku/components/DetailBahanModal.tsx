@@ -1,16 +1,12 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Plus, SlidersHorizontal, Trash2, X } from 'lucide-react';
-import {
-  formatDateId,
-  formatDateSlash,
-  formatNumberId,
-  formatSignedNumberId,
-} from '../rules';
+import { X } from 'lucide-react';
+import { formatDateId, formatNumberId, parseLocaleNumber } from '../rules';
 import type {
   BahanMasuk,
   BahanSummaryRow,
+  MasterBahan,
   PemakaianBahanBatch,
   PenyesuaianStok,
 } from '../types';
@@ -21,17 +17,30 @@ interface DetailBahanModalProps {
   masukList: BahanMasuk[];
   pemakaianList: PemakaianBahanBatch[];
   penyesuaianList: PenyesuaianStok[];
-  canAddStock: boolean;
-  canAdjust: boolean;
-  canDelete: boolean;
+  canManage: boolean;
   onClose: () => void;
-  onOpenHitungUlang: (kodeBahan: string) => void;
-  onOpenStokMasuk: (kodeBahan: string) => void;
-  onDeleteMasuk: (id: number) => Promise<string | null>;
-  onDeletePenyesuaian: (id: number) => Promise<string | null>;
+  onSaveMaster: (item: MasterBahan, isEdit: boolean) => Promise<string | null>;
+  onDeleteMaster: (kodeBahan: string) => Promise<string | null>;
 }
 
-type HistoryTab = 'fefo' | 'pemakaian' | 'penyesuaian';
+type Saring = 'semua' | 'masuk' | 'produksi' | 'hitung';
+
+interface Catatan {
+  key: string;
+  tipe: Exclude<Saring, 'semua'>;
+  judul: string;
+  tanggal: string;
+  jumlah: number;
+  info: [label: string, isi: string | null | undefined][];
+}
+
+const SATUAN = ['kg', 'g', 'butir', 'pcs', 'ml', 'liter', 'sdt'];
+
+const GAYA = {
+  masuk: 'bg-[#E8F5F0] text-[#075B46]',
+  produksi: 'bg-[#E8EEF9] text-[#1E429F]',
+  hitung: 'bg-[#FEF3C7] text-[#92400E]',
+};
 
 export function DetailBahanModal({
   open,
@@ -39,458 +48,282 @@ export function DetailBahanModal({
   masukList,
   pemakaianList,
   penyesuaianList,
-  canAddStock,
-  canAdjust,
-  canDelete,
+  canManage,
   onClose,
-  onOpenHitungUlang,
-  onOpenStokMasuk,
-  onDeleteMasuk,
-  onDeletePenyesuaian,
+  onSaveMaster,
+  onDeleteMaster,
 }: DetailBahanModalProps) {
-  const [historyTab, setHistoryTab] = useState<HistoryTab>('fefo');
-  const [deleteError, setDeleteError] = useState<string | null>(null);
-  const [deletingId, setDeletingId] = useState<number | null>(null);
+  const [saring, setSaring] = useState<Saring>('semua');
+  const [edit, setEdit] = useState(false);
+  const [nama, setNama] = useState('');
+  const [minimum, setMinimum] = useState('');
+  const [satuanBaru, setSatuanBaru] = useState('');
+  const [yakinHapus, setYakinHapus] = useState(false);
+  const [error, setError] = useState('');
 
   useEffect(() => {
     if (!open) return;
-    setHistoryTab('fefo');
+    setSaring('semua');
+    setEdit(false);
+    setYakinHapus(false);
+    setError('');
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
     };
     document.addEventListener('keydown', onKeyDown);
     return () => document.removeEventListener('keydown', onKeyDown);
-  }, [open, onClose]);
+  }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!open || !material) return null;
+  const { kode_bahan: kode, satuan } = material;
 
-  const materialPemakaian = pemakaianList
-    .filter((p) => p.kode_material === material.kode_bahan)
-    .sort((a, b) => b.tanggal_produksi.localeCompare(a.tanggal_produksi));
+  const angka = (n: number) => `${formatNumberId(n)} ${satuan}`;
+  const tgl = (t?: string | null) => (t ? formatDateId(t) : null);
 
-  const materialPenyesuaian = penyesuaianList
-    .filter((s) => s.kode_item === material.kode_bahan)
-    .sort((a, b) => b.tanggal.localeCompare(a.tanggal));
+  const semua: Catatan[] = [
+    ...material.fefo_lots.map((lot): Catatan => {
+      const masuk = masukList.find((m) => m.id === lot.id_masuk);
+      return {
+        key: `m${lot.id_masuk}`,
+        tipe: 'masuk',
+        judul: 'Stok Masuk',
+        tanggal: lot.tanggal_masuk,
+        jumlah: lot.jumlah_awal,
+        info: [
+          ['Sumber', lot.sumber],
+          ['Sisa stok ini', angka(lot.perkiraan_sisa)],
+          ['Kedaluwarsa', tgl(lot.tgl_kedaluwarsa) ?? 'Tidak diisi'],
+          ['Nomor lot / rak', lot.no_lot],
+          ['Tanggal sangrai', tgl(lot.tgl_sangrai)],
+          ['Dicatat oleh', masuk?.nama_pencatat],
+          ['Catatan', masuk?.catatan],
+        ],
+      };
+    }),
+    ...pemakaianList
+      .filter((p) => p.kode_material === kode)
+      .map((p): Catatan => ({
+        key: `p${p.id}`,
+        tipe: 'produksi',
+        judul: 'Produksi',
+        tanggal: p.tanggal_produksi,
+        jumlah: -(p.jumlah_terpakai + p.jumlah_rusak),
+        info: [
+          ['Batch', p.kode_batch],
+          ['Produk', p.nama_produk],
+          ['Dipakai', angka(p.jumlah_terpakai)],
+          ['Rusak', angka(p.jumlah_rusak)],
+        ],
+      })),
+    ...penyesuaianList
+      .filter((h) => h.kode_item === kode)
+      .map((h): Catatan => ({
+        key: `h${h.id}`,
+        tipe: 'hitung',
+        judul: 'Hitung Ulang',
+        tanggal: h.tanggal,
+        jumlah: h.selisih,
+        info: [
+          ['Dicatat oleh', h.nama_pencatat],
+          ['Alasan', h.alasan],
+        ],
+      })),
+  ].sort((a, b) => b.tanggal.localeCompare(a.tanggal));
 
-  const handleDelete = async (
-    id: number,
-    action: (recordId: number) => Promise<string | null>,
-    description: string,
-  ) => {
-    if (!window.confirm(description)) return;
-    setDeleteError(null);
-    setDeletingId(id);
-    try {
-      const error = await action(id);
-      if (error) setDeleteError(error);
-    } finally {
-      setDeletingId(null);
-    }
-  };
+  const daftar = semua.filter((c) => saring === 'semua' || c.tipe === saring);
+
+  const tombol = 'inline-flex min-h-[44px] items-center justify-center rounded-xl border px-5 text-base font-semibold';
+  const tombolPutih = `${tombol} border-[#172B27]/25 bg-white text-[#172B27] hover:bg-[#F5F7F5]`;
+  const isian = 'mt-1 w-full rounded-xl border border-[#BCC8C1] bg-[#F5F7F5] px-3 py-2.5 text-base font-normal';
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#191C1A]/50 p-4 sm:p-6"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
+      className="fixed inset-0 z-[60] flex items-center justify-center bg-[#191C1A]/50 p-4 sm:p-6"
+      onClick={(e) => e.target === e.currentTarget && onClose()}
     >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="modal-detail-bahan-title"
-        className="flex max-h-[92vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-[#E2E6E3] bg-white shadow-xl"
-      >
-        {/* Header Modal */}
-        <div className="flex items-start justify-between gap-4 border-b border-[#E2E6E3] px-6 py-5">
-          <div className="flex flex-col items-start gap-2">
-            <div className="flex flex-wrap items-center gap-2.5">
-              <h2
-                id="modal-detail-bahan-title"
-                className="jj-headline text-[20px] font-bold leading-[28px] tracking-[-0.2px] text-[#191C1A]"
-              >
-                Detail Bahan Baku
-              </h2>
-
-              {material.status === 'Aman' && (
-                <span
-                  role="status"
-                  className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full bg-[#E6F4EA] px-3 py-1 text-[12px] font-semibold text-[#1E6B43]"
-                >
-                  <span className="h-1.5 w-1.5 rounded-full bg-[#1E6B43]" aria-hidden="true" />
-                  Aman
-                </span>
-              )}
-              {material.status === 'Stok menipis' && (
-                <span
-                  role="status"
-                  className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full bg-[#FEF3C7] px-3 py-1 text-[12px] font-semibold text-[#92400E]"
-                >
-                  <span className="h-1.5 w-1.5 rounded-full bg-[#B45309]" aria-hidden="true" />
-                  Stok menipis
-                </span>
-              )}
-              {material.status === 'Habis' && (
-                <span
-                  role="status"
-                  className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full bg-[#FFDAD6] px-3 py-1 text-[12px] font-semibold text-[#93000A]"
-                >
-                  <span className="h-1.5 w-1.5 rounded-full bg-[#BA1A1A]" aria-hidden="true" />
-                  Habis
-                </span>
-              )}
-            </div>
-
-            <p className="text-[14px] text-[#4F5B54]">
-              {material.kode_bahan} · {material.nama_bahan} ({material.satuan}) ·
-              Stok min {formatNumberId(material.stok_minimum)} {material.satuan}
-            </p>
-          </div>
-
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Tutup dialog"
-            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] border border-[#E2E6E3] bg-white text-[#191C1A] transition-colors hover:bg-[#F3F4F0] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#164A35]"
-          >
+      <div role="dialog" aria-modal="true" className="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-[#E2E6E3] bg-white shadow-xl">
+        <div className="flex items-center justify-between gap-4 border-b border-[#B8C2BC] px-6 py-4">
+          <h2 className="text-[20px] font-bold text-[#191C1A]">Riwayat Bahan</h2>
+          <button type="button" onClick={onClose} aria-label="Tutup dialog" className="inline-flex h-9 w-9 items-center justify-center rounded-[10px] border border-[#E2E6E3] bg-white">
             <X className="h-5 w-5" aria-hidden="true" />
           </button>
         </div>
 
-        {/* Isi Detail Modal */}
-        <div className="flex flex-col gap-6 overflow-y-auto p-6">
-          {deleteError && (
-            <p role="alert" className="rounded-[10px] border border-[#BA1A1A]/30 bg-[#FFDAD6] px-4 py-3 text-[13px] text-[#93000A]">
-              {deleteError}
+        <div className="overflow-y-auto p-6">
+          {error && (
+            <p role="alert" className="mb-4 rounded-xl border border-red-300 bg-red-50 px-4 py-3 text-base text-red-700">
+              {error}
             </p>
           )}
-          {/* Ringkasan Stok dari Tabel */}
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-            <div className="flex flex-col gap-1 rounded-[10px] border border-[#E2E6E3] bg-[#F3F4F0] p-3.5">
-              <span className="text-[12px] font-semibold text-[#4F5B54]">Masuk</span>
-              <span className="jj-headline text-[16px] font-semibold tabular-nums text-[#191C1A]">
-                {formatNumberId(material.total_masuk)} {material.satuan}
-              </span>
-            </div>
-            <div className="flex flex-col gap-1 rounded-[10px] border border-[#E2E6E3] bg-[#F3F4F0] p-3.5">
-              <span className="text-[12px] font-semibold text-[#4F5B54]">Terpakai</span>
-              <span className="jj-headline text-[16px] font-semibold tabular-nums text-[#191C1A]">
-                {formatNumberId(material.total_terpakai)} {material.satuan}
-              </span>
-            </div>
-            <div className="flex flex-col gap-1 rounded-[10px] border border-[#E2E6E3] bg-[#F3F4F0] p-3.5">
-              <span className="text-[12px] font-semibold text-[#4F5B54]">Rusak</span>
-              <span className="jj-headline text-[16px] font-semibold tabular-nums text-[#191C1A]">
-                {formatNumberId(material.total_rusak)} {material.satuan}
-              </span>
-            </div>
-            <div className="flex flex-col gap-1 rounded-[10px] border border-[#E2E6E3] bg-[#D5ECD9]/45 p-3.5">
-              <span className="text-[12px] font-semibold text-[#164A35]">Sisa Stok</span>
-              <span className="jj-headline text-[16px] font-semibold tabular-nums text-[#164A35]">
-                {formatNumberId(material.sisa)} {material.satuan}
-              </span>
-            </div>
-          </div>
 
-          {/* Bagian: Data Penyesuaian & Hitung Ulang */}
-          <div className="flex flex-col gap-3">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <SlidersHorizontal className="h-[18px] w-[18px] text-[#164A35]" aria-hidden="true" />
-                <h3 className="jj-headline text-[16px] font-semibold text-[#191C1A]">
-                  Penyesuaian &amp; Hitung Ulang Terakhir
-                </h3>
-              </div>
-              {material.total_penyesuaian !== 0 && (
-                <span className="text-[12px] font-semibold tabular-nums text-[#4F5B54]">
-                  Total selisih:{' '}
-                  {formatSignedNumberId(material.total_penyesuaian, material.satuan)}
-                </span>
-              )}
-            </div>
-
-            {material.last_penyesuaian ? (
-              <div className="grid grid-cols-1 gap-x-6 gap-y-3 rounded-[10px] border border-[#E2E6E3] bg-[#F3F4F0] p-4 sm:grid-cols-3">
-                <div className="flex flex-col gap-0.5">
-                  <span className="text-[12px] font-semibold text-[#4F5B54]">
-                    Tanggal pencatatan
-                  </span>
-                  <span className="text-[14px] tabular-nums text-[#191C1A]">
-                    {formatDateSlash(material.last_penyesuaian.tanggal)}
-                  </span>
-                </div>
-                <div className="flex flex-col gap-0.5">
-                  <span className="text-[12px] font-semibold text-[#4F5B54]">Selisih (+/−)</span>
-                  <span className="text-[14px] font-semibold tabular-nums text-[#191C1A]">
-                    {formatSignedNumberId(material.last_penyesuaian.selisih, material.satuan)}
-                  </span>
-                </div>
-                <div className="flex flex-col gap-0.5">
-                  <span className="text-[12px] font-semibold text-[#4F5B54]">
-                    Alasan penyesuaian
-                  </span>
-                  <span className="text-[14px] text-[#191C1A]">
-                    {material.last_penyesuaian.alasan}
-                  </span>
-                </div>
-              </div>
-            ) : (
-              <div className="rounded-[10px] border border-[#E2E6E3] bg-[#F3F4F0] p-4 text-[13px] text-[#4F5B54]">
-                Belum ada riwayat penyesuaian stok untuk bahan ini.
-              </div>
-            )}
-          </div>
-
-          {/* Riwayat: barang masuk, dipakai produksi, hitung ulang */}
-          <div className="flex flex-col gap-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-[13px] font-semibold text-[#191C1A]">Riwayat Stok</span>
-              <div className="inline-flex flex-wrap gap-1.5" role="tablist">
-                {(
-                  [
-                    { key: 'fefo', label: `Barang Masuk (${material.fefo_lots.length})` },
-                    { key: 'pemakaian', label: `Dipakai Produksi (${materialPemakaian.length})` },
-                    { key: 'penyesuaian', label: `Hitung Ulang (${materialPenyesuaian.length})` },
-                  ] as const
-                ).map((t) => (
-                  <button
-                    key={t.key}
-                    type="button"
-                    role="tab"
-                    aria-selected={historyTab === t.key}
-                    onClick={() => setHistoryTab(t.key)}
-                    className={`rounded-full border px-3 py-1 text-[12px] font-medium transition-colors ${
-                      historyTab === t.key
-                        ? 'border-[#164A35] bg-[#164A35] text-white'
-                        : 'border-[#E2E6E3] bg-white text-[#4F5B54] hover:bg-[#F3F4F0]'
-                    }`}
-                  >
-                    {t.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {historyTab === 'fefo' && (
-              <div className="overflow-x-auto rounded-[10px] border border-[#E2E6E3]">
-                <table className="w-full border-collapse text-left text-[13px]">
-                  <thead>
-                    <tr className="border-b border-[#E2E6E3] bg-[#F3F4F0] text-[#4F5B54]">
-                      <th className="px-3 py-2 font-medium">Tanggal Masuk</th>
-                      <th className="px-3 py-2 font-medium">Asal Bahan</th>
-                      <th className="px-3 py-2 font-medium">Nomor Lot / Rak</th>
-                      <th className="px-3 py-2 font-medium">Tanggal Sangrai</th>
-                      <th className="px-3 py-2 font-medium">Jumlah Masuk</th>
-                      <th className="px-3 py-2 font-medium">Sisa (perkiraan)</th>
-                      <th className="px-3 py-2 font-medium">Kedaluwarsa</th>
-                      <th className="px-3 py-2 font-medium">Catatan</th>
-                      {canDelete && <th className="px-3 py-2 text-right font-medium">Aksi</th>}
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[#E2E6E3] bg-white">
-                    {material.fefo_lots.length === 0 ? (
-                      <tr>
-                        <td colSpan={canDelete ? 9 : 8} className="px-3 py-4 text-center text-[#4F5B54]">
-                          Belum ada barang masuk.
-                        </td>
-                      </tr>
-                    ) : (
-                      material.fefo_lots.map((lot) => (
-                        <tr key={lot.id_masuk}>
-                          <td className="whitespace-nowrap px-3 py-2.5 tabular-nums text-[#191C1A]">
-                            {formatDateId(lot.tanggal_masuk)}
-                          </td>
-                          <td className="px-3 py-2.5 text-[#191C1A]">{lot.sumber}</td>
-                          <td className="px-3 py-2.5 text-[#191C1A]">{lot.no_lot || '—'}</td>
-                          <td className="whitespace-nowrap px-3 py-2.5 tabular-nums text-[#191C1A]">
-                            {lot.tgl_sangrai ? formatDateId(lot.tgl_sangrai) : '—'}
-                          </td>
-                          <td className="whitespace-nowrap px-3 py-2.5 tabular-nums text-[#191C1A]">
-                            {formatNumberId(lot.jumlah_awal)} {material.satuan}
-                          </td>
-                          <td className="whitespace-nowrap px-3 py-2.5 font-semibold tabular-nums text-[#191C1A]">
-                            {formatNumberId(lot.perkiraan_sisa)} {material.satuan}
-                          </td>
-                          <td className="whitespace-nowrap px-3 py-2.5 tabular-nums">
-                            {lot.tgl_kedaluwarsa ? (
-                              <span
-                                className={
-                                  lot.expiry_status === 'kedaluwarsa' && lot.perkiraan_sisa > 0
-                                    ? 'font-semibold text-[#BA1A1A]'
-                                    : lot.expiry_status === 'mendekati' && lot.perkiraan_sisa > 0
-                                      ? 'font-semibold text-[#B45309]'
-                                      : 'text-[#4F5B54]'
-                                }
-                              >
-                                {formatDateId(lot.tgl_kedaluwarsa)}
-                              </span>
-                            ) : (
-                              <span className="text-[#717973]">—</span>
-                            )}
-                          </td>
-                          <td className="min-w-[180px] px-3 py-2.5 text-[#4F5B54]">
-                            {masukList.find((m) => m.id === lot.id_masuk)?.catatan || '—'}
-                          </td>
-                          {canDelete && (
-                            <td className="px-3 py-2.5 text-right">
-                              <button
-                                type="button"
-                                disabled={deletingId === lot.id_masuk}
-                                onClick={() =>
-                                  void handleDelete(
-                                    lot.id_masuk,
-                                    onDeleteMasuk,
-                                    `Hapus catatan bahan masuk #${lot.id_masuk}? Penghapusan akan ditolak jika lot sudah dipakai atau membuat stok minus.`,
-                                  )
-                                }
-                                className="inline-flex items-center gap-1 rounded-[6px] border border-red-200 px-2.5 py-1 text-[12px] font-semibold text-red-700 hover:bg-red-50 disabled:opacity-50"
-                              >
-                                <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                                Hapus
-                              </button>
-                            </td>
-                          )}
-                        </tr>
-                      ))
-                    )}
-                  </tbody>
-                </table>
-              </div>
-            )}
-
-            {historyTab === 'pemakaian' && (
-              <div className="overflow-x-auto rounded-[10px] border border-[#E2E6E3]">
-                <table className="w-full border-collapse text-left text-[13px]">
-                  <thead>
-                    <tr className="border-b border-[#E2E6E3] bg-[#F3F4F0] text-[#4F5B54]">
-                      <th className="px-3 py-2 font-medium">Kode Batch</th>
-                      <th className="px-3 py-2 font-medium">Tanggal</th>
-                      <th className="px-3 py-2 font-medium">Terpakai</th>
-                      <th className="px-3 py-2 font-medium">Rusak</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[#E2E6E3] bg-white">
-                    {materialPemakaian.length === 0 ? (
-                      <tr>
-                        <td colSpan={4} className="px-3 py-4 text-center text-[#4F5B54]">
-                          Belum ada pemakaian pada batch produksi.
-                        </td>
-                      </tr>
-                    ) : (
-                      materialPemakaian.map((p) => (
-                        <tr key={p.id}>
-                          <td className="px-3 py-2.5">
-                            <div className="font-semibold text-[#191C1A]">{p.kode_batch}</div>
-                            <div className="text-[12px] text-[#4F5B54]">{p.nama_produk}</div>
-                          </td>
-                          <td className="whitespace-nowrap px-3 py-2.5 tabular-nums text-[#4F5B54]">
-                            {formatDateId(p.tanggal_produksi)}
-                          </td>
-                          <td className="whitespace-nowrap px-3 py-2.5 tabular-nums text-[#191C1A]">
-                            {formatNumberId(p.jumlah_terpakai)} {material.satuan}
-                          </td>
-                          <td className="whitespace-nowrap px-3 py-2.5 tabular-nums text-[#4F5B54]">
-                            {formatNumberId(p.jumlah_rusak)} {material.satuan}
-                          </td>
-                        </tr>
-                      ))
-                    )}
-                  </tbody>
-                </table>
-              </div>
-            )}
-
-            {historyTab === 'penyesuaian' && (
-              <div className="overflow-x-auto rounded-[10px] border border-[#E2E6E3]">
-                <table className="w-full border-collapse text-left text-[13px]">
-                  <thead>
-                    <tr className="border-b border-[#E2E6E3] bg-[#F3F4F0] text-[#4F5B54]">
-                      <th className="px-3 py-2 font-medium">Tanggal</th>
-                      <th className="px-3 py-2 font-medium">Selisih</th>
-                      <th className="px-3 py-2 font-medium">Alasan</th>
-                      <th className="px-3 py-2 font-medium">Pencatat</th>
-                      {canDelete && <th className="px-3 py-2 text-right font-medium">Aksi</th>}
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[#E2E6E3] bg-white">
-                    {materialPenyesuaian.length === 0 ? (
-                      <tr>
-                        <td colSpan={canDelete ? 5 : 4} className="px-3 py-4 text-center text-[#4F5B54]">
-                          Belum ada riwayat penyesuaian stok.
-                        </td>
-                      </tr>
-                    ) : (
-                      materialPenyesuaian.map((adj) => (
-                        <tr key={adj.id}>
-                          <td className="whitespace-nowrap px-3 py-2.5 tabular-nums text-[#4F5B54]">
-                            {formatDateId(adj.tanggal)}
-                          </td>
-                          <td className="whitespace-nowrap px-3 py-2.5 font-semibold tabular-nums text-[#191C1A]">
-                            {formatSignedNumberId(adj.selisih, material.satuan)}
-                          </td>
-                          <td className="px-3 py-2.5 text-[#191C1A]">{adj.alasan}</td>
-                          <td className="whitespace-nowrap px-3 py-2.5 text-[#4F5B54]">
-                            {adj.nama_pencatat || `#${adj.dicatat_oleh}`}
-                          </td>
-                          {canDelete && (
-                            <td className="px-3 py-2.5 text-right">
-                              <button
-                                type="button"
-                                disabled={deletingId === adj.id}
-                                onClick={() =>
-                                  void handleDelete(
-                                    adj.id,
-                                    onDeletePenyesuaian,
-                                    `Hapus penyesuaian stok #${adj.id}? Penghapusan akan ditolak jika membuat stok minus.`,
-                                  )
-                                }
-                                className="inline-flex items-center gap-1 rounded-[6px] border border-red-200 px-2.5 py-1 text-[12px] font-semibold text-red-700 hover:bg-red-50 disabled:opacity-50"
-                              >
-                                <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                                Hapus
-                              </button>
-                            </td>
-                          )}
-                        </tr>
-                      ))
-                    )}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </div>
-        </div>
-
-        {/* Tombol Aksi Modal */}
-        <div className="flex flex-wrap items-center justify-end gap-3 border-t border-[#E2E6E3] bg-white px-6 py-4">
-          <button
-            type="button"
-            onClick={onClose}
-            className="inline-flex min-h-[42px] items-center justify-center gap-2 rounded-[10px] border border-[#E2E6E3] bg-white px-5 py-2 text-[14px] font-semibold text-[#191C1A] transition-colors hover:bg-[#F3F4F0] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#164A35]"
-          >
-            Tutup
-          </button>
-
-          {canAdjust && (
-            <button
-              type="button"
-              onClick={() => onOpenHitungUlang(material.kode_bahan)}
-              className="inline-flex min-h-[42px] items-center justify-center gap-2 rounded-[10px] border border-[#E2E6E3] bg-white px-4 py-2 text-[14px] font-semibold text-[#191C1A] transition-colors hover:bg-[#F3F4F0] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#164A35]"
+          <div className="mb-4 flex items-center justify-between gap-3">
+            <p className="text-lg">
+              Sisa <strong className="text-2xl tabular-nums">{formatNumberId(material.sisa)}</strong> {satuan}
+            </p>
+            <span
+              className={`rounded-full px-3 py-1 text-sm font-semibold ${
+                material.status === 'Habis'
+                  ? 'bg-red-600 text-white'
+                  : material.status === 'Aman'
+                    ? 'bg-[#E8F5F0] text-[#075B46]'
+                    : 'bg-[#F5BD28] text-[#172B27]'
+              }`}
             >
-              <SlidersHorizontal className="h-[18px] w-[18px]" aria-hidden="true" />
-              <span>Hitung Ulang</span>
-            </button>
+              {material.status}
+            </span>
+          </div>
+
+          {edit ? (
+            <form
+              className="space-y-3"
+              onSubmit={async (e) => {
+                e.preventDefault();
+                const min = parseLocaleNumber(minimum);
+                if (!nama.trim() || !(min >= 0)) return setError('Nama dan stok minimum wajib diisi.');
+                const gagal = await onSaveMaster(
+                  { kode_bahan: kode, nama_bahan: nama.trim(), satuan: satuanBaru, stok_minimum: min },
+                  true,
+                );
+                if (gagal) setError(gagal);
+                else onClose();
+              }}
+            >
+              <label className="block text-base font-semibold">
+                Nama bahan
+                <input className={isian} value={nama} onChange={(e) => setNama(e.target.value)} />
+              </label>
+              <label className="block text-base font-semibold">
+                Satuan
+                <select className={isian} value={satuanBaru} onChange={(e) => setSatuanBaru(e.target.value)}>
+                  {Array.from(new Set([satuan, ...SATUAN])).map((u) => (
+                    <option key={u} value={u}>{u}</option>
+                  ))}
+                </select>
+              </label>
+              {satuanBaru !== satuan && (
+                <p role="alert" className="rounded-xl bg-[#FEF3C7] px-4 py-3 text-base text-[#92400E]">
+                  Angka stok tidak ikut dikonversi. Contoh: 5 {satuan} akan terbaca 5 {satuanBaru}.
+                </p>
+              )}
+              <label className="block text-base font-semibold">
+                Stok minimum ({satuanBaru})
+                <input className={isian} inputMode="decimal" value={minimum} onChange={(e) => setMinimum(e.target.value)} />
+              </label>
+              <div className="grid grid-cols-2 gap-3">
+                <button type="button" className={tombolPutih} onClick={() => setEdit(false)}>Batal</button>
+                <button type="submit" className={`${tombol} border-[#075B46] bg-[#075B46] text-white`}>Simpan</button>
+              </div>
+            </form>
+          ) : (
+            <>
+              <dl className="divide-y divide-[#E2E6E3] rounded-xl border border-[#CBD4CF] px-4 text-base">
+                {[
+                  ['Nama', material.nama_bahan],
+                  ['Kode', kode],
+                  ['Satuan', satuan],
+                  ['Stok minimum', `${formatNumberId(material.stok_minimum)} ${satuan}`],
+                ].map(([judul, isi]) => (
+                  <div key={judul} className="flex justify-between gap-4 py-2.5">
+                    <dt className="text-[#4F5B54]">{judul}</dt>
+                    <dd className="text-right font-semibold">{isi}</dd>
+                  </div>
+                ))}
+              </dl>
+              {canManage &&
+                (yakinHapus ? (
+                  <div role="alert" className="mt-3 rounded-xl border border-red-300 bg-red-50 p-4">
+                    <p className="text-base font-semibold text-red-700">Yakin mau hapus {material.nama_bahan}?</p>
+                    <div className="mt-3 grid grid-cols-2 gap-3">
+                      <button type="button" className={tombolPutih} onClick={() => setYakinHapus(false)}>Tidak</button>
+                      <button
+                        type="button"
+                        className={`${tombol} border-red-600 bg-red-600 text-white`}
+                        onClick={async () => {
+                          const gagal = await onDeleteMaster(kode);
+                          if (gagal) {
+                            setError(gagal);
+                            setYakinHapus(false);
+                          }
+                        }}
+                      >
+                        Ya, hapus
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="mt-3 grid grid-cols-2 gap-3">
+                    <button
+                      type="button"
+                      className={`${tombol} border-[#F5BD28] bg-[#FEF3C7] text-[#172B27]`}
+                      onClick={() => {
+                        setNama(material.nama_bahan);
+                        setMinimum(String(material.stok_minimum));
+                        setSatuanBaru(satuan);
+                        setError('');
+                        setEdit(true);
+                      }}
+                    >
+                      Edit
+                    </button>
+                    <button type="button" className={`${tombol} border-red-300 bg-red-100 text-red-700`} onClick={() => setYakinHapus(true)}>
+                      Hapus
+                    </button>
+                  </div>
+                ))}
+            </>
           )}
 
-          {canAddStock && (
-            <button
-              type="button"
-              onClick={() => onOpenStokMasuk(material.kode_bahan)}
-              className="inline-flex min-h-[42px] items-center justify-center gap-2 rounded-[10px] bg-[#164A35] px-5 py-2 text-[14px] font-semibold text-white transition-opacity hover:opacity-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#164A35]"
-            >
-              <Plus className="h-[18px] w-[18px]" aria-hidden="true" />
-              <span>Stok Masuk</span>
-            </button>
+          <h3 className="mb-2 mt-6 text-base font-bold text-[#191C1A]">Riwayat Stok</h3>
+          <div className="mb-3 flex flex-wrap gap-2">
+            {(
+              [
+                ['semua', 'Semua'],
+                ['masuk', 'Stok Masuk'],
+                ['produksi', 'Produksi'],
+                ['hitung', 'Hitung Ulang'],
+              ] as const
+            ).map(([key, teks]) => (
+              <button
+                key={key}
+                type="button"
+                aria-pressed={saring === key}
+                onClick={() => setSaring(key)}
+                className={`rounded-xl border px-3 py-2 text-base font-medium ${
+                  saring === key ? 'border-[#075B46] bg-[#075B46] text-white' : 'border-[#E1E8E4] bg-white text-[#556B65]'
+                }`}
+              >
+                {teks}
+              </button>
+            ))}
+          </div>
+
+          {daftar.length === 0 ? (
+            <p className="text-center text-base text-[#4F5B54]">Belum ada riwayat.</p>
+          ) : (
+            <ul className="max-h-[360px] space-y-3 overflow-y-auto rounded-xl bg-[#F5F7F5] p-3">
+              {daftar.map((c) => (
+                <li key={c.key} className="rounded-xl border border-[#D5DDD8] bg-white p-4 shadow-sm">
+                  <div className="flex items-center justify-between gap-3">
+                    <span className={`rounded-full px-3 py-1 text-sm font-bold ${GAYA[c.tipe]}`}>{c.judul}</span>
+                    <span className="text-base text-[#4F5B54]">{formatDateId(c.tanggal)}</span>
+                  </div>
+                  <p className={`mt-2 text-2xl font-bold tabular-nums ${c.jumlah < 0 ? 'text-red-600' : 'text-[#075B46]'}`}>
+                    {c.jumlah > 0 ? '+' : ''}
+                    {angka(c.jumlah)}
+                  </p>
+                  <dl className="mt-3 grid grid-cols-1 gap-x-6 gap-y-3 border-t border-[#E2E6E3] pt-3 sm:grid-cols-2">
+                    {c.info
+                      .filter(([, isi]) => isi)
+                      .map(([judul, isi]) => (
+                        <div key={judul} className={judul === 'Catatan' || judul === 'Alasan' ? 'sm:col-span-2' : ''}>
+                          <dt className="text-sm text-[#66736C]">{judul}</dt>
+                          <dd className="break-words text-base font-semibold text-[#172B27]">{isi}</dd>
+                        </div>
+                      ))}
+                  </dl>
+                </li>
+              ))}
+            </ul>
           )}
         </div>
       </div>
