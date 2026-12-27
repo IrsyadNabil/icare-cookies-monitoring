@@ -40,7 +40,7 @@ export default function Riwayat({
   const [nama, setNama] = useState(item.nama);
   const [ukuran, setUkuran] = useState(item.ukuran ?? '');
   const [minimum, setMinimum] = useState(String(item.stok_minimum));
-  const [tahapHapus, setTahapHapus] = useState<0 | 1 | 2>(0);
+  const [tahapHapus, setTahapHapus] = useState<0 | 1>(0);
   const [pesanGagal, setPesanGagal] = useState('');
   const [proses, setProses] = useState(false);
   const path = `/master/${item.jenis}/${encodeURIComponent(item.kode)}`;
@@ -229,33 +229,26 @@ export default function Riwayat({
                   <div className="mt-3">
                 <div role="alert" className="rounded-xl border border-red-300 bg-red-50 p-4">
                   <p className="text-base font-semibold text-red-700">
-                    {tahapHapus === 1
-                      ? `Yakin mau hapus ${item.nama}?${item.sisa > 0 ? ` Masih ada sisa ${item.sisa} ${item.satuan}.` : ''}`
-                      : `Sekali lagi: ${item.nama} akan dihapus dari daftar. Riwayatnya tetap tersimpan.`}
+                    Yakin mau hapus {item.nama}?
+                    {item.sisa > 0 && ` Masih ada sisa ${item.sisa} ${item.satuan}.`} Riwayatnya tetap
+                    tersimpan.
                   </p>
                   <div className="mt-3 grid grid-cols-2 gap-3">
                     <button type="button" className={tombolPutih} disabled={proses} onClick={() => setTahapHapus(0)}>
                       Tidak
                     </button>
-                    {tahapHapus === 1 ? (
-                      <button key="lanjut" type="button" className={tombolMerah} onClick={() => setTahapHapus(2)}>
-                        Ya, hapus
-                      </button>
-                    ) : (
-                      <button
-                        key="hapus"
-                        type="button"
-                        className={tombolMerah}
-                        disabled={proses}
-                        onClick={(e) => {
-                          // Klik ganda tidak dihitung sebagai konfirmasi kedua
-                          if (e.detail > 1) return;
-                          kirim('DELETE', {}, `${item.nama} sudah dihapus.`);
-                        }}
-                      >
-                        Hapus sekarang
-                      </button>
-                    )}
+                    <button
+                      type="button"
+                      className={tombolMerah}
+                      disabled={proses}
+                      onClick={(e) => {
+                        // Klik ganda pada tombol "Hapus" tidak langsung menghapus
+                        if (e.detail > 1) return;
+                        kirim('DELETE', {}, `${item.nama} sudah dihapus.`);
+                      }}
+                    >
+                      Ya, hapus
+                    </button>
                   </div>
                 </div>
                   </div>
