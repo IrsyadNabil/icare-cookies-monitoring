@@ -14,7 +14,7 @@ import type {
 export const REFERENCE_DATE = new Intl.DateTimeFormat('en-CA', {
   timeZone: 'Asia/Jakarta',
 }).format(new Date());
-export const DEFAULT_EXPIRY_WARNING_DAYS = 30;
+export const DEFAULT_EXPIRY_WARNING_DAYS = 10;
 
 /**
  * R-01: Sisa = total masuk - total terpakai - rusak +/- penyesuaian.

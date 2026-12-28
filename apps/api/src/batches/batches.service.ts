@@ -18,6 +18,7 @@ import {
   getKodeBatchPrefix,
   toUtcDateOnly,
 } from './batches.utils';
+import { ulangiJikaBentrok } from '../common/ulangi-jika-bentrok';
 
 export const updateBatchResultSchema = z.object({
   jumlah_diproduksi: z.coerce
@@ -214,10 +215,10 @@ export class BatchesService {
     const status = calculateBatchStatus(input.jumlah_diproduksi, tanggalExpired);
 
     // Serializable: mencegah konflik kode_batch & stok minus saat input bersamaan
-    const created = await this.prisma.$transaction(
+    const created = await ulangiJikaBentrok(() => this.prisma.$transaction(
       async (tx) => {
         const kodeBatch =
-          input.kode_batch ?? (await this.generateNextKodeBatch(tanggalProduksi));
+          input.kode_batch ?? (await this.generateNextKodeBatch(tanggalProduksi, tx));
 
         const existing = await tx.batchProduksi.findUnique({
           where: { kode_batch: kodeBatch },
@@ -228,6 +229,7 @@ export class BatchesService {
 
         // Tolak pemakaian material yang akan membuat stok negatif.
         await this.cekStokMaterial(tx, input.material ?? []);
+        await this.cekLotBahan(tx, input.material ?? []);
 
         return tx.batchProduksi.create({
           data: {
@@ -261,7 +263,7 @@ export class BatchesService {
           },
         },
       });
-    }, { isolationLevel: 'Serializable' });
+    }, { isolationLevel: 'Serializable' }));
 
     return this.enrichBatch(created);
   }
@@ -305,6 +307,12 @@ export class BatchesService {
       );
     }
 
+    if ((input.jumlah_reject ?? existing.jumlah_reject) > nextJumlahDiproduksi) {
+      throw new BadRequestException(
+        'Jumlah reject tidak boleh melebihi jumlah diproduksi.',
+      );
+    }
+
     const sisaStok = nextJumlahDiproduksi - totalKeluar;
     const nextStatus = calculateBatchStatus(sisaStok, existing.tanggal_expired);
 
@@ -327,6 +335,20 @@ export class BatchesService {
     });
 
     return this.enrichBatch(updated);
+  }
+
+  // D-09: lot yang dipilih harus milik bahan yang dipakai
+  private async cekLotBahan(
+    tx: Prisma.TransactionClient,
+    material: CreateBatchInput['material'],
+  ) {
+    for (const m of material ?? []) {
+      if (!m.id_bahan_masuk) continue;
+      const lot = await tx.bahanMasuk.findUnique({ where: { id: m.id_bahan_masuk } });
+      if (m.jenis !== 'bahan' || lot?.kode_bahan !== m.kode_material) {
+        throw new BadRequestException(`Lot bahan tidak sesuai untuk ${m.kode_material}.`);
+      }
+    }
   }
 
   // R-01: sisa = masuk - terpakai - rusak + penyesuaian
@@ -400,9 +422,12 @@ export class BatchesService {
     }
   }
 
-  private async generateNextKodeBatch(tanggalProduksi: Date): Promise<string> {
+  private async generateNextKodeBatch(
+    tanggalProduksi: Date,
+    tx: Prisma.TransactionClient,
+  ): Promise<string> {
     const prefix = getKodeBatchPrefix(tanggalProduksi);
-    const existing = await this.prisma.batchProduksi.findMany({
+    const existing = await tx.batchProduksi.findMany({
       where: {
         kode_batch: {
           startsWith: prefix,

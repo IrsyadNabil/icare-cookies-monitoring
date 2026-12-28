@@ -43,14 +43,14 @@ export interface ApiLogRow {
 }
 
 export function fetchBahanBakuMonitoring(): Promise<ApiBahanMonitoringResponse> {
-  return apiFetch<ApiBahanMonitoringResponse>('/bahan-baku?warningDays=30');
+  return apiFetch<ApiBahanMonitoringResponse>('/bahan-baku?warningDays=10');
 }
 
 export function fetchBahanBakuDetail(
   kodeBahan: string,
 ): Promise<ApiBahanDetailResponse> {
   return apiFetch<ApiBahanDetailResponse>(
-    `/bahan-baku/${encodeURIComponent(kodeBahan)}/detail?warningDays=30`,
+    `/bahan-baku/${encodeURIComponent(kodeBahan)}/detail?warningDays=10`,
   );
 }
 

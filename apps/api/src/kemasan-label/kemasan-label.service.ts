@@ -7,6 +7,7 @@ import {
 } from '@nestjs/common';
 import { JenisMaterial, Prisma } from '@prisma/client';
 import type { AuthUser } from '@cookies/shared';
+import { ulangiJikaBentrok } from '../common/ulangi-jika-bentrok';
 import { PrismaService } from '../prisma/prisma.service';
 import { getStockStatus } from '../common/stock-rules';
 
@@ -61,18 +62,18 @@ export class KemasanLabelService {
     }
   }
 
-  async getStockSummary() {
+  async getStockSummary(db: Prisma.TransactionClient = this.prisma) {
     const [kemasanList, labelList, pemakaianList, penyesuaianList, logs] = await Promise.all([
-      this.prisma.masterKemasan.findMany({ where: { deleted_at: null }, include: { masuk: true } }),
-      this.prisma.masterLabel.findMany({ where: { deleted_at: null }, include: { masuk: true } }),
-      this.prisma.pemakaianMaterialBatch.findMany({
+      db.masterKemasan.findMany({ where: { deleted_at: null }, include: { masuk: true } }),
+      db.masterLabel.findMany({ where: { deleted_at: null }, include: { masuk: true } }),
+      db.pemakaianMaterialBatch.findMany({
         where: { jenis: { in: ['kemasan', 'label'] } },
         include: { batch: true },
       }),
-      this.prisma.penyesuaianStok.findMany({
+      db.penyesuaianStok.findMany({
         where: { jenis_item: { in: ['kemasan', 'label'] } },
       }),
-      this.prisma.logAktivitas.findMany(),
+      db.logAktivitas.findMany(),
     ]);
 
     // Kapan stok satu barang terakhir berubah (null kalau belum pernah)
@@ -424,9 +425,9 @@ export class KemasanLabelService {
     const tanggal = dto.tanggal ? new Date(dto.tanggal) : new Date();
     const dicatatOleh = user.id;
 
-    return this.prisma.$transaction(
+    return ulangiJikaBentrok(() => this.prisma.$transaction(
       async (tx) => {
-        const summary = await this.getStockSummary();
+        const summary = await this.getStockSummary(tx);
         const current = summary.find(
           (item) => item.jenis === dto.jenis && item.kode === dto.kode,
         );
@@ -467,7 +468,7 @@ export class KemasanLabelService {
       return adj;
     },
     { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
-    );
+    ));
   }
 
   async deleteReceipt(
