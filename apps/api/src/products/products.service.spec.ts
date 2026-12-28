@@ -14,7 +14,10 @@ describe('ProductsService', () => {
       findUnique: jest.Mock;
       create: jest.Mock;
       update: jest.Mock;
+      delete: jest.Mock;
     };
+    batchProduksi: { count: jest.Mock };
+    $transaction: jest.Mock;
   };
 
   beforeEach(() => {
@@ -24,7 +27,12 @@ describe('ProductsService', () => {
         findUnique: jest.fn(),
         create: jest.fn(),
         update: jest.fn(),
+        delete: jest.fn(),
       },
+      batchProduksi: { count: jest.fn() },
+      $transaction: jest.fn(async (callback: (tx: typeof prismaMock) => unknown) =>
+        callback(prismaMock),
+      ),
     };
     service = new ProductsService(prismaMock as unknown as PrismaService);
   });
@@ -117,5 +125,15 @@ describe('ProductsService', () => {
     await expect(service.update('CKJ-250', {})).rejects.toThrow(
       BadRequestException,
     );
+  });
+
+  it('blocks deleting products referenced by batches', async () => {
+    prismaMock.masterProduk.findUnique.mockResolvedValue({
+      kode_produk: 'CKJ-250',
+    });
+    prismaMock.batchProduksi.count.mockResolvedValue(1);
+
+    await expect(service.delete('CKJ-250')).rejects.toThrow(ConflictException);
+    expect(prismaMock.masterProduk.delete).not.toHaveBeenCalled();
   });
 });

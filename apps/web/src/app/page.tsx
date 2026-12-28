@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
-import { ArrowUpRight, Plus } from 'lucide-react';
+import { ArrowUpRight } from 'lucide-react';
 import { AppShell } from '@/components/AppShell';
 import { StatusBadge } from '@/components/StatusBadge';
 import {
@@ -155,15 +155,16 @@ export default function DashboardPage() {
     }
 
     for (const item of data.peringatan.stokMenipis) {
+      const habis = item.status === 'Habis';
       rows.push({
         id: `stok-low-${item.kode}`,
-        priority: 2,
+        priority: habis ? 1 : 2,
         barang: item.nama,
-        subLabel: 'Stok menipis',
+        subLabel: habis ? 'Stok habis' : 'Stok menipis',
         sisa: `${formatNumberId(item.sisa)} ${item.satuan}`,
         batasAtauTanggal: `Min ${formatNumberId(item.stok_minimum)} ${item.satuan}`,
         tindakan: 'Beli lagi',
-        statusLevel: 'peringatan',
+        statusLevel: habis ? 'kritis' : 'peringatan',
         href: item.jenis === 'Perlengkapan' ? '/perlengkapan' : '#stok-utama',
         tab:
           item.jenis === 'Perlengkapan'
@@ -271,6 +272,8 @@ export default function DashboardPage() {
       data.peringatan.stokMenipis.filter((i) => i.jenis === jenis);
 
     const bahanLow = lowStockByJenis('Bahan baku');
+    const bahanHabis = bahanLow.filter((item) => item.status === 'Habis');
+    const bahanMenipis = bahanLow.length - bahanHabis.length;
     const bahanCodes = new Set([
       ...data.peringatan.bahanMendekatiKedaluwarsa.map((b) => b.kode_bahan),
       ...bahanLow.map((i) => i.kode),
@@ -288,14 +291,20 @@ export default function DashboardPage() {
         text: `${bahanNearExp.length} bahan hampir kedaluwarsa — pakai lebih dulu`,
       });
     }
-    if (bahanLow.length > 0) {
+    if (bahanHabis.length > 0) {
+      bahanNotes.push({
+        level: 'kritis',
+        text: `${bahanHabis.length} bahan habis — segera beli`,
+      });
+    }
+    if (bahanMenipis > 0) {
       bahanNotes.push({
         level: 'peringatan',
-        text: `${bahanLow.length} bahan stok menipis — beli lagi`,
+        text: `${bahanMenipis} bahan stok menipis — beli lagi`,
       });
     }
     const bahanLevel: TabAlert['level'] =
-      bahanExpired.length > 0
+      bahanExpired.length > 0 || bahanHabis.length > 0
         ? 'kritis'
         : bahanNearExp.length > 0
           ? 'mendesak'
@@ -326,14 +335,28 @@ export default function DashboardPage() {
       if (items.length === 0) {
         return { level: null, count: 0, notes: [] };
       }
+      const habis = items.filter((item) => item.status === 'Habis').length;
+      const menipis = items.length - habis;
       return {
-        level: 'peringatan',
+        level: habis > 0 ? 'kritis' : 'peringatan',
         count: items.length,
         notes: [
-          {
-            level: 'peringatan',
-            text: `${items.length} ${noun} stok menipis — beli lagi`,
-          },
+          ...(habis > 0
+            ? [
+                {
+                  level: 'kritis' as const,
+                  text: `${habis} ${noun} habis — segera beli`,
+                },
+              ]
+            : []),
+          ...(menipis > 0
+            ? [
+                {
+                  level: 'peringatan' as const,
+                  text: `${menipis} ${noun} stok menipis — beli lagi`,
+                },
+              ]
+            : []),
         ],
       };
     };
@@ -463,13 +486,6 @@ export default function DashboardPage() {
 
           <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
             <Link
-              href="/batches/baru"
-              className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-full bg-[#155E3E] px-5 text-sm font-semibold text-white transition hover:bg-[#104A31] sm:text-base"
-            >
-              <Plus className="h-4 w-4" aria-hidden="true" />
-              Catat Produksi
-            </Link>
-            <Link
               href="/perlengkapan?aksi=masuk"
               className="inline-flex min-h-[44px] items-center justify-center rounded-full border border-zinc-300 bg-white px-5 text-sm font-semibold text-zinc-900 transition hover:bg-zinc-50 sm:text-base"
             >
@@ -549,7 +565,7 @@ export default function DashboardPage() {
                   {data.ringkasan.totalItemStokMenipis}
                 </p>
                 <p className="mt-2 text-xs text-yellow-800 font-medium">
-                  Item di bawah stok minimum
+                  Item perlu pengadaan
                 </p>
               </button>
 

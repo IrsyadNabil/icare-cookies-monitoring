@@ -4,6 +4,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import { CreateProductInput, createProductSchema } from '@cookies/shared';
 import { z } from 'zod';
 import { PrismaService } from '../prisma/prisma.service';
@@ -123,5 +124,32 @@ export class ProductsService {
           : {}),
       },
     });
+  }
+
+  async delete(kodeProduk: string) {
+    return this.prisma.$transaction(
+      async (tx) => {
+        const product = await tx.masterProduk.findUnique({
+          where: { kode_produk: kodeProduk },
+        });
+        if (!product) {
+          throw new NotFoundException(`Produk ${kodeProduk} tidak ditemukan`);
+        }
+        const batchCount = await tx.batchProduksi.count({
+          where: { kode_produk: kodeProduk },
+        });
+        if (batchCount > 0) {
+          throw new ConflictException(
+            `Produk ${kodeProduk} tidak dapat dihapus karena masih digunakan oleh ${batchCount} batch produksi.`,
+          );
+        }
+
+        await tx.masterProduk.delete({
+          where: { kode_produk: kodeProduk },
+        });
+        return { kode_produk: kodeProduk, deleted: true };
+      },
+      { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+    );
   }
 }

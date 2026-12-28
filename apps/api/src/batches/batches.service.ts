@@ -7,6 +7,7 @@ import {
 import { Prisma } from '@prisma/client';
 import { CreateBatchInput, createBatchSchema } from '@cookies/shared';
 import { z } from 'zod';
+import { calculateStockBalance } from '../common/stock-rules';
 import { PrismaService } from '../prisma/prisma.service';
 import {
   calculateBatchStatus,
@@ -82,9 +83,7 @@ export class BatchesService {
    */
   async findAll(query: ListBatchesQuery = {}) {
     const batasHari =
-      query.batas_hari &&
-      Number.isFinite(query.batas_hari) &&
-      query.batas_hari >= 0
+      query.batas_hari && Number.isFinite(query.batas_hari) && query.batas_hari >= 0
         ? Math.floor(query.batas_hari)
         : DEFAULT_BATAS_PERINGATAN_HARI;
 
@@ -122,10 +121,7 @@ export class BatchesService {
   /**
    * D-05, D-09: detail batch beserta material terpakai dan riwayat produk keluar.
    */
-  async findOne(
-    kodeBatch: string,
-    batasHari: number = DEFAULT_BATAS_PERINGATAN_HARI,
-  ) {
+  async findOne(kodeBatch: string, batasHari: number = DEFAULT_BATAS_PERINGATAN_HARI) {
     const batch = await this.prisma.batchProduksi.findUnique({
       where: { kode_batch: kodeBatch },
       include: {
@@ -144,6 +140,40 @@ export class BatchesService {
     }
 
     return this.enrichBatch(batch, batasHari);
+  }
+
+  async delete(kodeBatch: string) {
+    return this.prisma.$transaction(
+      async (tx) => {
+        const batch = await tx.batchProduksi.findUnique({
+          where: { kode_batch: kodeBatch },
+        });
+        if (!batch) {
+          throw new NotFoundException(`Batch ${kodeBatch} tidak ditemukan`);
+        }
+
+        const [materialCount, keluarCount] = await Promise.all([
+          tx.pemakaianMaterialBatch.count({
+            where: { kode_batch: kodeBatch },
+          }),
+          tx.produkKeluar.count({ where: { kode_batch: kodeBatch } }),
+        ]);
+        if (materialCount > 0) {
+          throw new ConflictException(
+            `Batch ${kodeBatch} tidak dapat dihapus karena masih memiliki riwayat pemakaian material.`,
+          );
+        }
+        if (keluarCount > 0) {
+          throw new ConflictException(
+            `Batch ${kodeBatch} tidak dapat dihapus karena masih memiliki riwayat produk keluar.`,
+          );
+        }
+
+        await tx.batchProduksi.delete({ where: { kode_batch: kodeBatch } });
+        return { kode_batch: kodeBatch, deleted: true };
+      },
+      { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+    );
   }
 
   /**
@@ -184,15 +214,12 @@ export class BatchesService {
       tanggalProduksi,
       produk.masa_simpan_hari,
     );
-    const status = calculateBatchStatus(
-      input.jumlah_diproduksi,
-      tanggalExpired,
-    );
+    const status = calculateBatchStatus(input.jumlah_diproduksi, tanggalExpired);
 
     // Serializable: dua orang yang menyimpan bersamaan tidak bisa membuat stok minus
     const created = await this.prisma.$transaction(async (tx) => {
-      // R-02: tolak kalau kemasan atau label tidak cukup
-      await this.cekStokKemasanLabel(tx, input.material ?? []);
+      // Tolak pemakaian material yang akan membuat stok negatif.
+      await this.cekStokMaterial(tx, input.material ?? []);
 
       return tx.batchProduksi.create({
         data: {
@@ -278,7 +305,8 @@ export class BatchesService {
       data: {
         jumlah_diproduksi: nextJumlahDiproduksi,
         jumlah_reject: input.jumlah_reject ?? existing.jumlah_reject,
-        catatan: input.catatan !== undefined ? input.catatan : existing.catatan,
+        catatan:
+          input.catatan !== undefined ? input.catatan : existing.catatan,
         status: nextStatus,
       },
       include: {
@@ -294,25 +322,51 @@ export class BatchesService {
   }
 
   // R-01: sisa = masuk - terpakai - rusak + penyesuaian
-  private async cekStokKemasanLabel(
+  private async cekStokMaterial(
     tx: Prisma.TransactionClient,
     material: CreateBatchInput['material'],
   ) {
     // Jumlahkan dulu, karena barang yang sama bisa diisi di dua baris
-    const dibutuhkan = new Map<string, { jenis: 'kemasan' | 'label'; kode: string; jumlah: number }>();
+    const dibutuhkan = new Map<
+      string,
+      {
+        jenis: 'bahan' | 'kemasan' | 'label' | 'perlengkapan';
+        kode: string;
+        jumlah: number;
+      }
+    >();
     for (const m of material) {
-      if (m.jenis !== 'kemasan' && m.jenis !== 'label') continue;
       const kunci = `${m.jenis}:${m.kode_material}`;
       const jumlah = m.jumlah_terpakai + (m.jumlah_rusak ?? 0);
       const lama = dibutuhkan.get(kunci)?.jumlah ?? 0;
-      dibutuhkan.set(kunci, { jenis: m.jenis, kode: m.kode_material, jumlah: lama + jumlah });
+      dibutuhkan.set(kunci, {
+        jenis: m.jenis,
+        kode: m.kode_material,
+        jumlah: lama + jumlah,
+      });
     }
 
     for (const { jenis, kode, jumlah } of dibutuhkan.values()) {
       const masuk =
-        jenis === 'kemasan'
-          ? await tx.kemasanMasuk.aggregate({ where: { kode_kemasan: kode }, _sum: { jumlah: true } })
-          : await tx.labelMasuk.aggregate({ where: { kode_label: kode }, _sum: { jumlah: true } });
+        jenis === 'bahan'
+          ? await tx.bahanMasuk.aggregate({
+              where: { kode_bahan: kode },
+              _sum: { jumlah: true },
+            })
+          : jenis === 'kemasan'
+            ? await tx.kemasanMasuk.aggregate({
+                where: { kode_kemasan: kode },
+                _sum: { jumlah: true },
+              })
+            : jenis === 'label'
+              ? await tx.labelMasuk.aggregate({
+                  where: { kode_label: kode },
+                  _sum: { jumlah: true },
+                })
+              : await tx.perlengkapanMasuk.aggregate({
+                  where: { kode_perlengkapan: kode },
+                  _sum: { jumlah: true },
+                });
       const pakai = await tx.pemakaianMaterialBatch.aggregate({
         where: { jenis, kode_material: kode },
         _sum: { jumlah_terpakai: true, jumlah_rusak: true },
@@ -322,15 +376,17 @@ export class BatchesService {
         _sum: { selisih: true },
       });
 
-      const sisa =
-        Number(masuk._sum.jumlah ?? 0) -
-        Number(pakai._sum.jumlah_terpakai ?? 0) -
-        Number(pakai._sum.jumlah_rusak ?? 0) +
-        Number(koreksi._sum.selisih ?? 0);
+      const sisa = calculateStockBalance({
+        totalMasuk: Number(masuk._sum.jumlah ?? 0),
+        totalTerpakai: Number(pakai._sum.jumlah_terpakai ?? 0),
+        totalRusak: Number(pakai._sum.jumlah_rusak ?? 0),
+        totalPenyesuaian: Number(koreksi._sum.selisih ?? 0),
+      });
 
       if (jumlah > sisa) {
         throw new BadRequestException(
-          `Stok ${jenis} ${kode} tidak cukup. Dibutuhkan ${jumlah}, sisa ${sisa}.`,
+          `Stok ${jenis === 'bahan' ? 'bahan baku' : jenis} ${kode} tidak cukup. ` +
+            `Dibutuhkan ${jumlah}, sisa ${sisa}.`,
         );
       }
     }

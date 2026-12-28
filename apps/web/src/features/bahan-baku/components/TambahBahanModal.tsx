@@ -242,7 +242,8 @@ export function TambahBahanModal({
             <div className="flex items-end">
               <div className="w-full rounded-[10px] border border-[#E2E6E3] bg-[#F3F4F0] px-4 py-2.5 text-[12px] leading-[18px] text-[#4F5B54]">
                 Batas peringatan <strong>Stok menipis</strong> (R-05). Status
-                berubah kuning jika sisa stok kurang dari angka ini.
+                berubah kuning hingga 10 unit di atas angka ini. Stok 0
+                berstatus <strong>Habis</strong>.
               </div>
             </div>
           </div>

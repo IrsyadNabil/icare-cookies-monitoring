@@ -140,11 +140,12 @@ export function BahanBakuTable({
               title="Filter dan urutan"
               aria-expanded={filterTerbuka}
               onClick={() => setFilterTerbuka(!filterTerbuka)}
-              className={`w-11 h-11 flex items-center justify-center rounded-xl border shadow-sm ${
+              className={`h-11 px-4 flex items-center justify-center gap-2 text-base font-semibold rounded-xl border shadow-sm ${
                 filterAktif ? 'bg-[#075B46] border-[#075B46] text-white' : 'bg-white border-[#E1E8E4] text-[#172B27]'
               }`}
             >
               <ListFilter className="h-5 w-5" aria-hidden="true" />
+              Filter
             </button>
 
                         {filterTerbuka && (
@@ -213,41 +214,39 @@ export function BahanBakuTable({
       <div className={`overflow-hidden rounded-2xl border border-[#E1E8E4] bg-white ${bayangan}`}>
         {/* Scroll atas-bawah hanya aktif setelah "Tampilkan semua" */}
         <div className={`overflow-auto ${tampilSemua ? 'max-h-[70vh]' : ''}`}>
-          <table className="w-full min-w-[1000px] border-collapse">
+          <table className="w-full min-w-[850px] border-collapse">
             <thead className="sticky top-0 z-10">
               <tr className="border-b border-[#E1E8E4] bg-[#F5F7F5] text-sm font-bold uppercase tracking-wider text-[#556B65]">
-                <th scope="col" className="py-4 px-2 xl:px-4 text-center">Material</th>
-                <th scope="col" className="py-4 px-2 xl:px-4 text-center">Masuk</th>
-                <th scope="col" className="py-4 px-2 xl:px-4 text-center">Terpakai</th>
-                <th scope="col" className="py-4 px-2 xl:px-4 text-center">Rusak</th>
-                <th scope="col" className="py-4 px-2 xl:px-4 text-center">Sisa</th>
-                <th scope="col" className="py-4 px-2 xl:px-4 text-center">Minimum</th>
-                <th scope="col" className="py-4 px-2 xl:px-4 text-center">Status</th>
-                <th scope="col" className="py-4 px-2 xl:px-4 text-center">Aksi</th>
+                <th scope="col" className="py-4 px-4 text-left">Bahan</th>
+                <th scope="col" className="py-4 px-4 text-center">Total Masuk</th>
+                <th scope="col" className="py-4 px-4 text-center">Rusak</th>
+                <th scope="col" className="py-4 px-4 text-center">Sisa</th>
+                <th scope="col" className="py-4 px-4 text-center">Status</th>
+                <th scope="col" className="py-4 px-4 text-center">Aksi</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#E1E8E4] text-base text-[#172B27]">
               {rowsTampil.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="px-6 py-10 text-center">
+                  <td colSpan={6} className="px-6 py-10 text-center">
                     Tidak ada bahan baku yang cocok.
                   </td>
                 </tr>
               ) : (
                 rowsTampil.map((row) => (
                   <tr key={row.kode_bahan} className="transition-colors hover:bg-gray-100">
-                    <td className="py-5 px-2 xl:px-4 text-center">
-                      <div className="font-semibold">{row.nama_bahan}</div>
+                    <td className="py-5 px-4 text-left">
+                      <div className="text-lg font-semibold">{row.nama_bahan}</div>
                       <span className="text-sm font-semibold text-[#556B65]">{row.kode_bahan}</span>
                     </td>
-                    <td className="py-5 px-2 xl:px-4 text-center tabular-nums whitespace-nowrap">{formatNumberId(row.total_masuk)}</td>
-                    <td className="py-5 px-2 xl:px-4 text-center tabular-nums whitespace-nowrap">{formatNumberId(row.total_terpakai)}</td>
-                    <td className="py-5 px-2 xl:px-4 text-center tabular-nums whitespace-nowrap text-[#556B65]">{formatNumberId(row.total_rusak)}</td>
-                    <td className="py-5 px-2 xl:px-4 text-center tabular-nums whitespace-nowrap font-bold">
-                      {formatNumberId(row.sisa)} {row.satuan}
+                    <td className="py-5 px-4 text-center tabular-nums whitespace-nowrap">
+                      {formatNumberId(row.total_masuk)} {row.satuan}
                     </td>
-                    <td className="py-5 px-2 xl:px-4 text-center tabular-nums whitespace-nowrap text-[#556B65]">
-                      {formatNumberId(row.stok_minimum)} {row.satuan}
+                    <td className="py-5 px-4 text-center tabular-nums whitespace-nowrap text-[#556B65]">
+                      {formatNumberId(row.total_rusak)} {row.satuan}
+                    </td>
+                    <td className="py-5 px-4 text-center text-xl font-bold tabular-nums whitespace-nowrap">
+                      {formatNumberId(row.sisa)} {row.satuan}
                     </td>
                     <td className="py-5 px-2 xl:px-4 text-center tabular-nums whitespace-nowrap">
                       <span
@@ -263,10 +262,10 @@ export function BahanBakuTable({
                       </span>
                     </td>
                     <td className="py-5 px-2 text-center">
-                      <div className="flex items-center justify-center gap-2">
+                      <div className="flex flex-wrap items-center justify-center gap-2">
                         {canAddStock && (
                           <button type="button" onClick={() => onOpenStokMasuk(row.kode_bahan)} className="whitespace-nowrap rounded-lg bg-[#075B46] px-3.5 py-2 font-semibold text-white hover:bg-[#07966D]">
-                            + Stok
+                            + Stok Masuk
                           </button>
                         )}
                         {canAdjust && (
@@ -275,7 +274,7 @@ export function BahanBakuTable({
                           </button>
                         )}
                         <button type="button" onClick={() => onOpenDetail(row.kode_bahan)} className="whitespace-nowrap rounded-lg border border-[#075B46]/30 bg-[#F5F7F5] px-3.5 py-2 font-semibold text-[#075B46] hover:bg-white">
-                          Detail
+                          Riwayat
                         </button>
                       </div>
                     </td>

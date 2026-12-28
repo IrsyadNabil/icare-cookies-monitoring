@@ -4,6 +4,7 @@ import { FormEvent, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { AppShell } from '@/components/AppShell';
+import { fetchDashboard } from '@/lib/api';
 import {
   addDaysIso,
   createBatch,
@@ -14,13 +15,21 @@ import {
   type MasterProduk,
   PRODUK_OPTIONS,
 } from '@/lib/batches';
+import { adaResep, hitungMaterial } from '@/lib/resep';
 
 interface MaterialRow {
   jenis: JenisMaterial;
   kode_material: string;
-  id_bahan_masuk: string;
   jumlah_terpakai: string;
   jumlah_rusak: string;
+}
+
+interface MaterialOption {
+  kode: string;
+  nama: string;
+  jenis: JenisMaterial;
+  sisa: number;
+  satuan: string;
 }
 
 function getTodayIso(): string {
@@ -51,18 +60,65 @@ export default function NewBatchPage() {
 
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
 
-  // Daftar kemasan & label beserta sisanya, untuk pilihan di form
-  const [stok, setStok] = useState<
-    { kode: string; nama: string; jenis: string; sisa: number; satuan: string }[]
-  >([]);
+  const [stok, setStok] = useState<MaterialOption[]>([]);
 
   useEffect(() => {
-    fetch('/api/kemasan-label/stock', { cache: 'no-store' })
-      .then((res) => (res.ok ? res.json() : Promise.reject()))
-      .then(setStok)
-      .catch(() => setError('Daftar kemasan dan label gagal dimuat.'));
+    let active = true;
+    void fetchDashboard()
+      .then((data) => {
+        if (!active) return;
+        setStok([
+          ...data.bahanBaku.map((item) => ({
+            kode: item.kode,
+            nama: item.nama,
+            jenis: 'bahan' as const,
+            sisa: item.sisa,
+            satuan: item.satuan,
+          })),
+          ...data.kemasan.map((item) => ({
+            kode: item.kode,
+            nama: item.nama,
+            jenis: 'kemasan' as const,
+            sisa: item.sisa,
+            satuan: item.satuan,
+          })),
+          ...data.label.map((item) => ({
+            kode: item.kode,
+            nama: item.nama,
+            jenis: 'label' as const,
+            sisa: item.sisa,
+            satuan: item.satuan,
+          })),
+          ...data.perlengkapan.map((item) => ({
+            kode: item.kode_perlengkapan,
+            nama: item.nama_perlengkapan,
+            jenis: 'perlengkapan' as const,
+            sisa: item.sisa,
+            satuan: item.satuan,
+          })),
+        ]);
+      })
+      .catch((err: unknown) => {
+        if (active) {
+          setError(
+            err instanceof Error
+              ? `Daftar material gagal dimuat: ${err.message}`
+              : 'Daftar material gagal dimuat.',
+          );
+        }
+      });
+    return () => {
+      active = false;
+    };
   }, []);
+
+  useEffect(() => {
+    if (!toastMessage) return;
+    const timeout = window.setTimeout(() => setToastMessage(null), 6000);
+    return () => window.clearTimeout(timeout);
+  }, [toastMessage]);
 
   useEffect(() => {
     const loaded = loadLocalProduk();
@@ -95,13 +151,14 @@ export default function NewBatchPage() {
     return expIso ? formatTanggalID(`${expIso}T00:00:00Z`) : '-';
   }, [tanggalProduksi, selectedProduk.masa_simpan_hari]);
 
+  const otomatis = hitungMaterial(kodeProduk, Number(jumlahDiproduksi), Number(jumlahReject || 0), stok);
+
   function addMaterialRow() {
     setMaterials((prev) => [
       ...prev,
       {
         jenis: 'bahan',
         kode_material: '',
-        id_bahan_masuk: '',
         jumlah_terpakai: '',
         jumlah_rusak: '0',
       },
@@ -142,6 +199,11 @@ export default function NewBatchPage() {
       return;
     }
 
+    if (otomatis.masalah.length > 0) {
+      setError(otomatis.masalah.join(' '));
+      return;
+    }
+
     setSubmitting(true);
 
     try {
@@ -150,9 +212,6 @@ export default function NewBatchPage() {
         .map((m) => ({
           jenis: m.jenis,
           kode_material: m.kode_material.trim(),
-          id_bahan_masuk: m.id_bahan_masuk.trim()
-            ? Number(m.id_bahan_masuk)
-            : null,
           jumlah_terpakai: Number(m.jumlah_terpakai || 0),
           jumlah_rusak: Number(m.jumlah_rusak || 0),
         }));
@@ -164,23 +223,36 @@ export default function NewBatchPage() {
         jumlah_reject: rejectNum,
         pelaksana: pelaksana.trim(),
         catatan: catatan.trim() || null,
-        material: cleanedMaterial,
+        material: [
+          ...otomatis.baris.map((m) => ({ jenis: m.jenis, kode_material: m.kode, jumlah_terpakai: m.jumlah, jumlah_rusak: 0 })),
+          ...cleanedMaterial,
+        ],
       });
 
       router.push(`/batches/${encodeURIComponent(created.kode_batch)}`);
     } catch (err) {
       // Penting: isian form TIDAK di-reset saat terjadi error
-      setError(
+      const message =
         err instanceof Error
           ? err.message
-          : 'Gagal menyimpan batch baru. Periksa kembali isian Anda.',
-      );
+          : 'Gagal menyimpan batch baru. Periksa kembali isian Anda.';
+      setError(message);
+      setToastMessage(message);
       setSubmitting(false);
     }
   }
 
   return (
     <AppShell allowedRoles={['ADMIN', 'OPERATOR', 'PENGURUS']}>
+      {toastMessage && (
+        <div
+          role="alert"
+          aria-live="assertive"
+          className="fixed right-4 top-4 z-50 max-w-sm rounded-2xl border border-rose-200 bg-rose-50 px-5 py-4 text-sm font-medium text-rose-900 shadow-lg"
+        >
+          {toastMessage}
+        </div>
+      )}
       <div className="mx-auto max-w-3xl space-y-6">
         <div>
           <Link
@@ -377,8 +449,9 @@ export default function NewBatchPage() {
                   3. Pemakaian Material
                 </h2>
                 <p className="text-sm text-zinc-500">
-                  Opsional. Catat bahan baku, kemasan, label, atau perlengkapan
-                  yang dipakai.
+                  {adaResep(kodeProduk)
+                    ? 'Bahan, kemasan, dan label dihitung otomatis. Tambah material hanya untuk perlengkapan atau barang rusak.'
+                    : 'Opsional. Catat bahan baku, kemasan, label, atau perlengkapan yang dipakai.'}
                 </p>
               </div>
               <button
@@ -390,7 +463,28 @@ export default function NewBatchPage() {
               </button>
             </div>
 
-            {materials.length === 0 ? (
+            {otomatis.baris.length > 0 && (
+              <ul className="divide-y divide-zinc-100 rounded-2xl border border-zinc-200">
+                {otomatis.baris.map((m) => (
+                  <li key={`${m.jenis}-${m.kode}`} className="flex justify-between gap-3 px-4 py-2.5 text-sm">
+                    <span className="text-zinc-700">{m.nama}</span>
+                    <span className={`text-right font-semibold ${m.jumlah > m.sisa ? 'text-rose-700' : 'text-zinc-900'}`}>
+                      {m.jumlah} {m.satuan}
+                      <span className="ml-1 font-normal text-zinc-500">(sisa {m.sisa})</span>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {otomatis.masalah.length > 0 && (
+              <ul role="alert" className="space-y-1 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-900">
+                {otomatis.masalah.map((m) => (
+                  <li key={m}>{m}</li>
+                ))}
+              </ul>
+            )}
+
+            {adaResep(kodeProduk) && materials.length === 0 ? null : materials.length === 0 ? (
               <p className="border-t border-dashed border-zinc-200 pt-4 text-base text-zinc-500">
                 Belum ada material ditambahkan. Anda tetap bisa menyimpan batch
                 tanpa rincian material.
@@ -412,7 +506,7 @@ export default function NewBatchPage() {
                       </button>
                     </div>
 
-                    <div className="grid gap-4 sm:grid-cols-3">
+                    <div className="grid gap-4 sm:grid-cols-2">
                       <div>
                         <label className="mb-1.5 block text-sm font-medium text-zinc-700">
                           Jenis
@@ -434,61 +528,37 @@ export default function NewBatchPage() {
 
                       <div>
                         <label className="mb-1.5 block text-sm font-medium text-zinc-700">
-                          Kode material
+                          Kode dan nama material
                         </label>
-                        {row.jenis === 'kemasan' || row.jenis === 'label' ? (
-                          <select
-                            required
-                            value={row.kode_material}
-                            onChange={(e) =>
-                              updateMaterialRow(index, 'kode_material', e.target.value)
-                            }
-                            className="min-h-[44px] w-full rounded-xl border border-zinc-300 bg-white px-3 text-base text-zinc-900 focus:border-emerald-600 focus:outline-none"
-                          >
-                            <option value="">Pilih {row.jenis}</option>
-                            {stok
-                              .filter((item) => item.jenis === row.jenis)
-                              .map((item) => (
-                                <option key={item.kode} value={item.kode}>
-                                  {item.nama} (sisa {item.sisa} {item.satuan})
-                                </option>
-                              ))}
-                          </select>
-                        ) : (
-                          <input
-                            type="text"
-                            value={row.kode_material}
-                            onChange={(e) =>
-                              updateMaterialRow(
-                                index,
-                                'kode_material',
-                                e.target.value,
-                              )
-                            }
-                            placeholder="TPG-01"
-                            className="min-h-[44px] w-full rounded-xl border border-zinc-300 bg-white px-3 text-base text-zinc-900 focus:border-emerald-600 focus:outline-none"
-                          />
-                        )}
-                      </div>
-
-                      <div>
-                        <label className="mb-1.5 block text-sm font-medium text-zinc-700">
-                          ID bahan masuk (D-09)
-                        </label>
-                        <input
-                          type="number"
-                          min={1}
-                          value={row.id_bahan_masuk}
+                        <select
+                          required
+                          value={row.kode_material}
                           onChange={(e) =>
                             updateMaterialRow(
                               index,
-                              'id_bahan_masuk',
+                              'kode_material',
                               e.target.value,
                             )
                           }
-                          placeholder="Opsional"
                           className="min-h-[44px] w-full rounded-xl border border-zinc-300 bg-white px-3 text-base text-zinc-900 focus:border-emerald-600 focus:outline-none"
-                        />
+                        >
+                          <option value="">Pilih {row.jenis}</option>
+                          {stok
+                            .filter((item) => item.jenis === row.jenis)
+                            .map((item) => (
+                              <option
+                                key={item.kode}
+                                value={item.kode}
+                                disabled={item.sisa <= 0}
+                              >
+                                {item.kode} — {item.nama} (
+                                {item.sisa <= 0
+                                  ? 'Habis'
+                                  : `sisa ${item.sisa} ${item.satuan}`}
+                                )
+                              </option>
+                            ))}
+                        </select>
                       </div>
                     </div>
 
@@ -551,7 +621,7 @@ export default function NewBatchPage() {
             </Link>
             <button
               type="submit"
-              disabled={submitting}
+              disabled={submitting || otomatis.masalah.length > 0}
               className="inline-flex min-h-[44px] w-full items-center justify-center rounded-full bg-emerald-700 px-6 text-base font-semibold text-white transition hover:bg-emerald-800 disabled:opacity-60 sm:w-auto"
             >
               {submitting ? 'Menyimpan...' : 'Simpan Batch'}

@@ -1,4 +1,4 @@
-export type StockStatus = 'Aman' | 'Stok menipis';
+export type StockStatus = 'Aman' | 'Stok menipis' | 'Habis';
 export type BatchStatus = 'Habis' | 'Expired' | 'Mendekati expired' | 'Aman';
 
 export interface StockBalanceInput {
@@ -25,10 +25,11 @@ export function calculateStockBalance(input: StockBalanceInput): number {
 }
 
 /**
- * R-05: Sisa < stok minimum item menampilkan "Stok menipis", selain itu "Aman".
+ * Stok kosong berstatus "Habis"; stok sampai 10 unit di atas minimum menipis.
  */
 export function getStockStatus(sisa: number, stokMinimum: number): StockStatus {
-  return sisa < stokMinimum ? 'Stok menipis' : 'Aman';
+  if (sisa <= 0) return 'Habis';
+  return sisa <= stokMinimum + 10 ? 'Stok menipis' : 'Aman';
 }
 
 /**

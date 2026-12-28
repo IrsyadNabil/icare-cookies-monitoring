@@ -9,6 +9,9 @@ import {
   createBahanMasukApi,
   createMasterBahanApi,
   createPenyesuaianBahanApi,
+  deleteBahanMasukApi,
+  deleteMasterBahanApi,
+  deletePenyesuaianBahanApi,
   fetchBahanBakuDetail,
   fetchBahanBakuLogs,
   fetchBahanBakuMonitoring,
@@ -21,6 +24,7 @@ import {
   canManageMasterBahan,
   formatNumberId,
   formatSignedNumberId,
+  REFERENCE_DATE,
 } from '../rules';
 import { DEMO_USERS } from '../seed-data';
 import type {
@@ -263,6 +267,85 @@ export function BahanBakuWorkspace() {
     }
   };
 
+  const handleTambahBahan = async (
+    item: MasterBahan,
+    jumlahAwal: number,
+    kedaluwarsa: string,
+  ): Promise<string | null> => {
+    try {
+      await createMasterBahanApi(item, currentUser);
+    } catch (err) {
+      return err instanceof ApiHttpError ? err.message : 'Gagal terhubung ke server API.';
+    }
+
+    let pesan = `${item.nama_bahan} sudah ditambahkan.`;
+    if (jumlahAwal > 0) {
+      try {
+        await createBahanMasukApi(
+          {
+            tanggal: REFERENCE_DATE,
+            kode_bahan: item.kode_bahan,
+            jumlah: jumlahAwal,
+            sumber: 'Stok awal',
+            tgl_kedaluwarsa: kedaluwarsa || undefined,
+          },
+          currentUser,
+        );
+      } catch {
+        pesan = `${item.nama_bahan} sudah ditambahkan, tapi stok awal gagal. Catat lewat + Stok Masuk.`;
+      }
+    }
+    await refreshFromApi();
+    setModal(null);
+    setFeedback(pesan);
+    return null;
+  };
+
+  const handleDeleteMasterBahan = async (
+    kodeBahan: string,
+  ): Promise<string | null> => {
+    try {
+      await deleteMasterBahanApi(kodeBahan, currentUser);
+      await refreshFromApi();
+      setModal(null);
+      setFeedback(`Master bahan ${kodeBahan} berhasil dihapus.`);
+      return null;
+    } catch (err) {
+      if (err instanceof ApiHttpError) return err.message;
+      return 'Gagal terhubung ke server API.';
+    }
+  };
+
+  const handleDeleteBahanMasuk = async (
+    id: number,
+  ): Promise<string | null> => {
+    try {
+      await deleteBahanMasukApi(id, currentUser);
+      await refreshFromApi();
+      setModal(null);
+      setFeedback(`Catatan bahan masuk #${id} berhasil dihapus.`);
+      return null;
+    } catch (err) {
+      if (err instanceof ApiHttpError) return err.message;
+      return 'Gagal terhubung ke server API.';
+    }
+  };
+
+  const handleDeletePenyesuaianBahan = async (
+    id: number,
+  ): Promise<string | null> => {
+    try {
+      await deletePenyesuaianBahanApi(id, currentUser);
+      await refreshFromApi();
+      setModal(null);
+      setFeedback(`Penyesuaian stok #${id} berhasil dihapus.`);
+      return null;
+    } catch (err) {
+      if (err instanceof ApiHttpError) return err.message;
+      return 'Gagal terhubung ke server API.';
+    }
+  };
+
   const tombolPutih =
     'px-4 py-2 rounded-xl text-base font-semibold shadow-sm transition-colors bg-white border border-[#E1E8E4] text-[#172B27] hover:bg-[#F5F7F5]';
   const tombolHijau =
@@ -323,7 +406,7 @@ export function BahanBakuWorkspace() {
                   onClick={() => setModal({ type: 'master' })}
                   className={tombolHijau}
                 >
-                  + Tambah Bahan
+                  + Bahan Baru
                 </button>
               )}
             </>
@@ -364,31 +447,25 @@ export function BahanBakuWorkspace() {
         onSubmit={handleSavePenyesuaian}
       />
 
-      {/* Modal Kode 4: Detail Bahan Baku */}
+      {/* Modal Kode 4: Riwayat Bahan */}
       <DetailBahanModal
         open={modal?.type === 'detail'}
         material={detailMaterial}
         masukList={activeDetail?.riwayat_masuk ?? []}
         pemakaianList={detailPemakaian}
         penyesuaianList={detailPenyesuaian}
-        canAddStock={allowAddStock}
-        canAdjust={allowAdjust}
-        onClose={() => setModal(null)}
-        onOpenHitungUlang={(kodeBahan) =>
-          setModal({ type: 'penyesuaian', kodeBahan })
-        }
-        onOpenStokMasuk={(kodeBahan) =>
-          setModal({ type: 'stok-masuk', kodeBahan })
-        }
-      />
-
-      {/* Modal Pendukung: Master Bahan Baku*/}
-      <MasterBahanModal
-        open={modal?.type === 'master'}
-        masterBahan={masterBahan}
         canManage={allowManageMaster}
         onClose={() => setModal(null)}
         onSaveMaster={handleSaveMasterBahan}
+        onDeleteMaster={handleDeleteMasterBahan}
+      />
+
+      {/* Modal Pendukung: Tambah Bahan Baru */}
+      <MasterBahanModal
+        open={modal?.type === 'master'}
+        masterBahan={masterBahan}
+        onClose={() => setModal(null)}
+        onSaveBaru={handleTambahBahan}
       />
 
       {/* Modal Pendukung: Riwayat Aktivitas (E-04) */}

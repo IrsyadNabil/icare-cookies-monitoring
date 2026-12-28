@@ -107,12 +107,12 @@
 | R-02 | Stok tidak boleh negatif | Sistem menolak pencatatan pemakaian yang melebihi sisa stok. | Usulan |
 | R-03 | Tanggal expired batch | Tanggal expired = tanggal produksi + masa simpan produk (hari). Masa simpan diatur per produk, nilainya belum ditetapkan. | Perlu konfirmasi |
 | R-04 | Status batch | Habis bila sisa stok = 0; Expired bila tanggal expired sudah lewat; Mendekati expired bila sisa hari ≤ batas peringatan; selain itu Aman. Batas peringatan belum ditentukan | Perlu konfirmasi |
-| R-05 | Peringatan stok menipis | Bila sisa stok < stok minimum item (bahan baku, kemasan, label, atau perlengkapan), tampil tanda "Stok menipis" di dashboard. Stok minimum diatur per item. | Perlu konfirmasi |
+| R-05 | Status ketersediaan stok | Bila sisa stok = 0, tampil status "Habis". Bila sisa stok > 0 dan ≤ stok minimum item + 10 unit (bahan baku, kemasan, label, atau perlengkapan), tampil status "Stok menipis"; selebihnya "Aman". Stok minimum diatur per item. | Ditetapkan pemohon |
 | R-06 | Kode batch | Format usulan: CKJ-YYMMDD-NN (CKJ = cookies jagung; NN = urutan batch pada hari itu). Contoh: CKJ-261128-01. | Usulan |
 | R-07 | Setiap pemakaian wajib terkait batch | Pemakaian bahan baku, kemasan, label, dan perlengkapan hanya dapat dicatat melalui batch produksi (kecuali penyesuaian stok). | Usulan |
 | R-08 | Prinsip FEFO | Pada daftar stok produk, batch dengan expired terdekat ditampilkan paling atas agar dikeluarkan lebih dulu. | Usulan |
 | R-09 | Selisih label vs kemasan | Per batch, label terpakai seharusnya sama dengan kemasan terisi (setelah dikurangi yang rusak). Bila berbeda, tandai untuk dicek. | Usulan |
-| R-10 | Data tidak dihapus | Koreksi dilakukan lewat penyesuaian dengan alasan dan tercatat di log; data lama tidak hilang. | Usulan |
+| R-10 | Penghapusan data CRUD | Master, catatan stok masuk, penyesuaian, dan batch dapat dihapus dengan konfirmasi. Penghapusan ditolak bila data masih memiliki relasi atau bila saldo stok menjadi negatif; alasan penolakan ditampilkan dan log aktivitas yang ada tidak ikut dihapus. | Ditetapkan pemohon |
 | R-11 | Kedaluwarsa bahan baku | Untuk bahan yang punya tanggal kedaluwarsa (telur, margarin, topping choco chips), tanggal kedaluwarsa dicatat saat bahan masuk. Bahan dengan kedaluwarsa terdekat dipakai lebih dulu (FEFO) dan diberi peringatan bila sisa harinya ≤ batas yang diatur. Batas peringatan belum ditentukan. | Usulan |
 | R-12 | Satuan baku per item | Setiap item memiliki satu satuan baku dan pemakaian dicatat dengan satuan yang sama | Perlu konfirmasi |
 

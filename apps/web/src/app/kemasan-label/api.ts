@@ -12,10 +12,15 @@ export async function ambilData<T>(path: string): Promise<T> {
 }
 
 // Kirim data baru
-export async function kirimData(path: string, role: string, data: object) {
+export async function kirimData(
+  path: string,
+  role: string,
+  data: object,
+  method: 'POST' | 'PATCH' | 'DELETE' = 'POST',
+) {
   void role;
   const res = await fetch(BASE_URL + path, {
-    method: 'POST',
+    method,
     credentials: 'include',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(data),
@@ -24,6 +29,21 @@ export async function kirimData(path: string, role: string, data: object) {
   if (!res.ok) {
     const error = await res.json().catch(() => null);
     throw new Error(error?.message ?? 'Gagal menyimpan data.');
+  }
+
+  return res.json();
+}
+
+export async function hapusData(path: string, role: string) {
+  void role;
+  const res = await fetch(BASE_URL + path, {
+    method: 'DELETE',
+    credentials: 'include',
+  });
+
+  if (!res.ok) {
+    const error = await res.json().catch(() => null);
+    throw new Error(error?.message ?? 'Gagal menghapus data.');
   }
 }
 

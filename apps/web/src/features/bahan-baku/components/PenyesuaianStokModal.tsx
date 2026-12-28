@@ -120,185 +120,59 @@ export function PenyesuaianStokModal({
     }
   };
 
+  const isian =
+    'mt-1 w-full rounded-xl border border-[#E1E8E4] bg-[#F5F7F5] px-3 py-2.5 text-base text-[#172B27]';
+  const label = 'block text-base font-medium text-[#556B65]';
+  const jadiMinus = previewCheck !== null && !previewCheck.valid;
+
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#191C1A]/50 p-4 sm:p-6"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
+      className="fixed inset-0 z-[60] flex items-center justify-center bg-[#191C1A]/50 p-4 sm:p-6"
+      onClick={(e) => e.target === e.currentTarget && onClose()}
     >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="modal-penyesuaian-title"
-        className="flex max-h-[92vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-[#E2E6E3] bg-white shadow-xl"
-      >
-        {/* Header Modal */}
-        <div className="flex items-center justify-between gap-4 border-b border-[#E2E6E3] px-6 py-5">
-          <h2
-            id="modal-penyesuaian-title"
-            className="jj-headline text-[20px] font-bold leading-[28px] tracking-[-0.2px] text-[#191C1A]"
-          >
-            Penyesuaian Stok
-          </h2>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Tutup dialog"
-            className="inline-flex h-9 w-9 items-center justify-center rounded-[10px] border border-[#E2E6E3] bg-white text-[#191C1A] transition-colors hover:bg-[#F3F4F0] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#164A35]"
-          >
+      <div role="dialog" aria-modal="true" className="flex max-h-[90vh] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-[#E2E6E3] bg-white shadow-xl">
+        <div className="flex items-center justify-between border-b border-[#E1E8E4] px-6 py-4">
+          <h2 className="text-lg font-bold text-[#172B27]">Hitung Ulang Stok</h2>
+          <button type="button" onClick={onClose} aria-label="Tutup dialog" className="inline-flex h-9 w-9 items-center justify-center rounded-[10px] border border-[#E2E6E3] bg-white">
             <X className="h-5 w-5" aria-hidden="true" />
           </button>
         </div>
 
-        {/* Form Modal */}
-        <form
-          onSubmit={handleFormSubmit}
-          className="flex flex-col gap-5 overflow-y-auto p-6"
-        >
-          {!canAdjust && (
-            <div
-              role="status"
-              className="rounded-[10px] border border-[#B45309]/30 bg-[#FEF3C7] px-4 py-3 text-[13px] text-[#92400E]"
-            >
-              Peran saat ini tidak memiliki izin opname. Ubah peran ke{' '}
-              <strong>Pengurus</strong> atau <strong>Admin</strong> lewat tombol{' '}
-              <strong>Lihat Login</strong> untuk menyimpan penyesuaian.
-            </div>
+        <form onSubmit={handleFormSubmit} className="space-y-4 overflow-y-auto p-6">
+          {error && (
+            <p role="alert" className="rounded-xl border border-red-300 bg-red-50 px-4 py-3 text-base font-medium text-red-700">
+              {error}
+            </p>
           )}
-
-          {/* Tanggal pencatatan */}
-          <div className="flex flex-col gap-1.5">
-            <label
-              htmlFor="adj-tanggal"
-              className="text-[13px] font-medium text-[#191C1A]"
-            >
-              Tanggal pencatatan <span className="text-[#BA1A1A]">*</span>
-            </label>
-            <input
-              id="adj-tanggal"
-              type="date"
-              value={tanggal}
-              onChange={(e) => setTanggal(e.target.value)}
-              required
-              className="w-full rounded-[10px] border border-[#E2E6E3] bg-white px-4 py-2.5 text-[14px] tabular-nums text-[#191C1A] focus:border-[#164A35] focus:outline-none focus:ring-2 focus:ring-[#164A35]"
-            />
-          </div>
-
-          {/* Material */}
-          <div className="flex flex-col gap-1.5">
-            <label
-              htmlFor="adj-material"
-              className="text-[13px] font-medium text-[#191C1A]"
-            >
-              Material <span className="text-[#BA1A1A]">*</span>
-            </label>
-            <select
-              id="adj-material"
-              value={kodeBahan}
-              onChange={(e) => setKodeBahan(e.target.value)}
-              className="w-full rounded-[10px] border border-[#E2E6E3] bg-white px-4 py-2.5 text-[14px] text-[#191C1A] focus:border-[#164A35] focus:outline-none focus:ring-2 focus:ring-[#164A35]"
-            >
+          <label className={label}>
+            Bahan
+            <select value={kodeBahan} onChange={(e) => setKodeBahan(e.target.value)} className={isian}>
               {rows.map((r) => (
-                <option key={r.kode_bahan} value={r.kode_bahan}>
-                  {r.nama_bahan} ({r.satuan}) — sisa {formatNumberId(r.sisa)} {r.satuan}
-                </option>
+                <option key={r.kode_bahan} value={r.kode_bahan}>{r.kode_bahan} — {r.nama_bahan}</option>
               ))}
             </select>
-          </div>
-
-          {/* Selisih (+/−) + Pratinjau Sisa */}
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <div className="flex flex-col gap-1.5">
-              <label
-                htmlFor="adj-selisih"
-                className="text-[13px] font-medium text-[#191C1A]"
-              >
-                Selisih (+/−) ({satuan}) <span className="text-[#BA1A1A]">*</span>
-              </label>
-              <input
-                id="adj-selisih"
-                type="text"
-                inputMode="decimal"
-                value={selisihStr}
-                onChange={(e) => setSelisihStr(e.target.value)}
-                placeholder="Contoh: -0,5 atau +1,2"
-                required
-                className="w-full rounded-[10px] border border-[#E2E6E3] bg-white px-4 py-2.5 text-[14px] tabular-nums text-[#191C1A] placeholder-[#717973] focus:border-[#164A35] focus:outline-none focus:ring-2 focus:ring-[#164A35]"
-              />
-            </div>
-
-            <div className="flex flex-col justify-end">
-              <div
-                className={`rounded-[10px] border px-4 py-2.5 text-[13px] ${
-                  previewCheck && !previewCheck.valid
-                    ? 'border-[#BA1A1A]/30 bg-[#FFDAD6] text-[#93000A]'
-                    : 'border-[#E2E6E3] bg-[#F3F4F0] text-[#4F5B54]'
-                }`}
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span>Sisa tercatat:</span>
-                  <span className="font-semibold tabular-nums text-[#191C1A]">
-                    {formatNumberId(currentSisa)} {satuan}
-                  </span>
-                </div>
-                {previewCheck && (
-                  <div className="mt-1 flex items-center justify-between gap-2 border-t border-black/10 pt-1">
-                    <span>Setelah opname:</span>
-                    <span className="font-semibold tabular-nums">
-                      {formatNumberId(previewCheck.nextBalance)} {satuan}
-                    </span>
-                  </div>
-                )}
-              </div>
-            </div>
-          </div>
-
-          {/* Alasan penyesuaian */}
-          <div className="flex flex-col gap-1.5">
-            <label
-              htmlFor="adj-alasan"
-              className="text-[13px] font-medium text-[#191C1A]"
-            >
-              Alasan penyesuaian <span className="text-[#BA1A1A]">*</span>
-            </label>
-            <textarea
-              id="adj-alasan"
-              rows={3}
-              value={alasan}
-              onChange={(e) => setAlasan(e.target.value)}
-              placeholder="Catat hasil stok opname atau penyusutan bahan"
-              required
-              className="w-full rounded-[10px] border border-[#E2E6E3] bg-white px-4 py-2.5 text-[14px] text-[#191C1A] placeholder-[#717973] focus:border-[#164A35] focus:outline-none focus:ring-2 focus:ring-[#164A35]"
-            />
-          </div>
-
-          {error && (
-            <div
-              role="alert"
-              className="rounded-[10px] border border-[#BA1A1A]/30 bg-[#FFDAD6] px-4 py-2.5 text-[13px] font-medium text-[#93000A]"
-            >
-              {error}
-            </div>
+          </label>
+          <label className={label}>
+            Selisih (+/- {satuan})
+            <input type="text" required placeholder="-0,5 atau 2" value={selisihStr} onChange={(e) => setSelisihStr(e.target.value)} className={isian} />
+          </label>
+          {jadiMinus ? (
+            <p role="alert" className="rounded-xl border border-red-300 bg-red-50 px-4 py-3 text-base font-medium text-red-700">
+              Stok tidak boleh negatif. Sisa sekarang {formatNumberId(currentSisa)} {satuan}.
+            </p>
+          ) : (
+            <p className="text-base text-[#556B65]">
+              Sisa sekarang {formatNumberId(currentSisa)} {satuan}
+              {previewCheck && `, setelah disimpan ${formatNumberId(previewCheck.nextBalance)} ${satuan}`}.
+            </p>
           )}
-
-          {/* Tombol Aksi Modal */}
-          <div className="flex items-center justify-end gap-3 pt-2">
-            <button
-              type="button"
-              onClick={onClose}
-              className="inline-flex min-h-[42px] items-center justify-center gap-2 rounded-[10px] border border-[#E2E6E3] bg-white px-5 py-2.5 text-[14px] font-semibold text-[#191C1A] transition-colors hover:bg-[#F3F4F0] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#164A35] focus-visible:ring-offset-2"
-            >
-              Batal
-            </button>
-            <button
-              type="submit"
-              disabled={!canAdjust || submitting}
-              className="inline-flex min-h-[42px] items-center justify-center gap-2 rounded-[10px] bg-[#164A35] px-5 py-2.5 text-[14px] font-semibold text-white transition-opacity hover:opacity-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#164A35] focus-visible:ring-offset-2 disabled:opacity-45"
-            >
-              {submitting ? 'Menyimpan...' : 'Simpan'}
-            </button>
-          </div>
+          <label className={label}>
+            Alasan Penyesuaian (Wajib)
+            <input type="text" required placeholder="Hasil hitung ulang fisik" value={alasan} onChange={(e) => setAlasan(e.target.value)} className={isian} />
+          </label>
+          <button type="submit" disabled={!canAdjust || submitting || jadiMinus} className="w-full rounded-xl bg-[#075B46] py-3 text-base font-semibold text-white hover:bg-[#07966D] disabled:opacity-50">
+            {submitting ? 'Menyimpan...' : 'Simpan Hitung Ulang'}
+          </button>
         </form>
       </div>
     </div>

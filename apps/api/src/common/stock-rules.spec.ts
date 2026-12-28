@@ -62,6 +62,13 @@ describe('Business Rules (R-01 s.d. R-08) & Contoh Data Verification', () => {
     }
   });
 
+  it('marks empty stock as Habis and includes 10 units above minimum as menipis', () => {
+    expect(getStockStatus(0, 20)).toBe('Habis');
+    expect(getStockStatus(-1, 20)).toBe('Habis');
+    expect(getStockStatus(30, 20)).toBe('Stok menipis');
+    expect(getStockStatus(31, 20)).toBe('Aman');
+  });
+
   it('R-01: Supports positive and negative opname adjustments', () => {
     expect(
       calculateStockBalance({

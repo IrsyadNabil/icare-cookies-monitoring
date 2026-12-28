@@ -4,6 +4,7 @@ import { FormEvent, Suspense, useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { AppShell } from '@/components/AppShell';
 import { ProdukKeluarSection } from '@/components/ProdukKeluarSection';
+import { fetchBatches } from '@/lib/batches';
 import {
   loadLocalProduk,
   type MasterProduk,
@@ -105,6 +106,42 @@ function ProdukPageContent() {
     saveLocalProduk(updated);
     setMessage(`Produk ${kode} berhasil ditambahkan.`);
     resetForm();
+  }
+
+  async function handleDelete(produk: MasterProduk) {
+    if (
+      !window.confirm(
+        `Hapus varian ${produk.kode_produk}? Penghapusan akan ditolak jika masih digunakan batch produksi.`,
+      )
+    ) {
+      return;
+    }
+
+    setError(null);
+    setMessage(null);
+    try {
+      const batches = await fetchBatches({ kode_produk: produk.kode_produk });
+      if (batches.length > 0) {
+        setError(
+          `Produk ${produk.kode_produk} tidak dapat dihapus karena masih digunakan oleh ${batches.length} batch produksi.`,
+        );
+        return;
+      }
+
+      const updated = produkList.filter(
+        (item) => item.kode_produk !== produk.kode_produk,
+      );
+      setProdukList(updated);
+      saveLocalProduk(updated);
+      if (editingKode === produk.kode_produk) resetForm();
+      setMessage(`Produk ${produk.kode_produk} berhasil dihapus.`);
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'Gagal memeriksa relasi batch sebelum menghapus produk.',
+      );
+    }
   }
 
   return (
@@ -285,13 +322,22 @@ function ProdukPageContent() {
                     </p>
                   </div>
 
-                  <button
-                    type="button"
-                    onClick={() => startEdit(produk)}
-                    className="inline-flex min-h-[44px] w-full items-center justify-center rounded-full border border-emerald-200 bg-white px-5 text-base font-medium text-[#155E3E] transition hover:bg-emerald-50 sm:w-auto"
-                  >
-                    Ubah
-                  </button>
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      onClick={() => startEdit(produk)}
+                      className="inline-flex min-h-[44px] flex-1 items-center justify-center rounded-full border border-emerald-200 bg-white px-5 text-base font-medium text-[#155E3E] transition hover:bg-emerald-50 sm:flex-initial"
+                    >
+                      Ubah
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void handleDelete(produk)}
+                      className="inline-flex min-h-[44px] flex-1 items-center justify-center rounded-full border border-red-200 bg-white px-5 text-base font-medium text-red-700 transition hover:bg-red-50 sm:flex-initial"
+                    >
+                      Hapus
+                    </button>
+                  </div>
                 </li>
               ))}
             </ul>
