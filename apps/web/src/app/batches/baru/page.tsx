@@ -705,7 +705,7 @@ export default function NewBatchPage() {
                 !kodeProduk ||
                 otomatis.masalah.length > 0
               }
-              className="inline-flex min-h-[44px] w-full items-center justify-center rounded-full bg-emerald-700 px-6 text-base font-semibold text-white transition hover:bg-emerald-800 disabled:opacity-60 sm:w-auto"
+              className="inline-flex min-h-[44px] w-full cursor-pointer items-center justify-center rounded-full bg-[#155E3E] px-6 text-base font-semibold text-white transition hover:bg-[#104A31] disabled:opacity-60 sm:w-auto"
             >
               {submitting ? 'Menyimpan...' : 'Simpan Batch'}
             </button>

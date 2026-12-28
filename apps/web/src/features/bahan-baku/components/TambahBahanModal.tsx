@@ -109,7 +109,7 @@ export function TambahBahanModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#191C1A]/50 p-4 sm:p-6"
+      className="fixed inset-0 z-50 flex items-end justify-center bg-black/35 p-4 sm:items-center"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -118,13 +118,13 @@ export function TambahBahanModal({
         role="dialog"
         aria-modal="true"
         aria-labelledby="modal-tambah-bahan-title"
-        className="flex max-h-[92vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-[#E2E6E3] bg-white shadow-xl"
+        className="flex max-h-[90vh] w-full max-w-lg flex-col overflow-hidden rounded-3xl border border-zinc-200/80 bg-white shadow-xl"
       >
         {/* Header Modal */}
-        <div className="flex items-center justify-between gap-4 border-b border-[#E2E6E3] px-6 py-5">
+        <div className="flex items-center justify-between gap-2 border-b border-zinc-200/80 px-6 py-4">
           <h2
             id="modal-tambah-bahan-title"
-            className="jj-headline text-[20px] font-bold leading-[28px] tracking-[-0.2px] text-[#191C1A]"
+            className="text-lg font-bold text-zinc-900"
           >
             Tambah Bahan Baku
           </h2>
@@ -132,7 +132,7 @@ export function TambahBahanModal({
             type="button"
             onClick={onClose}
             aria-label="Tutup dialog"
-            className="inline-flex h-9 w-9 items-center justify-center rounded-[10px] border border-[#E2E6E3] bg-white text-[#191C1A] transition-colors hover:bg-[#F3F4F0] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#164A35]"
+            className="inline-flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full text-zinc-500 transition hover:bg-zinc-100"
           >
             <X className="h-5 w-5" aria-hidden="true" />
           </button>
@@ -141,16 +141,16 @@ export function TambahBahanModal({
         {/* Form Modal */}
         <form
           onSubmit={handleFormSubmit}
-          className="flex flex-col gap-5 overflow-y-auto p-6"
+          className="flex flex-col gap-4 overflow-y-auto p-6"
         >
           {/* Baris 2 Kolom: Kode Bahan & Satuan */}
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div className="flex flex-col gap-1.5">
               <label
                 htmlFor="tambah-kode-bahan"
-                className="text-[13px] font-medium text-[#191C1A]"
+                className="text-sm font-semibold text-zinc-900"
               >
-                Kode Bahan <span className="text-[#BA1A1A]">*</span>
+                Kode Bahan <span className="text-rose-600">*</span>
               </label>
               <input
                 id="tambah-kode-bahan"
@@ -159,16 +159,16 @@ export function TambahBahanModal({
                 onChange={(e) => setKodeBahan(e.target.value.toUpperCase())}
                 placeholder="Contoh: BHN-06"
                 required
-                className="w-full rounded-[10px] border border-[#E2E6E3] bg-white px-4 py-2.5 text-[14px] uppercase text-[#191C1A] placeholder-[#717973] focus:border-[#164A35] focus:outline-none focus:ring-2 focus:ring-[#164A35]"
+                className="min-h-[44px] w-full rounded-2xl border border-zinc-200 bg-white px-4 text-sm uppercase text-zinc-900 placeholder:text-zinc-400 focus:border-[#155E3E] focus:outline-none sm:text-base"
               />
             </div>
 
             <div className="flex flex-col gap-1.5">
               <label
                 htmlFor="tambah-satuan-bahan"
-                className="text-[13px] font-medium text-[#191C1A]"
+                className="text-sm font-semibold text-zinc-900"
               >
-                Satuan Baku <span className="text-[#BA1A1A]">*</span>
+                Satuan Baku <span className="text-rose-600">*</span>
               </label>
               <input
                 id="tambah-satuan-bahan"
@@ -177,7 +177,7 @@ export function TambahBahanModal({
                 onChange={(e) => setSatuan(e.target.value)}
                 placeholder="kg"
                 required
-                className="w-full rounded-[10px] border border-[#E2E6E3] bg-white px-4 py-2.5 text-[14px] text-[#191C1A] placeholder-[#717973] focus:border-[#164A35] focus:outline-none focus:ring-2 focus:ring-[#164A35]"
+                className="min-h-[44px] w-full rounded-2xl border border-zinc-200 bg-white px-4 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-[#155E3E] focus:outline-none sm:text-base"
               />
               <div className="flex flex-wrap gap-1.5 pt-0.5">
                 {SATUAN_PRESETS.map((preset) => (
@@ -185,10 +185,10 @@ export function TambahBahanModal({
                     key={preset}
                     type="button"
                     onClick={() => setSatuan(preset)}
-                    className={`rounded-full border px-2.5 py-0.5 text-[11px] font-medium transition-colors ${
+                    className={`cursor-pointer rounded-full border px-2.5 py-0.5 text-xs font-medium transition-colors ${
                       satuan.trim().toLowerCase() === preset
-                        ? 'border-[#164A35] bg-[#164A35] text-white'
-                        : 'border-[#E2E6E3] bg-[#F3F4F0] text-[#4F5B54] hover:bg-[#D2E8DA] hover:text-[#003321]'
+                        ? 'border-[#155E3E] bg-[#155E3E] text-white'
+                        : 'border-zinc-200 bg-zinc-50 text-zinc-600 hover:border-emerald-200 hover:bg-emerald-50 hover:text-[#155E3E]'
                     }`}
                   >
                     {preset}
@@ -202,9 +202,9 @@ export function TambahBahanModal({
           <div className="flex flex-col gap-1.5">
             <label
               htmlFor="tambah-nama-bahan"
-              className="text-[13px] font-medium text-[#191C1A]"
+              className="text-sm font-semibold text-zinc-900"
             >
-              Nama Bahan Baku <span className="text-[#BA1A1A]">*</span>
+              Nama Bahan Baku <span className="text-rose-600">*</span>
             </label>
             <input
               id="tambah-nama-bahan"
@@ -213,7 +213,7 @@ export function TambahBahanModal({
               onChange={(e) => setNamaBahan(e.target.value)}
               placeholder="Contoh: Susu bubuk full cream"
               required
-              className="w-full rounded-[10px] border border-[#E2E6E3] bg-white px-4 py-2.5 text-[14px] text-[#191C1A] placeholder-[#717973] focus:border-[#164A35] focus:outline-none focus:ring-2 focus:ring-[#164A35]"
+              className="min-h-[44px] w-full rounded-2xl border border-zinc-200 bg-white px-4 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-[#155E3E] focus:outline-none sm:text-base"
             />
           </div>
 
@@ -222,10 +222,10 @@ export function TambahBahanModal({
             <div className="flex flex-col gap-1.5">
               <label
                 htmlFor="tambah-stok-min"
-                className="text-[13px] font-medium text-[#191C1A]"
+                className="text-sm font-semibold text-zinc-900"
               >
                 Stok Minimum ({cleanSatuan}){' '}
-                <span className="text-[#BA1A1A]">*</span>
+                <span className="text-rose-600">*</span>
               </label>
               <input
                 id="tambah-stok-min"
@@ -235,12 +235,12 @@ export function TambahBahanModal({
                 onChange={(e) => setStokMinStr(e.target.value)}
                 placeholder="Contoh: 5"
                 required
-                className="w-full rounded-[10px] border border-[#E2E6E3] bg-white px-4 py-2.5 text-[14px] tabular-nums text-[#191C1A] placeholder-[#717973] focus:border-[#164A35] focus:outline-none focus:ring-2 focus:ring-[#164A35]"
+                className="min-h-[44px] w-full rounded-2xl border border-zinc-200 bg-white px-4 text-sm tabular-nums text-zinc-900 placeholder:text-zinc-400 focus:border-[#155E3E] focus:outline-none sm:text-base"
               />
             </div>
 
             <div className="flex items-end">
-              <div className="w-full rounded-[10px] border border-[#E2E6E3] bg-[#F3F4F0] px-4 py-2.5 text-[12px] leading-[18px] text-[#4F5B54]">
+              <div className="w-full rounded-2xl border border-zinc-200/80 bg-zinc-50 px-4 py-2.5 text-xs leading-relaxed text-zinc-600">
                 Batas peringatan <strong>Stok menipis</strong> (R-05). Status
                 berubah kuning hingga 10 unit di atas angka ini. Stok 0
                 berstatus <strong>Habis</strong>.
@@ -249,15 +249,15 @@ export function TambahBahanModal({
           </div>
 
           {/* Informasi Alur Stok Awal */}
-          <div className="flex items-start gap-2.5 rounded-[10px] border border-[#E2E6E3] bg-[#F3F4F0] px-4 py-3 text-[13px] leading-[19px] text-[#4F5B54]">
+          <div className="flex items-start gap-2.5 rounded-2xl border border-zinc-200/80 bg-zinc-50 px-4 py-3 text-xs leading-relaxed text-zinc-600">
             <Info
-              className="mt-0.5 h-4 w-4 shrink-0 text-[#164A35]"
+              className="mt-0.5 h-4 w-4 shrink-0 text-[#155E3E]"
               aria-hidden="true"
             />
             <span>
               Bahan baru akan tercatat dengan sisa awal{' '}
               <strong>0 {cleanSatuan}</strong>. Penerimaan stok pertama dapat
-              langsung dicatat melalui tombol <strong>+ Stok</strong> di baris
+              langsung dicatat melalui tombol <strong>+ Stok Masuk</strong> di baris
               tabel.
             </span>
           </div>
@@ -265,25 +265,25 @@ export function TambahBahanModal({
           {error && (
             <div
               role="alert"
-              className="rounded-[10px] border border-[#BA1A1A]/30 bg-[#FFDAD6] px-4 py-2.5 text-[13px] font-medium text-[#93000A]"
+              className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-800"
             >
               {error}
             </div>
           )}
 
           {/* Tombol Aksi Modal */}
-          <div className="flex items-center justify-end gap-3 pt-2">
+          <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end">
             <button
               type="button"
               onClick={onClose}
-              className="inline-flex min-h-[42px] items-center justify-center gap-2 rounded-[10px] border border-[#E2E6E3] bg-white px-5 py-2.5 text-[14px] font-semibold text-[#191C1A] transition-colors hover:bg-[#F3F4F0] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#164A35] focus-visible:ring-offset-2"
+              className="inline-flex min-h-[44px] cursor-pointer items-center justify-center rounded-full border border-zinc-200 bg-white px-5 text-sm font-semibold text-zinc-700 transition hover:bg-zinc-50"
             >
               Batal
             </button>
             <button
               type="submit"
               disabled={!canManage || submitting}
-              className="inline-flex min-h-[42px] items-center justify-center gap-2 rounded-[10px] bg-[#164A35] px-5 py-2.5 text-[14px] font-semibold text-white transition-opacity hover:opacity-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#164A35] focus-visible:ring-offset-2 disabled:opacity-45"
+              className="inline-flex min-h-[44px] cursor-pointer items-center justify-center rounded-full bg-[#155E3E] px-6 text-sm font-semibold text-white transition hover:bg-[#104A31] disabled:opacity-50"
             >
               {submitting ? 'Menyimpan...' : 'Simpan'}
             </button>

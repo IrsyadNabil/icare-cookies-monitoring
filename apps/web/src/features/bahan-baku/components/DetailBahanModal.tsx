@@ -38,9 +38,9 @@ interface Catatan {
 const SATUAN = ['kg', 'g', 'butir', 'pcs', 'ml', 'liter', 'sdt'];
 
 const GAYA = {
-  masuk: 'bg-[#E8F5F0] text-[#075B46]',
-  produksi: 'bg-[#E8EEF9] text-[#1E429F]',
-  hitung: 'bg-[#FEF3C7] text-[#92400E]',
+  masuk: 'bg-emerald-50 text-[#155E3E]',
+  produksi: 'bg-sky-50 text-sky-800',
+  hitung: 'bg-amber-50 text-amber-800',
 };
 
 export function DetailBahanModal({
@@ -135,40 +135,40 @@ export function DetailBahanModal({
 
   const daftar = semua.filter((c) => saring === 'semua' || c.tipe === saring);
 
-  const tombol = 'inline-flex min-h-[44px] items-center justify-center rounded-xl border px-5 text-base font-semibold';
-  const tombolPutih = `${tombol} border-[#172B27]/25 bg-white text-[#172B27] hover:bg-[#F5F7F5]`;
-  const isian = 'mt-1 w-full rounded-xl border border-[#BCC8C1] bg-[#F5F7F5] px-3 py-2.5 text-base font-normal';
+  const tombol = 'inline-flex min-h-[44px] cursor-pointer items-center justify-center rounded-full border px-5 text-sm font-semibold transition';
+  const tombolPutih = `${tombol} border-zinc-200 bg-white text-zinc-900 hover:bg-zinc-50`;
+  const isian = 'mt-1.5 min-h-[44px] w-full rounded-2xl border border-zinc-200 bg-white px-4 py-2 text-sm font-normal text-zinc-900 focus:border-[#155E3E] focus:outline-none sm:text-base';
 
   return (
     <div
-      className="fixed inset-0 z-[60] flex items-center justify-center bg-[#191C1A]/50 p-4 sm:p-6"
+      className="fixed inset-0 z-[60] flex items-end justify-center bg-black/35 p-4 sm:items-center"
       onClick={(e) => e.target === e.currentTarget && onClose()}
     >
-      <div role="dialog" aria-modal="true" className="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-[#E2E6E3] bg-white shadow-xl">
-        <div className="flex items-center justify-between gap-4 border-b border-[#B8C2BC] px-6 py-4">
-          <h2 className="text-[20px] font-bold text-[#191C1A]">Riwayat Bahan</h2>
-          <button type="button" onClick={onClose} aria-label="Tutup dialog" className="inline-flex h-9 w-9 items-center justify-center rounded-[10px] border border-[#E2E6E3] bg-white">
+      <div role="dialog" aria-modal="true" className="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-3xl border border-zinc-200/80 bg-white shadow-xl">
+        <div className="flex items-center justify-between gap-4 border-b border-zinc-200/80 px-6 py-4">
+          <h2 className="text-lg font-bold text-zinc-900">Riwayat Bahan</h2>
+          <button type="button" onClick={onClose} aria-label="Tutup dialog" className="inline-flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full text-zinc-500 transition hover:bg-zinc-100">
             <X className="h-5 w-5" aria-hidden="true" />
           </button>
         </div>
 
         <div className="overflow-y-auto p-6">
           {error && (
-            <p role="alert" className="mb-4 rounded-xl border border-red-300 bg-red-50 px-4 py-3 text-base text-red-700">
+            <p role="alert" className="mb-4 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-800">
               {error}
             </p>
           )}
 
           <div className="mb-4 flex items-center justify-between gap-3">
-            <p className="text-lg">
-              Sisa <strong className="text-2xl tabular-nums">{formatNumberId(material.sisa)}</strong> {satuan}
+            <p className="text-base text-zinc-700">
+              Sisa <strong className="text-2xl tabular-nums text-zinc-900">{formatNumberId(material.sisa)}</strong> {satuan}
             </p>
             <StatusBadge status={material.status} />
           </div>
 
           {edit ? (
             <form
-              className="space-y-3"
+              className="space-y-4"
               onSubmit={async (e) => {
                 e.preventDefault();
                 const min = parseLocaleNumber(minimum);
@@ -181,11 +181,11 @@ export function DetailBahanModal({
                 else onClose();
               }}
             >
-              <label className="block text-base font-semibold">
+              <label className="block text-sm font-semibold text-zinc-900">
                 Nama bahan
                 <input className={isian} value={nama} onChange={(e) => setNama(e.target.value)} />
               </label>
-              <label className="block text-base font-semibold">
+              <label className="block text-sm font-semibold text-zinc-900">
                 Satuan
                 <select className={isian} value={satuanBaru} onChange={(e) => setSatuanBaru(e.target.value)}>
                   {Array.from(new Set([satuan, ...SATUAN])).map((u) => (
@@ -194,22 +194,22 @@ export function DetailBahanModal({
                 </select>
               </label>
               {satuanBaru !== satuan && (
-                <p role="alert" className="rounded-xl bg-[#FEF3C7] px-4 py-3 text-base text-[#92400E]">
+                <p role="alert" className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
                   Angka stok tidak ikut dikonversi. Contoh: 5 {satuan} akan terbaca 5 {satuanBaru}.
                 </p>
               )}
-              <label className="block text-base font-semibold">
+              <label className="block text-sm font-semibold text-zinc-900">
                 Stok minimum ({satuanBaru})
                 <input className={isian} inputMode="decimal" value={minimum} onChange={(e) => setMinimum(e.target.value)} />
               </label>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-2 gap-2 pt-1 sm:flex sm:justify-end">
                 <button type="button" className={tombolPutih} onClick={() => setEdit(false)}>Batal</button>
-                <button type="submit" className={`${tombol} border-[#075B46] bg-[#075B46] text-white`}>Simpan</button>
+                <button type="submit" className={`${tombol} border-[#155E3E] bg-[#155E3E] text-white hover:bg-[#104A31]`}>Simpan</button>
               </div>
             </form>
           ) : (
             <>
-              <dl className="divide-y divide-[#E2E6E3] rounded-xl border border-[#CBD4CF] px-4 text-base">
+              <dl className="divide-y divide-zinc-200/80 rounded-2xl border border-zinc-200/80 px-4 text-sm sm:text-base">
                 {[
                   ['Nama', material.nama_bahan],
                   ['Kode', kode],
@@ -217,20 +217,20 @@ export function DetailBahanModal({
                   ['Stok minimum', `${formatNumberId(material.stok_minimum)} ${satuan}`],
                 ].map(([judul, isi]) => (
                   <div key={judul} className="flex justify-between gap-4 py-2.5">
-                    <dt className="text-[#4F5B54]">{judul}</dt>
-                    <dd className="text-right font-semibold">{isi}</dd>
+                    <dt className="text-zinc-500">{judul}</dt>
+                    <dd className="text-right font-semibold text-zinc-900">{isi}</dd>
                   </div>
                 ))}
               </dl>
               {canManage &&
                 (yakinHapus ? (
-                  <div role="alert" className="mt-3 rounded-xl border border-red-300 bg-red-50 p-4">
-                    <p className="text-base font-semibold text-red-700">Yakin mau hapus {material.nama_bahan}?</p>
-                    <div className="mt-3 grid grid-cols-2 gap-3">
-                      <button type="button" className={tombolPutih} onClick={() => setYakinHapus(false)}>Tidak</button>
+                  <div role="alert" className="mt-3 rounded-2xl border border-rose-200 bg-rose-50 p-4">
+                    <p className="text-sm font-semibold text-rose-800">Yakin mau hapus {material.nama_bahan}?</p>
+                    <div className="mt-3 grid grid-cols-2 gap-2 sm:flex sm:justify-end">
+                      <button type="button" className={tombolPutih} onClick={() => setYakinHapus(false)}>Batal</button>
                       <button
                         type="button"
-                        className={`${tombol} border-red-600 bg-red-600 text-white`}
+                        className={`${tombol} border-rose-600 bg-rose-600 text-white hover:bg-rose-700`}
                         onClick={async () => {
                           const gagal = await onDeleteMaster(kode);
                           if (gagal) {
@@ -239,15 +239,15 @@ export function DetailBahanModal({
                           }
                         }}
                       >
-                        Ya, hapus
+                        Ya, Hapus
                       </button>
                     </div>
                   </div>
                 ) : (
-                  <div className="mt-3 grid grid-cols-2 gap-3">
+                  <div className="mt-3 grid grid-cols-2 gap-2">
                     <button
                       type="button"
-                      className={`${tombol} border-[#F5BD28] bg-[#FEF3C7] text-[#172B27]`}
+                      className={tombolPutih}
                       onClick={() => {
                         setNama(material.nama_bahan);
                         setMinimum(String(material.stok_minimum));
@@ -258,7 +258,7 @@ export function DetailBahanModal({
                     >
                       Edit
                     </button>
-                    <button type="button" className={`${tombol} border-red-300 bg-red-100 text-red-700`} onClick={() => setYakinHapus(true)}>
+                    <button type="button" className={`${tombol} border-rose-200 bg-white text-rose-700 hover:bg-rose-50`} onClick={() => setYakinHapus(true)}>
                       Hapus
                     </button>
                   </div>
@@ -266,7 +266,7 @@ export function DetailBahanModal({
             </>
           )}
 
-          <h3 className="mb-2 mt-6 text-base font-bold text-[#191C1A]">Riwayat Stok</h3>
+          <h3 className="mb-2 mt-6 text-base font-bold text-zinc-900">Riwayat Stok</h3>
           <div className="mb-3 flex flex-wrap gap-2">
             {(
               [
@@ -281,8 +281,8 @@ export function DetailBahanModal({
                 type="button"
                 aria-pressed={saring === key}
                 onClick={() => setSaring(key)}
-                className={`rounded-xl border px-3 py-2 text-base font-medium ${
-                  saring === key ? 'border-[#075B46] bg-[#075B46] text-white' : 'border-[#E1E8E4] bg-white text-[#556B65]'
+                className={`min-h-[38px] cursor-pointer rounded-full border px-4 py-1.5 text-sm font-semibold transition ${
+                  saring === key ? 'border-[#155E3E] bg-[#155E3E] text-white' : 'border-zinc-200 bg-white text-zinc-600 hover:border-emerald-200 hover:text-[#155E3E]'
                 }`}
               >
                 {teks}
@@ -291,26 +291,26 @@ export function DetailBahanModal({
           </div>
 
           {daftar.length === 0 ? (
-            <p className="text-center text-base text-[#4F5B54]">Belum ada riwayat.</p>
+            <p className="text-center text-sm text-zinc-500">Belum ada riwayat.</p>
           ) : (
-            <ul className="max-h-[360px] space-y-3 overflow-y-auto rounded-xl bg-[#F5F7F5] p-3">
+            <ul className="max-h-[360px] space-y-3 overflow-y-auto rounded-2xl bg-zinc-50 p-3">
               {daftar.map((c) => (
-                <li key={c.key} className="rounded-xl border border-[#D5DDD8] bg-white p-4 shadow-sm">
+                <li key={c.key} className="rounded-2xl border border-zinc-200/80 bg-white p-4 shadow-sm">
                   <div className="flex items-center justify-between gap-3">
-                    <span className={`rounded-full px-3 py-1 text-sm font-bold ${GAYA[c.tipe]}`}>{c.judul}</span>
-                    <span className="text-base text-[#4F5B54]">{formatDateId(c.tanggal)}</span>
+                    <span className={`rounded-full px-3 py-1 text-xs font-bold ${GAYA[c.tipe]}`}>{c.judul}</span>
+                    <span className="text-sm text-zinc-500">{formatDateId(c.tanggal)}</span>
                   </div>
-                  <p className={`mt-2 text-2xl font-bold tabular-nums ${c.jumlah < 0 ? 'text-red-600' : 'text-[#075B46]'}`}>
+                  <p className={`mt-2 text-2xl font-bold tabular-nums ${c.jumlah < 0 ? 'text-rose-600' : 'text-[#155E3E]'}`}>
                     {c.jumlah > 0 ? '+' : ''}
                     {angka(c.jumlah)}
                   </p>
-                  <dl className="mt-3 grid grid-cols-1 gap-x-6 gap-y-3 border-t border-[#E2E6E3] pt-3 sm:grid-cols-2">
+                  <dl className="mt-3 grid grid-cols-1 gap-x-6 gap-y-3 border-t border-zinc-100 pt-3 sm:grid-cols-2">
                     {c.info
                       .filter(([, isi]) => isi)
                       .map(([judul, isi]) => (
                         <div key={judul} className={judul === 'Catatan' || judul === 'Alasan' ? 'sm:col-span-2' : ''}>
-                          <dt className="text-sm text-[#66736C]">{judul}</dt>
-                          <dd className="break-words text-base font-semibold text-[#172B27]">{isi}</dd>
+                          <dt className="text-xs text-zinc-500">{judul}</dt>
+                          <dd className="break-words text-sm font-semibold text-zinc-900">{isi}</dd>
                         </div>
                       ))}
                   </dl>

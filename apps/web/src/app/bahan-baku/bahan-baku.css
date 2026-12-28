@@ -1,12 +1,12 @@
-/* Scoped styling untuk halaman Bahan Baku — Jagung Jaya */
+/* Scoped styling untuk halaman Bahan Baku — iCare BRMP */
 .jj-theme {
-  font-family: var(--font-radio-canada), system-ui, -apple-system, sans-serif;
-  background-color: #f7f9f8;
-  color: #191c1a;
+  font-family: var(--font-satoshi), system-ui, -apple-system, sans-serif;
+  background-color: #f5f7f5;
+  color: #1d1d1f;
 }
 
 .jj-headline {
-  font-family: var(--font-red-hat), system-ui, -apple-system, sans-serif;
+  font-family: var(--font-satoshi), system-ui, -apple-system, sans-serif;
 }
 
 .table-scroll-x {

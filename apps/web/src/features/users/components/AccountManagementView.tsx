@@ -845,7 +845,7 @@ export function AccountManagementView() {
                   value={nama}
                   onChange={(e) => setNama(e.target.value)}
                   placeholder="Contoh: Siti Aminah"
-                  className="min-h-[44px] w-full rounded-xl border border-zinc-300 bg-white px-4 text-base text-zinc-900 focus:border-emerald-600 focus:outline-none"
+                  className="min-h-[44px] w-full rounded-2xl border border-zinc-200 bg-white px-4 text-sm text-zinc-900 focus:border-[#155E3E] focus:outline-none sm:text-base"
                 />
               </div>
 
@@ -864,7 +864,7 @@ export function AccountManagementView() {
                   value={username}
                   onChange={(e) => setUsername(e.target.value)}
                   placeholder="Contoh: siti.operator"
-                  className="min-h-[44px] w-full rounded-xl border border-zinc-300 bg-white px-4 font-mono text-base text-zinc-900 focus:border-emerald-600 focus:outline-none disabled:bg-zinc-100 disabled:text-zinc-500"
+                  className="min-h-[44px] w-full rounded-2xl border border-zinc-200 bg-white px-4 font-mono text-sm text-zinc-900 focus:border-[#155E3E] focus:outline-none disabled:bg-zinc-100 disabled:text-zinc-500 sm:text-base"
                 />
               </div>
 
@@ -880,7 +880,7 @@ export function AccountManagementView() {
                   value={peran}
                   disabled={Boolean(isEditingSelf)}
                   onChange={(e) => setPeran(e.target.value as PeranType)}
-                  className="min-h-[44px] w-full rounded-xl border border-zinc-300 bg-white px-4 text-base text-zinc-900 focus:border-emerald-600 focus:outline-none disabled:bg-zinc-100 disabled:text-zinc-500"
+                  className="min-h-[44px] w-full rounded-2xl border border-zinc-200 bg-white px-4 text-sm text-zinc-900 focus:border-[#155E3E] focus:outline-none disabled:bg-zinc-100 disabled:text-zinc-500 sm:text-base"
                 >
                   {PERAN.map((p) => (
                     <option key={p} value={p}>
@@ -914,7 +914,7 @@ export function AccountManagementView() {
                         ? 'Minimal 6 karakter'
                         : 'Kosongkan jika tidak diubah'
                     }
-                    className="min-h-[44px] w-full rounded-xl border border-zinc-300 bg-white pl-4 pr-11 text-base text-zinc-900 focus:border-emerald-600 focus:outline-none"
+                    className="min-h-[44px] w-full rounded-2xl border border-zinc-200 bg-white pl-4 pr-11 text-sm text-zinc-900 focus:border-[#155E3E] focus:outline-none sm:text-base"
                   />
                   <button
                     type="button"

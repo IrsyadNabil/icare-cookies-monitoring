@@ -37,7 +37,7 @@ export function RiwayatAktivitasModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#191C1A]/50 p-4 sm:p-6"
+      className="fixed inset-0 z-50 flex items-end justify-center bg-black/35 p-4 sm:items-center"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -46,20 +46,20 @@ export function RiwayatAktivitasModal({
         role="dialog"
         aria-modal="true"
         aria-labelledby="modal-riwayat-title"
-        className="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-[#E2E6E3] bg-white shadow-xl"
+        className="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-3xl border border-zinc-200/80 bg-white shadow-xl"
       >
-        <div className="flex items-center justify-between gap-4 border-b border-[#E2E6E3] px-6 py-5">
+        <div className="flex items-center justify-between gap-4 border-b border-zinc-200/80 px-6 py-4">
           <div className="flex items-center gap-2.5">
-            <Clock className="h-5 w-5 text-[#164A35]" aria-hidden="true" />
+            <Clock className="h-5 w-5 text-[#155E3E]" aria-hidden="true" />
             <div>
               <h2
                 id="modal-riwayat-title"
-                className="jj-headline text-[20px] font-bold leading-[28px] text-[#191C1A]"
+                className="text-lg font-bold text-zinc-900"
               >
                 Riwayat Aktivitas
               </h2>
-              <p className="text-[13px] text-[#4F5B54]">
-                Catatan perubahan permanen; data tidak dihapus, koreksi lewat penyesuaian beralasan.
+              <p className="text-xs text-zinc-500">
+                Catatan perubahan permanen; koreksi dilakukan lewat penyesuaian beralasan.
               </p>
             </div>
           </div>
@@ -67,7 +67,7 @@ export function RiwayatAktivitasModal({
             type="button"
             onClick={onClose}
             aria-label="Tutup dialog"
-            className="inline-flex h-9 w-9 items-center justify-center rounded-[10px] border border-[#E2E6E3] bg-white text-[#191C1A] hover:bg-[#F3F4F0]"
+            className="inline-flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full text-zinc-500 transition hover:bg-zinc-100"
           >
             <X className="h-5 w-5" aria-hidden="true" />
           </button>
@@ -75,26 +75,26 @@ export function RiwayatAktivitasModal({
 
         <div className="overflow-y-auto p-6">
           {logs.length === 0 ? (
-            <p className="text-center text-[14px] text-[#4F5B54]">
+            <p className="text-center text-sm text-zinc-500">
               Belum ada aktivitas tercatat di sesi ini.
             </p>
           ) : (
             <>
-              <ul className="divide-y divide-[#E2E6E3] rounded-xl border border-[#E2E6E3]">
+              <ul className="divide-y divide-zinc-200/80 rounded-2xl border border-zinc-200/80">
                 {visibleLogs.map((log) => (
                   <li key={log.id} className="p-4">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="rounded-full bg-[#D2E8DA] px-2.5 py-0.5 text-[11px] font-semibold text-[#003321]">
+                      <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-800">
                         {log.aksi}
                       </span>
-                      <span className="text-[12px] tabular-nums text-[#4F5B54]">
+                      <span className="text-xs tabular-nums text-zinc-500">
                         {formatDateTimeId(log.waktu)}
                       </span>
                     </div>
-                    <p className="mt-2 text-[14px] font-medium text-[#191C1A]">
+                    <p className="mt-2 text-sm font-medium text-zinc-900">
                       {log.keterangan}
                     </p>
-                    <p className="mt-1 text-[12px] text-[#4F5B54]">
+                    <p className="mt-1 text-xs text-zinc-500">
                       Dicatat oleh: <strong>{log.nama_pengguna}</strong>
                       {log.peran_pengguna ? ` (${log.peran_pengguna})` : ''}
                     </p>
@@ -114,11 +114,11 @@ export function RiwayatAktivitasModal({
           )}
         </div>
 
-        <div className="flex justify-end border-t border-[#E2E6E3] px-6 py-4">
+        <div className="flex justify-end border-t border-zinc-200/80 px-6 py-4">
           <button
             type="button"
             onClick={onClose}
-            className="inline-flex min-h-[40px] items-center rounded-[10px] border border-[#E2E6E3] bg-white px-5 text-[14px] font-semibold text-[#191C1A] hover:bg-[#F3F4F0]"
+            className="inline-flex min-h-[44px] cursor-pointer items-center justify-center rounded-full border border-zinc-200 bg-white px-5 text-sm font-semibold text-zinc-700 transition hover:bg-zinc-50"
           >
             Tutup
           </button>

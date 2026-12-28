@@ -643,7 +643,7 @@ export default function BatchDetailPage() {
                       required
                       value={jumlahDiproduksi}
                       onChange={(e) => setJumlahDiproduksi(e.target.value)}
-                      className="min-h-[44px] w-full rounded-xl border border-zinc-300 bg-white px-4 text-base text-zinc-900 focus:border-emerald-600 focus:outline-none"
+                      className="min-h-[44px] w-full rounded-2xl border border-zinc-200 bg-white px-4 text-sm text-zinc-900 focus:border-[#155E3E] focus:outline-none sm:text-base"
                     />
                   </div>
                   <div>
@@ -660,7 +660,7 @@ export default function BatchDetailPage() {
                       required
                       value={jumlahReject}
                       onChange={(e) => setJumlahReject(e.target.value)}
-                      className="min-h-[44px] w-full rounded-xl border border-zinc-300 bg-white px-4 text-base text-zinc-900 focus:border-emerald-600 focus:outline-none"
+                      className="min-h-[44px] w-full rounded-2xl border border-zinc-200 bg-white px-4 text-sm text-zinc-900 focus:border-[#155E3E] focus:outline-none sm:text-base"
                     />
                   </div>
                 </div>
@@ -685,7 +685,7 @@ export default function BatchDetailPage() {
                   <button
                     type="submit"
                     disabled={saving}
-                    className="inline-flex min-h-[44px] w-full items-center justify-center rounded-full bg-emerald-700 px-6 text-base font-semibold text-white transition hover:bg-emerald-800 disabled:opacity-60 sm:w-auto"
+                    className="inline-flex min-h-[44px] w-full cursor-pointer items-center justify-center rounded-full bg-[#155E3E] px-6 text-base font-semibold text-white transition hover:bg-[#104A31] disabled:opacity-60 sm:w-auto"
                   >
                     {saving ? 'Menyimpan...' : 'Simpan Perubahan'}
                   </button>
@@ -777,7 +777,7 @@ export default function BatchDetailPage() {
                     setMatJenis(e.target.value as JenisMaterial);
                     setMatKode('');
                   }}
-                  className="min-h-[44px] w-full rounded-xl border border-zinc-300 bg-white px-4 text-base text-zinc-900 focus:border-emerald-600 focus:outline-none"
+                  className="min-h-[44px] w-full rounded-2xl border border-zinc-200 bg-white px-4 text-sm text-zinc-900 focus:border-[#155E3E] focus:outline-none sm:text-base"
                 >
                   {JENIS_MATERIAL_OPTIONS.map((opt) => (
                     <option key={opt.value} value={opt.value}>
@@ -799,7 +799,7 @@ export default function BatchDetailPage() {
                   required
                   value={matKode}
                   onChange={(e) => setMatKode(e.target.value)}
-                  className="min-h-[44px] w-full rounded-xl border border-zinc-300 bg-white px-4 text-base text-zinc-900 focus:border-emerald-600 focus:outline-none"
+                  className="min-h-[44px] w-full rounded-2xl border border-zinc-200 bg-white px-4 text-sm text-zinc-900 focus:border-[#155E3E] focus:outline-none sm:text-base"
                 >
                   {materialOptions.length === 0 ? (
                     <option value="">Memuat daftar material...</option>
@@ -831,7 +831,7 @@ export default function BatchDetailPage() {
                     value={matTerpakai}
                     onChange={(e) => setMatTerpakai(e.target.value)}
                     placeholder="Contoh: 45"
-                    className="min-h-[44px] w-full rounded-xl border border-zinc-300 bg-white px-4 text-base text-zinc-900 focus:border-emerald-600 focus:outline-none"
+                    className="min-h-[44px] w-full rounded-2xl border border-zinc-200 bg-white px-4 text-sm text-zinc-900 focus:border-[#155E3E] focus:outline-none sm:text-base"
                   />
                 </div>
                 <div>
@@ -848,7 +848,7 @@ export default function BatchDetailPage() {
                     min="0"
                     value={matRusak}
                     onChange={(e) => setMatRusak(e.target.value)}
-                    className="min-h-[44px] w-full rounded-xl border border-zinc-300 bg-white px-4 text-base text-zinc-900 focus:border-emerald-600 focus:outline-none"
+                    className="min-h-[44px] w-full rounded-2xl border border-zinc-200 bg-white px-4 text-sm text-zinc-900 focus:border-[#155E3E] focus:outline-none sm:text-base"
                   />
                 </div>
               </div>

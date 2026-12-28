@@ -203,10 +203,10 @@ export default function BatchesPage() {
                   role="tab"
                   aria-selected={active}
                   onClick={() => setStatusFilter(tab.value)}
-                  className={`inline-flex min-h-[44px] shrink-0 items-center rounded-full px-4 text-base font-medium whitespace-nowrap transition ${
+                  className={`inline-flex min-h-[44px] shrink-0 cursor-pointer items-center rounded-full px-4 text-base font-semibold whitespace-nowrap transition ${
                     active
-                      ? 'bg-emerald-700 text-white'
-                      : 'border border-zinc-200 bg-white text-zinc-700 hover:border-emerald-200 hover:text-emerald-800'
+                      ? 'bg-[#155E3E] text-white'
+                      : 'border border-zinc-200 bg-white text-zinc-700 hover:border-emerald-200 hover:text-[#155E3E]'
                   }`}
                 >
                   {tab.label}

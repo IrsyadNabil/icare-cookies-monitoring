@@ -94,9 +94,6 @@ export function BahanBakuTable({
     };
   }, [rows]);
 
-  const bayangan =
-    'shadow-[0_4px_16px_-2px_rgba(23,43,39,0.09),0_1px_4px_-1px_rgba(23,43,39,0.05)]';
-
   return (
     <div className="flex flex-col gap-4">
       {/* Filter, pencarian, dan aksi */}
@@ -114,10 +111,10 @@ export function BahanBakuTable({
               type="button"
               aria-pressed={activeFilter === tab.key}
               onClick={() => setActiveFilter(tab.key)}
-              className={`min-h-[44px] inline-flex items-center justify-center whitespace-nowrap px-2.5 sm:px-4 py-2 rounded-xl text-sm sm:text-base border shadow-sm transition-colors ${
+              className={`min-h-[44px] inline-flex cursor-pointer items-center justify-center whitespace-nowrap rounded-full border px-3 sm:px-4 text-sm sm:text-base transition ${
                 activeFilter === tab.key
-                  ? 'font-semibold bg-[#075B46] border-[#075B46] text-white'
-                  : 'font-medium bg-white border-[#E1E8E4] text-[#556B65] hover:text-[#172B27] hover:bg-[#F5F7F5]'
+                  ? 'font-semibold bg-[#155E3E] border-[#155E3E] text-white'
+                  : 'font-medium bg-white border-zinc-200 text-zinc-700 hover:border-emerald-200 hover:text-[#155E3E]'
               }`}
             >
               <span className="sm:hidden">{tab.mobileLabel}</span>
@@ -136,7 +133,7 @@ export function BahanBakuTable({
               onChange={(e) => setSearchQuery(e.target.value)}
               aria-label="Cari bahan baku"
               placeholder="Cari bahan baku..."
-              className="w-full min-h-[44px] pl-11 pr-4 py-2 text-base rounded-xl border border-[#E1E8E4] bg-white text-[#172B27] placeholder:text-[#556B65] shadow-sm focus:outline-none focus:ring-2 focus:ring-[#07966D]"
+              className="w-full min-h-[44px] rounded-full border border-zinc-200 bg-white pl-11 pr-4 py-2 text-base text-zinc-900 placeholder:text-zinc-500 focus:border-[#155E3E] focus:outline-none"
             />
           </div>
 
@@ -147,8 +144,8 @@ export function BahanBakuTable({
               title="Filter dan urutan"
               aria-expanded={filterTerbuka}
               onClick={() => setFilterTerbuka(!filterTerbuka)}
-              className={`h-11 min-h-[44px] px-3.5 sm:px-4 flex items-center justify-center gap-2 text-base font-semibold rounded-xl border shadow-sm ${
-                filterAktif ? 'bg-[#075B46] border-[#075B46] text-white' : 'bg-white border-[#E1E8E4] text-[#172B27]'
+              className={`h-11 min-h-[44px] cursor-pointer px-4 flex items-center justify-center gap-2 text-sm sm:text-base font-semibold rounded-full border transition ${
+                filterAktif ? 'bg-[#155E3E] border-[#155E3E] text-white' : 'bg-white border-zinc-200 text-zinc-900 hover:bg-zinc-50'
               }`}
             >
               <ListFilter className="h-5 w-5" aria-hidden="true" />
@@ -163,10 +160,10 @@ export function BahanBakuTable({
                   onClick={() => setFilterTerbuka(false)}
                   aria-hidden="true"
                 />
-                <div className={`absolute right-0 mt-2 z-50 w-[min(18rem,calc(100vw-2rem))] space-y-4 rounded-xl border border-[#E1E8E4] bg-white p-4 ${bayangan}`}>
-                  <label className="block text-base font-semibold">
+                <div className="absolute right-0 mt-2 z-50 w-[min(18rem,calc(100vw-2rem))] space-y-4 rounded-3xl border border-zinc-200/80 bg-white p-5 shadow-xl">
+                  <label className="block text-sm font-semibold text-zinc-900">
                     Urutan
-                    <select value={urutan} onChange={(e) => setUrutan(e.target.value as Urutan)} className="mt-1 w-full px-3 py-2 font-normal rounded-lg border border-[#E1E8E4] bg-white">
+                    <select value={urutan} onChange={(e) => setUrutan(e.target.value as Urutan)} className="mt-1.5 min-h-[42px] w-full rounded-2xl border border-zinc-200 bg-white px-3 text-sm font-normal text-zinc-900 focus:border-[#155E3E] focus:outline-none">
                       <option value="terbaru">Terbaru diubah</option>
                       <option value="terlama">Terlama diubah</option>
                       <option value="sedikit">Sisa paling sedikit</option>
@@ -174,18 +171,18 @@ export function BahanBakuTable({
                       <option value="nama-za">Nama Z–A</option>
                     </select>
                   </label>
-                  <label className="block text-base font-semibold">
+                  <label className="block text-sm font-semibold text-zinc-900">
                     Waktu diubah
-                    <select value={rentang} onChange={(e) => setRentang(e.target.value)} className="mt-1 w-full px-3 py-2 font-normal rounded-lg border border-[#E1E8E4] bg-white">
+                    <select value={rentang} onChange={(e) => setRentang(e.target.value)} className="mt-1.5 min-h-[42px] w-full rounded-2xl border border-zinc-200 bg-white px-3 text-sm font-normal text-zinc-900 focus:border-[#155E3E] focus:outline-none">
                       <option value="semua">Kapan saja</option>
                       <option value="1">Hari ini</option>
                       <option value="7">7 hari terakhir</option>
                       <option value="30">30 hari terakhir</option>
                     </select>
                   </label>
-                  <label className="block text-base font-semibold">
+                  <label className="block text-sm font-semibold text-zinc-900">
                     Kedaluwarsa
-                    <select value={kedaluwarsa} onChange={(e) => setKedaluwarsa(e.target.value as Kedaluwarsa)} className="mt-1 w-full px-3 py-2 font-normal rounded-lg border border-[#E1E8E4] bg-white">
+                    <select value={kedaluwarsa} onChange={(e) => setKedaluwarsa(e.target.value as Kedaluwarsa)} className="mt-1.5 min-h-[42px] w-full rounded-2xl border border-zinc-200 bg-white px-3 text-sm font-normal text-zinc-900 focus:border-[#155E3E] focus:outline-none">
                       <option value="semua">Semua</option>
                       <option value="mendekati">Mendekati kedaluwarsa</option>
                       <option value="kedaluwarsa">Sudah kedaluwarsa</option>
@@ -198,14 +195,14 @@ export function BahanBakuTable({
                       setRentang('semua');
                       setKedaluwarsa('semua');
                     }}
-                    className="w-full rounded-lg border border-[#075B46] py-2 text-base font-semibold text-[#075B46] hover:bg-gray-100"
+                    className="min-h-[42px] w-full cursor-pointer rounded-full border border-zinc-200 bg-white text-sm font-semibold text-zinc-700 transition hover:bg-zinc-50"
                   >
                     Reset filter
                   </button>
                   <button
                     type="button"
                     onClick={() => setFilterTerbuka(false)}
-                    className="w-full rounded-lg bg-[#075B46] py-2 text-base font-semibold text-white hover:bg-[#07966D]"
+                    className="min-h-[42px] w-full cursor-pointer rounded-full bg-[#155E3E] text-sm font-semibold text-white transition hover:bg-[#104A31]"
                   >
                     Selesai
                   </button>
@@ -218,7 +215,7 @@ export function BahanBakuTable({
       </div>
 
       {/* Tabel Bahan Baku */}
-      <div className={`overflow-hidden rounded-2xl border border-[#E1E8E4] bg-white ${bayangan}`}>
+      <div className="overflow-hidden rounded-3xl border border-zinc-200/80 bg-white">
         {/* Mobile card list to avoid horizontal clipping on narrow screens */}
         <div className="divide-y divide-[#E1E8E4] md:hidden">
           {rowsTampil.length === 0 ? (
@@ -268,7 +265,7 @@ export function BahanBakuTable({
                     <button
                       type="button"
                       onClick={() => onOpenStokMasuk(row.kode_bahan)}
-                      className="min-h-[44px] w-full rounded-xl bg-[#075B46] px-4 py-2 text-base font-semibold text-white transition-colors hover:bg-[#07966D]"
+                      className="min-h-[44px] w-full cursor-pointer rounded-full bg-[#155E3E] px-4 py-2 text-sm font-semibold text-white transition hover:bg-[#104A31]"
                     >
                       + Stok Masuk
                     </button>
@@ -278,7 +275,7 @@ export function BahanBakuTable({
                       <button
                         type="button"
                         onClick={() => onOpenHitungUlang(row.kode_bahan)}
-                        className="min-h-[44px] w-full rounded-xl border border-[#172B27]/25 bg-white px-3 py-2 text-sm font-semibold text-[#172B27] transition-colors hover:bg-[#F5F7F5]"
+                        className="min-h-[44px] w-full cursor-pointer rounded-full border border-zinc-200 bg-white px-3 py-2 text-sm font-semibold text-zinc-900 transition hover:bg-zinc-50"
                       >
                         Hitung Ulang
                       </button>
@@ -286,7 +283,7 @@ export function BahanBakuTable({
                     <button
                       type="button"
                       onClick={() => onOpenDetail(row.kode_bahan)}
-                      className="min-h-[44px] w-full rounded-xl border border-[#075B46]/30 bg-[#F5F7F5] px-3 py-2 text-sm font-semibold text-[#075B46] transition-colors hover:bg-white"
+                      className="min-h-[44px] w-full cursor-pointer rounded-full border border-emerald-200 bg-emerald-50/50 px-3 py-2 text-sm font-semibold text-[#155E3E] transition hover:bg-emerald-50"
                     >
                       Riwayat
                     </button>
@@ -338,16 +335,16 @@ export function BahanBakuTable({
                     <td className="py-5 px-2 text-center">
                       <div className="flex flex-wrap items-center justify-center gap-2">
                         {canAddStock && (
-                          <button type="button" onClick={() => onOpenStokMasuk(row.kode_bahan)} className="whitespace-nowrap rounded-lg bg-[#075B46] px-3.5 py-2 font-semibold text-white hover:bg-[#07966D]">
+                          <button type="button" onClick={() => onOpenStokMasuk(row.kode_bahan)} className="min-h-[40px] cursor-pointer whitespace-nowrap rounded-full bg-[#155E3E] px-4 text-sm font-semibold text-white transition hover:bg-[#104A31]">
                             + Stok Masuk
                           </button>
                         )}
                         {canAdjust && (
-                          <button type="button" onClick={() => onOpenHitungUlang(row.kode_bahan)} className="whitespace-nowrap rounded-lg border border-[#172B27]/25 bg-white px-3.5 py-2 font-semibold hover:bg-[#F5F7F5]">
+                          <button type="button" onClick={() => onOpenHitungUlang(row.kode_bahan)} className="min-h-[40px] cursor-pointer whitespace-nowrap rounded-full border border-zinc-200 bg-white px-4 text-sm font-semibold text-zinc-900 transition hover:bg-zinc-50">
                             Hitung Ulang
                           </button>
                         )}
-                        <button type="button" onClick={() => onOpenDetail(row.kode_bahan)} className="whitespace-nowrap rounded-lg border border-[#075B46]/30 bg-[#F5F7F5] px-3.5 py-2 font-semibold text-[#075B46] hover:bg-white">
+                        <button type="button" onClick={() => onOpenDetail(row.kode_bahan)} className="min-h-[40px] cursor-pointer whitespace-nowrap rounded-full border border-emerald-200 bg-emerald-50/50 px-4 text-sm font-semibold text-[#155E3E] transition hover:bg-emerald-50">
                           Riwayat
                         </button>
                       </div>
