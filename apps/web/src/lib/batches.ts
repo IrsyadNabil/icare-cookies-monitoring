@@ -80,30 +80,39 @@ export const PRODUK_OPTIONS: MasterProduk[] = [
   },
 ];
 
-const PRODUK_STORAGE_KEY = 'cookies-monitoring:master-produk';
+const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
+
+export async function fetchMasterProduk(): Promise<MasterProduk[]> {
+  try {
+    const res = await fetch(`${API_BASE}/products`, { credentials: 'include' });
+    if (!res.ok) return PRODUK_OPTIONS;
+    const data = await res.json();
+    return Array.isArray(data) && data.length > 0 ? data : PRODUK_OPTIONS;
+  } catch {
+    return PRODUK_OPTIONS;
+  }
+}
+
+export async function createMasterProduk(item: MasterProduk): Promise<MasterProduk> {
+  const res = await fetch(`${API_BASE}/products`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    credentials: 'include',
+    body: JSON.stringify(item),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.message || 'Gagal menyimpan master produk');
+  }
+  return res.json();
+}
 
 export function loadLocalProduk(): MasterProduk[] {
-  if (typeof window === 'undefined') return PRODUK_OPTIONS;
-  try {
-    const raw = window.localStorage.getItem(PRODUK_STORAGE_KEY);
-    if (!raw) return PRODUK_OPTIONS;
-    const parsed = JSON.parse(raw);
-    if (Array.isArray(parsed)) {
-      return parsed;
-    }
-  } catch {
-    // abaikan error baca localStorage
-  }
   return PRODUK_OPTIONS;
 }
 
-export function saveLocalProduk(items: MasterProduk[]): void {
-  if (typeof window === 'undefined') return;
-  try {
-    window.localStorage.setItem(PRODUK_STORAGE_KEY, JSON.stringify(items));
-  } catch {
-    // abaikan error simpan localStorage
-  }
+export function saveLocalProduk(_items: MasterProduk[]): void {
+  // Penyimpanan sekarang melalui endpoint /products
 }
 
 export const JENIS_MATERIAL_OPTIONS: { value: JenisMaterial; label: string }[] =

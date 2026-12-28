@@ -43,6 +43,7 @@ model BahanMasuk {
   catatan String?
   dicatat_oleh Int
   masterbahan MasterBahan @relation(fields: [kode_bahan], references: [kode_bahan])
+  pemakaian PemakaianMaterialBatch[]
   deleted_at DateTime?
   deleted_by Int?
 }
@@ -149,6 +150,7 @@ model PemakaianMaterialBatch {
   jumlah_terpakai Decimal @db.Decimal(12, 2)
   jumlah_rusak Decimal @db.Decimal(12, 2)
   batch BatchProduksi @relation(fields: [kode_batch], references: [kode_batch])
+  bahanMasuk BahanMasuk? @relation(fields: [id_bahan_masuk], references: [id])
   deleted_at DateTime?
   deleted_by Int?
 }
