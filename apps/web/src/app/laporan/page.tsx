@@ -1,8 +1,10 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Check, ChevronDown, X } from 'lucide-react';
 import { AppShell } from '@/components/AppShell';
 import { ShowMoreControl } from '@/components/ShowMoreControl';
+import { StatusBadge } from '@/components/StatusBadge';
 import {
   fetchReport,
   formatDateId,
@@ -10,6 +12,7 @@ import {
   TUJUAN_KELUAR,
   type ReportData,
 } from '@/lib/api';
+import { fetchBatches, type BatchProduksi } from '@/lib/batches';
 
 const LAPORAN = [
   { jenis: 'kartu-stok', nama: 'Kartu stok', filter: ['from', 'to', 'kategori', 'item'] },
@@ -123,7 +126,217 @@ function Tabel({ kolom, baris, sejajar }: { kolom: ReportData['kolom']; baris: B
 }
 
 const field =
-  'min-h-[44px] w-full rounded-xl border border-zinc-300 bg-white px-4 text-base text-zinc-900 focus:border-emerald-600 focus:outline-none';
+  'min-h-[44px] w-full rounded-2xl border border-zinc-200 bg-white px-4 text-sm text-zinc-900 focus:border-[#155E3E] focus:outline-none sm:text-base';
+
+function BatchCombobox({
+  id,
+  value,
+  batches,
+  onChange,
+}: {
+  id: string;
+  value: string;
+  batches: BatchProduksi[];
+  onChange: (nextValue: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [isFiltering, setIsFiltering] = useState(false);
+  const [activeIndex, setActiveIndex] = useState(-1);
+  const containerRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const handleClickOutside = (e: MouseEvent) => {
+      if (
+        containerRef.current &&
+        !containerRef.current.contains(e.target as Node)
+      ) {
+        setOpen(false);
+        setIsFiltering(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, [open]);
+
+  const filteredBatches = useMemo(() => {
+    const q = value.trim().toLowerCase();
+    if (!isFiltering || !q) return batches;
+    return batches.filter((b) => {
+      const namaProduk = b.produk?.nama_produk?.toLowerCase() ?? '';
+      return (
+        b.kode_batch.toLowerCase().includes(q) ||
+        namaProduk.includes(q) ||
+        b.kode_produk.toLowerCase().includes(q)
+      );
+    });
+  }, [batches, value, isFiltering]);
+
+  const selectBatch = (kode: string) => {
+    onChange(kode);
+    setOpen(false);
+    setIsFiltering(false);
+    setActiveIndex(-1);
+  };
+
+  return (
+    <div ref={containerRef} className="relative">
+      <div className="relative flex items-center">
+        <input
+          ref={inputRef}
+          id={id}
+          type="text"
+          role="combobox"
+          aria-expanded={open}
+          aria-controls={`${id}-listbox`}
+          aria-autocomplete="list"
+          value={value}
+          placeholder="Ketik atau pilih kode batch..."
+          onFocus={() => {
+            setOpen(true);
+            setActiveIndex(-1);
+          }}
+          onChange={(e) => {
+            onChange(e.target.value);
+            setIsFiltering(true);
+            setOpen(true);
+            setActiveIndex(-1);
+          }}
+          onKeyDown={(e) => {
+            if (e.key === 'Escape') {
+              setOpen(false);
+              setIsFiltering(false);
+              return;
+            }
+            if (e.key === 'ArrowDown') {
+              e.preventDefault();
+              if (!open) {
+                setOpen(true);
+                setActiveIndex(0);
+              } else {
+                setActiveIndex((prev) =>
+                  Math.min(prev + 1, filteredBatches.length - 1),
+                );
+              }
+              return;
+            }
+            if (e.key === 'ArrowUp') {
+              e.preventDefault();
+              setActiveIndex((prev) => Math.max(prev - 1, -1));
+              return;
+            }
+            if (e.key === 'Enter' && open && activeIndex >= 0) {
+              e.preventDefault();
+              const chosen = filteredBatches[activeIndex];
+              if (chosen) selectBatch(chosen.kode_batch);
+            }
+          }}
+          className="min-h-[44px] w-full rounded-2xl border border-zinc-200 bg-white pl-4 pr-20 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-[#155E3E] focus:outline-none sm:text-base"
+        />
+
+        <div className="absolute right-1.5 flex items-center gap-0.5">
+          {value && (
+            <button
+              type="button"
+              onClick={() => {
+                onChange('');
+                setIsFiltering(false);
+                setOpen(true);
+                inputRef.current?.focus();
+              }}
+              aria-label="Hapus kode batch"
+              className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full text-zinc-400 transition hover:bg-zinc-100 hover:text-zinc-700"
+            >
+              <X className="h-4 w-4" aria-hidden="true" />
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => {
+              setOpen((prev) => {
+                const next = !prev;
+                if (next) {
+                  setIsFiltering(false);
+                  inputRef.current?.focus();
+                }
+                return next;
+              });
+            }}
+            aria-label={open ? 'Tutup daftar batch' : 'Buka daftar batch'}
+            className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full text-zinc-500 transition hover:bg-zinc-100 hover:text-zinc-800"
+          >
+            <ChevronDown
+              className={`h-4 w-4 transition-transform ${open ? 'rotate-180' : ''}`}
+              aria-hidden="true"
+            />
+          </button>
+        </div>
+      </div>
+
+      {open && (
+        <div
+          id={`${id}-listbox`}
+          role="listbox"
+          aria-label="Daftar kode batch"
+          className="absolute left-0 right-0 z-30 mt-2 max-h-72 overflow-y-auto rounded-2xl border border-zinc-200/80 bg-white p-1.5 shadow-xl"
+        >
+          {filteredBatches.length === 0 ? (
+            <p className="px-3 py-4 text-center text-sm text-zinc-500">
+              {batches.length === 0
+                ? 'Belum ada data batch.'
+                : `Tidak ada batch yang cocok dengan "${value}".`}
+            </p>
+          ) : (
+            <div className="space-y-0.5">
+              {filteredBatches.map((b, idx) => {
+                const selected =
+                  b.kode_batch.toLowerCase() === value.trim().toLowerCase();
+                const highlighted = idx === activeIndex;
+                return (
+                  <button
+                    key={b.kode_batch}
+                    type="button"
+                    role="option"
+                    aria-selected={selected}
+                    onMouseEnter={() => setActiveIndex(idx)}
+                    onClick={() => selectBatch(b.kode_batch)}
+                    className={`flex w-full cursor-pointer items-center justify-between gap-3 rounded-xl px-3 py-2.5 text-left transition ${
+                      selected
+                        ? 'bg-emerald-50 text-[#155E3E]'
+                        : highlighted
+                          ? 'bg-zinc-100 text-zinc-900'
+                          : 'text-zinc-900 hover:bg-zinc-50'
+                    }`}
+                  >
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-bold">
+                        {b.kode_batch}
+                      </p>
+                      <p className="truncate text-xs text-zinc-500">
+                        {b.produk?.nama_produk ?? b.kode_produk} ·{' '}
+                        {formatDateId(b.tanggal_produksi)}
+                      </p>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      <StatusBadge status={b.status} />
+                      {selected && (
+                        <Check
+                          className="h-4 w-4 text-[#155E3E]"
+                          aria-hidden="true"
+                        />
+                      )}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
 
 export default function LaporanPage() {
   const [jenis, setJenis] = useState<string>(LAPORAN[0].jenis);
@@ -133,6 +346,7 @@ export default function LaporanPage() {
   const [error, setError] = useState<string | null>(null);
   const [retryCount, setRetryCount] = useState(0);
   const [items, setItems] = useState<Baris[]>([]);
+  const [batches, setBatches] = useState<BatchProduksi[]>([]);
   const [groupVisible, setGroupVisible] = useState(GROUP_PAGE_SIZE);
   const [itemsError, setItemsError] = useState<string | null>(null);
   const aktif = LAPORAN.find((l) => l.jenis === jenis)!;
@@ -157,6 +371,21 @@ export default function LaporanPage() {
     return () => controller.abort();
   }, [retryCount]);
 
+  // Pilihan dropdown kode batch untuk Ketertelusuran batch
+  useEffect(() => {
+    let active = true;
+    fetchBatches()
+      .then((rows) => {
+        if (active) setBatches(rows);
+      })
+      .catch(() => {
+        if (active) setBatches([]);
+      });
+    return () => {
+      active = false;
+    };
+  }, [retryCount]);
+
   const kelompok = new Map<string, Baris[]>();
   if (data?.jenis === 'kartu-stok') {
     for (const b of data.baris) {
@@ -165,7 +394,16 @@ export default function LaporanPage() {
     }
   }
 
+  const ketertelusuranKosong =
+    jenis === 'ketertelusuran' && !(params.kode_batch ?? '').trim();
+
   useEffect(() => {
+    if (jenis === 'ketertelusuran' && !(params.kode_batch ?? '').trim()) {
+      setData(null);
+      setError(null);
+      setLoading(false);
+      return;
+    }
     const controller = new AbortController();
     setLoading(true);
     setError(null);
@@ -233,83 +471,108 @@ export default function LaporanPage() {
         {/* Filter & Aksi Unduh */}
         <section className="space-y-5 rounded-3xl border border-zinc-200/80 bg-white p-5 sm:p-6">
           <div className="grid max-w-5xl grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            {aktif.filter.map((f) => (
-              <label
-                key={f}
-                className="block space-y-1.5 text-base font-semibold text-zinc-800"
-              >
-                <span>{LABEL[f]}</span>
-                {f === 'from' || f === 'to' ? (
-                  <input
-                    className={field}
-                    type="date"
+            {aktif.filter.map((f) =>
+              f === 'kode_batch' ? (
+                <div key={f} className="space-y-1.5 sm:col-span-2">
+                  <label
+                    htmlFor="filter-kode-batch"
+                    className="block text-sm font-semibold text-zinc-800 sm:text-base"
+                  >
+                    {LABEL[f]}
+                  </label>
+                  <BatchCombobox
+                    id="filter-kode-batch"
                     value={params[f] ?? ''}
-                    onChange={(e) => set(f, e.target.value)}
+                    batches={batches}
+                    onChange={(nextValue) => set(f, nextValue)}
                   />
-                ) : f === 'kategori' ? (
-                  <select
-                    className={field}
-                    value={params[f] ?? ''}
-                    onChange={(e) => setParams((p) => ({ ...p, kategori: e.target.value, item: '' }))}
-                  >
-                    <option value="">Semua</option>
-                    {KATEGORI.map((t) => (
-                      <option key={t} value={t}>
-                        {t[0].toUpperCase() + t.slice(1)}
-                      </option>
-                    ))}
-                  </select>
-                ) : f === 'item' ? (
-                  <select
-                    className={field}
-                    value={params[f] ?? ''}
-                    onChange={(e) => set(f, e.target.value)}
-                  >
-                    <option value="">Semua</option>
-                    {items
-                      .filter((i) => !params.kategori || i.jenis === params.kategori)
-                      .map((i) => (
-                        <option key={`${i.jenis}|${i.kode}`} value={i.kode}>
-                          {i.nama} ({i.kode})
+                </div>
+              ) : (
+                <label
+                  key={f}
+                  className="block space-y-1.5 text-sm font-semibold text-zinc-800 sm:text-base"
+                >
+                  <span>{LABEL[f]}</span>
+                  {f === 'from' || f === 'to' ? (
+                    <input
+                      className={field}
+                      type="date"
+                      value={params[f] ?? ''}
+                      onChange={(e) => set(f, e.target.value)}
+                    />
+                  ) : f === 'kategori' ? (
+                    <select
+                      className={field}
+                      value={params[f] ?? ''}
+                      onChange={(e) =>
+                        setParams((p) => ({
+                          ...p,
+                          kategori: e.target.value,
+                          item: '',
+                        }))
+                      }
+                    >
+                      <option value="">Semua</option>
+                      {KATEGORI.map((t) => (
+                        <option key={t} value={t}>
+                          {t[0].toUpperCase() + t.slice(1)}
                         </option>
                       ))}
-                  </select>
-                ) : f === 'tujuan' ? (
-                  <select
-                    className={field}
-                    value={params[f] ?? ''}
-                    onChange={(e) => set(f, e.target.value)}
-                  >
-                    <option value="">Semua</option>
-                    {TUJUAN_KELUAR.map((t) => (
-                      <option key={t}>{t}</option>
-                    ))}
-                  </select>
-                ) : f === 'status' ? (
-                  <select
-                    className={field}
-                    value={params[f] ?? ''}
-                    onChange={(e) => set(f, e.target.value)}
-                  >
-                    <option value="">Semua</option>
-                    {['Aman', 'Mendekati expired', 'Expired', 'Habis'].map(
-                      (t) => (
-                        <option key={t} value={t}>
-                          {istilah(t)}
-                        </option>
-                      ),
-                    )}
-                  </select>
-                ) : (
-                  <input
-                    className={field}
-                    value={params[f] ?? ''}
-                    onChange={(e) => set(f, e.target.value)}
-                    placeholder={f === 'kode_batch' ? 'CKJ-261101-01' : ''}
-                  />
-                )}
-              </label>
-            ))}
+                    </select>
+                  ) : f === 'item' ? (
+                    <select
+                      className={field}
+                      value={params[f] ?? ''}
+                      onChange={(e) => set(f, e.target.value)}
+                    >
+                      <option value="">Semua</option>
+                      {items
+                        .filter(
+                          (i) =>
+                            !params.kategori || i.jenis === params.kategori,
+                        )
+                        .map((i) => (
+                          <option key={`${i.jenis}|${i.kode}`} value={i.kode}>
+                            {i.nama} ({i.kode})
+                          </option>
+                        ))}
+                    </select>
+                  ) : f === 'tujuan' ? (
+                    <select
+                      className={field}
+                      value={params[f] ?? ''}
+                      onChange={(e) => set(f, e.target.value)}
+                    >
+                      <option value="">Semua</option>
+                      {TUJUAN_KELUAR.map((t) => (
+                        <option key={t}>{t}</option>
+                      ))}
+                    </select>
+                  ) : f === 'status' ? (
+                    <select
+                      className={field}
+                      value={params[f] ?? ''}
+                      onChange={(e) => set(f, e.target.value)}
+                    >
+                      <option value="">Semua</option>
+                      {['Aman', 'Mendekati expired', 'Expired', 'Habis'].map(
+                        (t) => (
+                          <option key={t} value={t}>
+                            {istilah(t)}
+                          </option>
+                        ),
+                      )}
+                    </select>
+                  ) : (
+                    <input
+                      className={field}
+                      value={params[f] ?? ''}
+                      onChange={(e) => set(f, e.target.value)}
+                    />
+                  )}
+                </label>
+              ),
+            )}
           </div>
 
           {itemsError && (
@@ -342,21 +605,31 @@ export default function LaporanPage() {
           </div>
         )}
 
-        {error && !loading && (
+        {ketertelusuranKosong ? (
           <div
             role="alert"
             className="rounded-2xl border border-rose-200 bg-rose-50 px-5 py-4 text-base text-rose-800"
           >
-            <p className="font-semibold">Gagal memuat laporan</p>
-            <p className="mt-1">{error}</p>
-            <button
-              type="button"
-              onClick={() => setRetryCount((c) => c + 1)}
-              className="mt-3 inline-flex min-h-[44px] items-center rounded-full border border-rose-300 bg-white px-5 text-sm font-semibold text-rose-800 hover:bg-rose-100"
-            >
-              Coba lagi
-            </button>
+            Kode batch wajib diisi
           </div>
+        ) : (
+          error &&
+          !loading && (
+            <div
+              role="alert"
+              className="rounded-2xl border border-rose-200 bg-rose-50 px-5 py-4 text-base text-rose-800"
+            >
+              <p className="font-semibold">Gagal memuat laporan</p>
+              <p className="mt-1">{error}</p>
+              <button
+                type="button"
+                onClick={() => setRetryCount((c) => c + 1)}
+                className="mt-3 inline-flex min-h-[44px] items-center rounded-full border border-rose-300 bg-white px-5 text-sm font-semibold text-rose-800 hover:bg-rose-100"
+              >
+                Coba lagi
+              </button>
+            </div>
+          )
         )}
 
         {/* Tabel Hasil Laporan */}
