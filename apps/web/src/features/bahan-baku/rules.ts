@@ -12,7 +12,7 @@ import type {
 } from './types';
 
 export const REFERENCE_DATE = getTodayJakartaIso();
-export const DEFAULT_EXPIRY_WARNING_DAYS = 30;
+export const DEFAULT_EXPIRY_WARNING_DAYS = 10;
 
 /**
  * R-01: Sisa = total masuk - total terpakai - rusak +/- penyesuaian.

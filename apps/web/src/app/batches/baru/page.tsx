@@ -1,5 +1,6 @@
 'use client';
 
+import { apiFetch } from '@/lib/api-client';
 import { FormEvent, useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -31,6 +32,14 @@ interface MaterialOption {
   sisa: number;
   satuan: string;
 }
+interface LotBahan {
+  id: number;
+  tanggal: string;
+  kode_bahan: string;
+  nama_bahan: string;
+  sumber: string;
+  no_lot: string | null;
+}
 
 export default function NewBatchPage() {
   const router = useRouter();
@@ -56,6 +65,17 @@ export default function NewBatchPage() {
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   const [stok, setStok] = useState<MaterialOption[]>([]);
+
+
+  // Lot bahan yang dipilih, per kode bahan (opsional)
+  const [daftarLot, setDaftarLot] = useState<LotBahan[]>([]);
+  const [lot, setLot] = useState<Record<string, string>>({});
+
+  useEffect(() => {
+    apiFetch<LotBahan[]>('/bahan-baku/masuk')
+      .then(setDaftarLot)
+      .catch(() => setDaftarLot([]));
+  }, []);
 
   const loadFormOptions = useCallback(async () => {
     setOptionsLoading(true);
@@ -144,6 +164,13 @@ export default function NewBatchPage() {
 
   const otomatis = hitungMaterial(kodeProduk, Number(jumlahDiproduksi), Number(jumlahReject || 0), stok);
 
+  const bahanDipakai = [
+    ...new Set([
+      ...otomatis.baris.filter((m) => m.jenis === 'bahan').map((m) => m.kode),
+      ...materials.filter((m) => m.jenis === 'bahan' && m.kode_material).map((m) => m.kode_material),
+    ]),
+  ];
+
   function addMaterialRow() {
     setMaterials((prev) => [
       ...prev,
@@ -222,7 +249,10 @@ export default function NewBatchPage() {
         material: [
           ...otomatis.baris.map((m) => ({ jenis: m.jenis, kode_material: m.kode, jumlah_terpakai: m.jumlah, jumlah_rusak: 0 })),
           ...cleanedMaterial,
-        ],
+        ].map((m) => ({
+          ...m,
+          id_bahan_masuk: m.jenis === 'bahan' && lot[m.kode_material] ? Number(lot[m.kode_material]) : null,
+        })),
       });
 
       router.push(`/batches/${encodeURIComponent(created.kode_batch)}`);
@@ -498,6 +528,31 @@ export default function NewBatchPage() {
                   </li>
                 ))}
               </ul>
+            )}
+            {bahanDipakai.length > 0 && (
+              <div className="space-y-3 rounded-2xl border border-zinc-200 p-4">
+                <p className="text-sm font-medium text-zinc-700">Lot bahan (opsional)</p>
+                {bahanDipakai.map((kode) => {
+                  const pilihan = daftarLot.filter((l) => l.kode_bahan === kode);
+                  return (
+                    <label key={kode} className="block text-sm text-zinc-700">
+                      {stok.find((s) => s.jenis === 'bahan' && s.kode === kode)?.nama ?? kode}
+                      <select
+                        value={lot[kode] ?? ''}
+                        onChange={(e) => setLot((prev) => ({ ...prev, [kode]: e.target.value }))}
+                        className="mt-1 min-h-[44px] w-full rounded-xl border border-zinc-300 bg-white px-3 text-base text-zinc-900 focus:border-emerald-600 focus:outline-none"
+                      >
+                        <option value="">Tidak dicatat</option>
+                        {pilihan.map((l) => (
+                          <option key={l.id} value={l.id}>
+                            {formatTanggalID(l.tanggal)} · {l.no_lot || l.sumber}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  );
+                })}
+              </div>
             )}
             {otomatis.masalah.length > 0 && (
               <ul role="alert" className="space-y-1 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-900">
