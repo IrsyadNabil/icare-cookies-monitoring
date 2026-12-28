@@ -187,3 +187,16 @@ export function updateBatchHasil(
     },
   );
 }
+
+export function addBatchMaterial(
+  kodeBatch: string,
+  payload: CreateBatchMaterialPayload,
+): Promise<BatchProduksi> {
+  return apiFetch<BatchProduksi>(
+    `/batches/${encodeURIComponent(kodeBatch)}/material`,
+    {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    },
+  );
+}

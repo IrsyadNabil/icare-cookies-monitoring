@@ -25,8 +25,8 @@ import type {
   UpdateMasterDto,
 } from './kemasan-label.service';
 
-@Controller('kemasan-label')
 @UseGuards(AuthenticatedGuard, RolesGuard)
+@Controller('kemasan-label')
 export class KemasanLabelController {
   constructor(private readonly service: KemasanLabelService) {}
 
@@ -90,7 +90,7 @@ export class KemasanLabelController {
   }
 
   @Post('receipts')
-  @Roles('ADMIN', 'PENGURUS', 'OPERATOR')
+  @Roles('ADMIN', 'OPERATOR', 'PENGURUS')
   createReceipt(
     @Body() dto: CreateReceiptDto,
     @CurrentUser() user: AuthUser,

@@ -3,7 +3,9 @@
 import { FormEvent, Suspense, useCallback, useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { AppShell } from '@/components/AppShell';
+import { ConfirmDeleteDialog } from '@/components/ConfirmDeleteDialog';
 import { ProdukKeluarSection } from '@/components/ProdukKeluarSection';
+import { ShowMoreControl } from '@/components/ShowMoreControl';
 import {
   createProduct,
   deleteProduct,
@@ -13,6 +15,7 @@ import {
 } from '@/lib/batches';
 
 type ProdukTab = 'varian' | 'keluar';
+const PAGE_SIZE = 10;
 
 function ProdukPageContent() {
   const router = useRouter();
@@ -33,6 +36,10 @@ function ProdukPageContent() {
   const [masaSimpan, setMasaSimpan] = useState('30');
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<MasterProduk | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
 
   const loadProducts = useCallback(async () => {
     setLoading(true);
@@ -130,30 +137,33 @@ function ProdukPageContent() {
     }
   }
 
-  async function handleDelete(produk: MasterProduk) {
-    if (
-      !window.confirm(
-        `Hapus varian ${produk.kode_produk}? Penghapusan akan ditolak jika masih digunakan batch produksi.`,
-      )
-    ) {
-      return;
-    }
-
+  function handleDelete(produk: MasterProduk) {
+    setDeleteError(null);
     setError(null);
     setMessage(null);
-    setDeletingKode(produk.kode_produk);
+    setDeleteTarget(produk);
+  }
+
+  async function confirmDelete() {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    setDeletingKode(deleteTarget.kode_produk);
+    setDeleteError(null);
     try {
-      await deleteProduct(produk.kode_produk);
-      if (editingKode === produk.kode_produk) resetForm();
-      setMessage(`Produk ${produk.kode_produk} berhasil dihapus.`);
+      await deleteProduct(deleteTarget.kode_produk);
+      if (editingKode === deleteTarget.kode_produk) resetForm();
+      const deletedCode = deleteTarget.kode_produk;
+      setDeleteTarget(null);
+      setMessage(`Produk ${deletedCode} berhasil dihapus.`);
       await loadProducts();
     } catch (err) {
-      setError(
+      setDeleteError(
         err instanceof Error
           ? err.message
           : 'Gagal menghapus produk dari server.',
       );
     } finally {
+      setDeleting(false);
       setDeletingKode(null);
     }
   }
@@ -347,58 +357,89 @@ function ProdukPageContent() {
                 melalui formulir di atas.
               </p>
             ) : (
-              <ul className="divide-y divide-zinc-200/80">
-                {produkList.map((produk) => (
-                  <li
-                    key={produk.kode_produk}
-                    className="flex flex-col gap-3 px-5 py-5 sm:flex-row sm:items-center sm:justify-between sm:px-8"
-                  >
-                    <div>
-                      <p className="font-mono text-base font-bold text-zinc-900">
-                        {produk.kode_produk}
-                      </p>
-                      <p className="text-base text-zinc-700">
-                        {produk.nama_produk}
-                      </p>
-                      <p className="mt-0.5 text-sm text-zinc-500">
-                        Masa simpan:{' '}
-                        <span className="font-medium tabular-nums text-zinc-900">
-                          {produk.masa_simpan_hari} hari
-                        </span>
-                        {produk._count !== undefined
-                          ? ` · ${produk._count.batch} batch`
-                          : ''}
-                      </p>
-                    </div>
+              <>
+                <ul className="divide-y divide-zinc-200/80">
+                  {produkList.slice(0, visibleCount).map((produk) => (
+                    <li
+                      key={produk.kode_produk}
+                      className="flex flex-col gap-3 px-5 py-5 sm:flex-row sm:items-center sm:justify-between sm:px-8"
+                    >
+                      <div>
+                        <p className="font-mono text-base font-bold text-zinc-900">
+                          {produk.kode_produk}
+                        </p>
+                        <p className="text-base text-zinc-700">
+                          {produk.nama_produk}
+                        </p>
+                        <p className="mt-0.5 text-sm text-zinc-500">
+                          Masa simpan:{' '}
+                          <span className="font-medium tabular-nums text-zinc-900">
+                            {produk.masa_simpan_hari} hari
+                          </span>
+                          {produk._count !== undefined
+                            ? ` · ${produk._count.batch} batch`
+                            : ''}
+                        </p>
+                      </div>
 
-                    <div className="flex gap-2">
-                      <button
-                        type="button"
-                        onClick={() => startEdit(produk)}
-                        className="inline-flex min-h-[44px] flex-1 items-center justify-center rounded-full border border-emerald-200 bg-white px-5 text-base font-medium text-[#155E3E] transition hover:bg-emerald-50 sm:flex-initial"
-                      >
-                        Ubah
-                      </button>
-                      <button
-                        type="button"
-                        disabled={deletingKode === produk.kode_produk}
-                        onClick={() => void handleDelete(produk)}
-                        className="inline-flex min-h-[44px] flex-1 items-center justify-center rounded-full border border-red-200 bg-white px-5 text-base font-medium text-red-700 transition hover:bg-red-50 disabled:opacity-60 sm:flex-initial"
-                      >
-                        {deletingKode === produk.kode_produk
-                          ? 'Menghapus...'
-                          : 'Hapus'}
-                      </button>
-                    </div>
-                  </li>
-                ))}
-              </ul>
+                      <div className="flex gap-2">
+                        <button
+                          type="button"
+                          onClick={() => startEdit(produk)}
+                          className="inline-flex min-h-[44px] flex-1 items-center justify-center rounded-full border border-emerald-200 bg-white px-5 text-base font-medium text-[#155E3E] transition hover:bg-emerald-50 sm:flex-initial"
+                        >
+                          Ubah
+                        </button>
+                        <button
+                          type="button"
+                          disabled={deletingKode === produk.kode_produk}
+                          onClick={() => handleDelete(produk)}
+                          className="inline-flex min-h-[44px] flex-1 items-center justify-center rounded-full border border-red-200 bg-white px-5 text-base font-medium text-red-700 transition hover:bg-red-50 disabled:opacity-60 sm:flex-initial"
+                        >
+                          {deletingKode === produk.kode_produk
+                            ? 'Menghapus...'
+                            : 'Hapus'}
+                        </button>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+                <ShowMoreControl
+                  shownCount={Math.min(visibleCount, produkList.length)}
+                  totalCount={produkList.length}
+                  pageSize={PAGE_SIZE}
+                  itemLabel="varian produk"
+                  onShowMore={() => setVisibleCount((prev) => prev + PAGE_SIZE)}
+                  onShowLess={() => setVisibleCount(PAGE_SIZE)}
+                />
+              </>
             )}
           </section>
         </div>
       ) : (
         <ProdukKeluarSection />
       )}
+
+      <ConfirmDeleteDialog
+        open={Boolean(deleteTarget)}
+        title={
+          deleteTarget
+            ? `Hapus produk ${deleteTarget.nama_produk}?`
+            : 'Hapus produk?'
+        }
+        description={
+          deleteTarget
+            ? `Apakah Anda yakin ingin menghapus varian ${deleteTarget.kode_produk} (${deleteTarget.nama_produk})?`
+            : ''
+        }
+        loading={deleting}
+        error={deleteError}
+        onCancel={() => {
+          setDeleteTarget(null);
+          setDeleteError(null);
+        }}
+        onConfirm={() => void confirmDelete()}
+      />
     </div>
   );
 }

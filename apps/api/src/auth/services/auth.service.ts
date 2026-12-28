@@ -61,22 +61,23 @@ export class AuthService {
     if (this.prisma.useDemoMode) {
       user =
         this.demoStore.pengguna.find(
-          (item) => item.username === cleanUsername,
+          (item) => item.username === cleanUsername && !item.deleted_at,
         ) ?? null;
     } else {
       const dbUser = await this.prisma.pengguna.findUnique({
         where: { username: cleanUsername },
       });
-      user = dbUser
-        ? {
-            id: dbUser.id,
-            nama: dbUser.nama,
-            username: dbUser.username,
-            password_hash: dbUser.password_hash,
-            peran: dbUser.peran,
-            status_aktif: dbUser.status_aktif,
-          }
-        : null;
+      user =
+        dbUser && !dbUser.deleted_at
+          ? {
+              id: dbUser.id,
+              nama: dbUser.nama,
+              username: dbUser.username,
+              password_hash: dbUser.password_hash,
+              peran: dbUser.peran,
+              status_aktif: dbUser.status_aktif,
+            }
+          : null;
     }
 
     if (!user) {
@@ -99,7 +100,9 @@ export class AuthService {
 
   async findUserById(id: number): Promise<AuthUser | null> {
     if (this.prisma.useDemoMode) {
-      const demoUser = this.demoStore.pengguna.find((item) => item.id === id);
+      const demoUser = this.demoStore.pengguna.find(
+        (item) => item.id === id && !item.deleted_at,
+      );
       if (!demoUser || !demoUser.status_aktif) {
         return null;
       }
@@ -110,7 +113,7 @@ export class AuthService {
       where: { id },
     });
 
-    if (!dbUser || !dbUser.status_aktif) {
+    if (!dbUser || dbUser.deleted_at || !dbUser.status_aktif) {
       return null;
     }
 

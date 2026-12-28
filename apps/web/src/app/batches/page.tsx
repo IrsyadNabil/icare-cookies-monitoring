@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { AppShell } from '@/components/AppShell';
+import { ShowMoreControl } from '@/components/ShowMoreControl';
 import { StatusBadge } from '@/components/StatusBadge';
 import { Plus } from 'lucide-react';
 import {
@@ -14,8 +15,12 @@ import {
   type StatusBatch,
 } from '@/lib/batches';
 
-const STATUS_TABS: { value: '' | StatusBatch; label: string }[] = [
-  { value: '', label: 'Semua' },
+type StatusTabValue = 'aktif' | StatusBatch;
+
+const PAGE_SIZE = 10;
+
+const STATUS_TABS: { value: StatusTabValue; label: string }[] = [
+  { value: 'aktif', label: 'Aktif' },
   { value: 'Aman', label: 'Aman' },
   { value: 'Mendekati expired', label: 'Mendekati expired' },
   { value: 'Expired', label: 'Expired' },
@@ -26,8 +31,9 @@ export default function BatchesPage() {
   const [batches, setBatches] = useState<BatchProduksi[]>([]);
   const [produkOptions, setProdukOptions] = useState<MasterProduk[]>([]);
   const [produkError, setProdukError] = useState<string | null>(null);
-  const [statusFilter, setStatusFilter] = useState<'' | StatusBatch>('');
+  const [statusFilter, setStatusFilter] = useState<StatusTabValue>('aktif');
   const [produkFilter, setProdukFilter] = useState('');
+  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -87,11 +93,24 @@ export default function BatchesPage() {
 
   const filteredBatches = useMemo(() => {
     return batches.filter((b) => {
-      if (statusFilter && b.status !== statusFilter) return false;
+      if (statusFilter === 'aktif') {
+        if (b.status === 'Habis') return false;
+      } else if (b.status !== statusFilter) {
+        return false;
+      }
       if (produkFilter && b.kode_produk !== produkFilter) return false;
       return true;
     });
   }, [batches, statusFilter, produkFilter]);
+
+  useEffect(() => {
+    setVisibleCount(PAGE_SIZE);
+  }, [statusFilter, produkFilter]);
+
+  const visibleBatches = useMemo(
+    () => filteredBatches.slice(0, visibleCount),
+    [filteredBatches, visibleCount],
+  );
 
   const totalPerluPerhatian = counts.Expired + counts['Mendekati expired'];
 
@@ -244,14 +263,14 @@ export default function BatchesPage() {
             <p className="text-base text-zinc-600">
               Tidak ada batch yang sesuai filter saat ini.
             </p>
-            {(statusFilter || produkFilter) && (
+            {(statusFilter !== 'aktif' || produkFilter) && (
               <button
                 type="button"
                 onClick={() => {
-                  setStatusFilter('');
+                  setStatusFilter('aktif');
                   setProdukFilter('');
                 }}
-                className="mt-4 inline-flex min-h-[44px] items-center rounded-full border border-emerald-200 bg-white px-5 text-base font-medium text-emerald-800 hover:bg-emerald-50"
+                className="mt-4 inline-flex min-h-[44px] cursor-pointer items-center rounded-full border border-emerald-200 bg-white px-5 text-base font-medium text-emerald-800 hover:bg-emerald-50"
               >
                 Reset filter
               </button>
@@ -261,7 +280,7 @@ export default function BatchesPage() {
           <>
             {/* Kartu ringkas untuk HP (tanpa scroll samping) */}
             <div className="space-y-3 md:hidden">
-              {filteredBatches.map((batch) => (
+              {visibleBatches.map((batch) => (
                 <Link
                   key={batch.kode_batch}
                   href={`/batches/${encodeURIComponent(batch.kode_batch)}`}
@@ -332,7 +351,7 @@ export default function BatchesPage() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-zinc-200/80">
-                    {filteredBatches.map((batch) => (
+                    {visibleBatches.map((batch) => (
                       <tr
                         key={batch.kode_batch}
                         className="transition hover:bg-emerald-50/40"
@@ -376,6 +395,16 @@ export default function BatchesPage() {
                 </table>
               </div>
             </div>
+
+            <ShowMoreControl
+              shownCount={visibleBatches.length}
+              totalCount={filteredBatches.length}
+              pageSize={PAGE_SIZE}
+              itemLabel="batch"
+              bordered={false}
+              onShowMore={() => setVisibleCount((prev) => prev + PAGE_SIZE)}
+              onShowLess={() => setVisibleCount(PAGE_SIZE)}
+            />
           </>
         )}
       </div>

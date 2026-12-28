@@ -1,22 +1,35 @@
 'use client';
 
-import { FormEvent, useCallback, useEffect, useState } from 'react';
+import { FormEvent, useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useParams } from 'next/navigation';
+import { Plus, X } from 'lucide-react';
 import { AppShell } from '@/components/AppShell';
+import { ConfirmDeleteDialog } from '@/components/ConfirmDeleteDialog';
 import { StatusBadge } from '@/components/StatusBadge';
+import { useSessionQuery } from '@/features/auth';
+import { fetchDashboard, formatNumberId, type DashboardResponse } from '@/lib/api';
 import {
+  addBatchMaterial,
   type BatchProduksi,
   deleteBatch,
   fetchBatchDetail,
   formatTanggalID,
+  JENIS_MATERIAL_OPTIONS,
+  type JenisMaterial,
   updateBatchHasil,
 } from '@/lib/batches';
 
 export default function BatchDetailPage() {
   const params = useParams<{ kode_batch: string }>();
   const router = useRouter();
+  const { data: user } = useSessionQuery();
+  const canDeleteBatch = user?.peran === 'ADMIN' || user?.peran === 'PENGURUS';
+  const canEditBatch =
+    user?.peran === 'ADMIN' ||
+    user?.peran === 'OPERATOR' ||
+    user?.peran === 'PENGURUS';
   const kodeBatch = decodeURIComponent(params.kode_batch);
 
   const [batch, setBatch] = useState<BatchProduksi | null>(null);
@@ -28,8 +41,21 @@ export default function BatchDetailPage() {
   const [catatan, setCatatan] = useState('');
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
   const [saveMessage, setSaveMessage] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
+
+  // State modal Lengkapi Material
+  const [materialModalOpen, setMaterialModalOpen] = useState(false);
+  const [stockCatalog, setStockCatalog] = useState<DashboardResponse | null>(null);
+  const [matJenis, setMatJenis] = useState<JenisMaterial>('label');
+  const [matKode, setMatKode] = useState('');
+  const [matTerpakai, setMatTerpakai] = useState('');
+  const [matRusak, setMatRusak] = useState('0');
+  const [matSaving, setMatSaving] = useState(false);
+  const [matError, setMatError] = useState<string | null>(null);
+  const [matFeedback, setMatFeedback] = useState<string | null>(null);
 
   const loadDetail = useCallback(async () => {
     setLoading(true);
@@ -53,6 +79,122 @@ export default function BatchDetailPage() {
     void loadDetail();
   }, [loadDetail]);
 
+  const materialOptions = useMemo(() => {
+    if (!stockCatalog) return [];
+    if (matJenis === 'bahan') {
+      return stockCatalog.bahanBaku.map((i) => ({
+        kode: i.kode,
+        nama: i.nama,
+        satuan: i.satuan,
+        sisa: i.sisa,
+      }));
+    }
+    if (matJenis === 'kemasan') {
+      return stockCatalog.kemasan.map((i) => ({
+        kode: i.kode,
+        nama: i.nama,
+        satuan: i.satuan,
+        sisa: i.sisa,
+      }));
+    }
+    if (matJenis === 'label') {
+      return stockCatalog.label.map((i) => ({
+        kode: i.kode,
+        nama: i.nama,
+        satuan: i.satuan,
+        sisa: i.sisa,
+      }));
+    }
+    return stockCatalog.perlengkapan.map((i) => ({
+      kode: i.kode_perlengkapan,
+      nama: i.nama_perlengkapan,
+      satuan: i.satuan,
+      sisa: i.sisa,
+    }));
+  }, [stockCatalog, matJenis]);
+
+  useEffect(() => {
+    if (!materialModalOpen) return;
+    if (
+      materialOptions.length > 0 &&
+      !materialOptions.some((o) => o.kode === matKode)
+    ) {
+      setMatKode(materialOptions[0].kode);
+    }
+  }, [materialModalOpen, materialOptions, matKode]);
+
+  const openMaterialModal = async (
+    presetJenis: JenisMaterial = 'label',
+    presetJumlah = '',
+  ) => {
+    setMatJenis(presetJenis);
+    setMatKode('');
+    setMatTerpakai(presetJumlah);
+    setMatRusak('0');
+    setMatError(null);
+    setMaterialModalOpen(true);
+    try {
+      const catalog = await fetchDashboard();
+      setStockCatalog(catalog);
+    } catch (err) {
+      setMatError(
+        err instanceof Error
+          ? err.message
+          : 'Gagal memuat daftar material dari server.',
+      );
+    }
+  };
+
+  async function handleAddMaterialSubmit(e: FormEvent) {
+    e.preventDefault();
+    setMatError(null);
+    const terpakaiNum = Number(matTerpakai);
+    const rusakNum = Number(matRusak || 0);
+    if (!matKode) {
+      setMatError('Pilih material terlebih dahulu.');
+      return;
+    }
+    if (!Number.isFinite(terpakaiNum) || terpakaiNum <= 0) {
+      setMatError('Jumlah terpakai harus lebih dari 0.');
+      return;
+    }
+    if (!Number.isFinite(rusakNum) || rusakNum < 0) {
+      setMatError('Jumlah rusak tidak boleh negatif.');
+      return;
+    }
+
+    setMatSaving(true);
+    try {
+      const updated = await addBatchMaterial(kodeBatch, {
+        jenis: matJenis,
+        kode_material: matKode,
+        jumlah_terpakai: terpakaiNum,
+        jumlah_rusak: rusakNum,
+      });
+      setBatch(updated);
+      setMaterialModalOpen(false);
+      setMatFeedback(
+        `Pemakaian ${matKode} (${formatNumberId(terpakaiNum)}) berhasil ditambahkan ke batch ${kodeBatch}.`,
+      );
+    } catch (err) {
+      setMatError(
+        err instanceof Error
+          ? err.message
+          : 'Gagal menambahkan pemakaian material.',
+      );
+    } finally {
+      setMatSaving(false);
+    }
+  }
+
+  const kemasanTerpakai = (batch?.material ?? [])
+    .filter((m) => m.jenis === 'kemasan')
+    .reduce((sum, m) => sum + Number(m.jumlah_terpakai), 0);
+  const labelTerpakai = (batch?.material ?? [])
+    .filter((m) => m.jenis === 'label')
+    .reduce((sum, m) => sum + Number(m.jumlah_terpakai), 0);
+  const selisihLabelKemasan = labelTerpakai - kemasanTerpakai;
+
   async function handleSaveHasil(e: FormEvent) {
     e.preventDefault();
     setSaving(true);
@@ -75,7 +217,7 @@ export default function BatchDetailPage() {
     }
   }
 
-  async function handleDeleteBatch() {
+  function handleDeleteBatch() {
     if (!batch) return;
     if ((batch.material?.length ?? 0) > 0 || (batch.keluar?.length ?? 0) > 0) {
       setSaveError(
@@ -83,17 +225,21 @@ export default function BatchDetailPage() {
       );
       return;
     }
-    if (!window.confirm(`Hapus batch ${batch.kode_batch}? Tindakan ini tidak dapat dibatalkan.`)) {
-      return;
-    }
+    setDeleteError(null);
+    setConfirmDeleteOpen(true);
+  }
 
+  async function confirmDeleteBatch() {
+    if (!batch) return;
     setDeleting(true);
+    setDeleteError(null);
     setSaveError(null);
     try {
       await deleteBatch(batch.kode_batch);
+      setConfirmDeleteOpen(false);
       router.push('/batches');
     } catch (err) {
-      setSaveError(
+      setDeleteError(
         err instanceof Error ? err.message : 'Gagal menghapus batch.',
       );
     } finally {
@@ -161,29 +307,34 @@ export default function BatchDetailPage() {
                 </div>
                 <div className="flex flex-col items-start gap-2 sm:items-end">
                   <StatusBadge status={batch.status} />
-                  <button
-                    type="button"
-                    onClick={() => void handleDeleteBatch()}
-                    disabled={
-                      deleting ||
-                      (batch.material?.length ?? 0) > 0 ||
-                      (batch.keluar?.length ?? 0) > 0
-                    }
-                    title={
-                      (batch.material?.length ?? 0) > 0 ||
-                      (batch.keluar?.length ?? 0) > 0
-                        ? 'Batch yang memiliki riwayat tidak dapat dihapus.'
-                        : undefined
-                    }
-                    className="inline-flex min-h-[40px] items-center justify-center rounded-full border border-red-200 px-4 text-sm font-semibold text-red-700 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50"
-                  >
-                    {deleting ? 'Menghapus...' : 'Hapus Batch'}
-                  </button>
-                  {((batch.material?.length ?? 0) > 0 ||
-                    (batch.keluar?.length ?? 0) > 0) && (
-                    <p className="max-w-56 text-right text-xs text-zinc-500">
-                      Tidak dapat dihapus karena memiliki riwayat pemakaian material atau produk keluar.
-                    </p>
+                  {canDeleteBatch && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteBatch()}
+                        disabled={
+                          deleting ||
+                          (batch.material?.length ?? 0) > 0 ||
+                          (batch.keluar?.length ?? 0) > 0
+                        }
+                        title={
+                          (batch.material?.length ?? 0) > 0 ||
+                          (batch.keluar?.length ?? 0) > 0
+                            ? 'Batch yang memiliki riwayat tidak dapat dihapus agar laporan tetap akurat.'
+                            : undefined
+                        }
+                        className="inline-flex min-h-[40px] cursor-pointer items-center justify-center rounded-full border border-red-200 px-4 text-sm font-semibold text-red-700 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50"
+                      >
+                        {deleting ? 'Menghapus...' : 'Hapus Batch'}
+                      </button>
+                      {((batch.material?.length ?? 0) > 0 ||
+                        (batch.keluar?.length ?? 0) > 0) && (
+                        <p className="max-w-60 text-left text-xs text-zinc-500 sm:text-right">
+                          Batch yang memiliki riwayat pemakaian bahan atau produk
+                          keluar tidak dapat dihapus agar laporan tetap akurat.
+                        </p>
+                      )}
+                    </>
                   )}
                 </div>
               </div>
@@ -224,11 +375,85 @@ export default function BatchDetailPage() {
 
             {/* Rincian pemakaian material (D-09) */}
             <section className="overflow-hidden rounded-3xl border border-zinc-200/80 bg-white">
-              <div className="border-b border-zinc-200/80 px-6 py-5 sm:px-8">
+              <div className="flex flex-col gap-3 border-b border-zinc-200/80 px-6 py-5 sm:flex-row sm:items-center sm:justify-between sm:px-8">
                 <h2 className="text-lg font-semibold text-zinc-900">
                   Pemakaian Material (Ketertelusuran D-09)
                 </h2>
+                {canEditBatch && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      void openMaterialModal(
+                        selisihLabelKemasan < 0
+                          ? 'label'
+                          : selisihLabelKemasan > 0
+                            ? 'kemasan'
+                            : 'bahan',
+                        selisihLabelKemasan !== 0
+                          ? String(Math.abs(selisihLabelKemasan))
+                          : '',
+                      )
+                    }
+                    className="inline-flex min-h-[40px] cursor-pointer items-center justify-center gap-1.5 rounded-full bg-[#155E3E] px-4 text-sm font-semibold text-white transition hover:bg-[#104A31]"
+                  >
+                    <Plus className="h-4 w-4" aria-hidden="true" />
+                    Lengkapi Material
+                  </button>
+                )}
               </div>
+
+              {matFeedback && (
+                <div
+                  role="status"
+                  className="flex items-center justify-between gap-2 border-b border-emerald-200 bg-emerald-50 px-6 py-3 text-sm font-medium text-emerald-900 sm:px-8"
+                >
+                  <span>{matFeedback}</span>
+                  <button
+                    type="button"
+                    onClick={() => setMatFeedback(null)}
+                    aria-label="Tutup pesan"
+                    className="rounded-full p-1 hover:bg-emerald-100"
+                  >
+                    <X className="h-4 w-4" aria-hidden="true" />
+                  </button>
+                </div>
+              )}
+
+              {selisihLabelKemasan !== 0 && (
+                <div className="flex flex-col gap-3 border-b border-amber-200 bg-amber-50 px-6 py-3.5 text-sm text-amber-950 sm:flex-row sm:items-center sm:justify-between sm:px-8">
+                  <p>
+                    <strong>Selisih kemasan vs label:</strong> kemasan{' '}
+                    <span className="tabular-nums font-semibold">
+                      {formatNumberId(kemasanTerpakai)}
+                    </span>
+                    , label{' '}
+                    <span className="tabular-nums font-semibold">
+                      {formatNumberId(labelTerpakai)}
+                    </span>{' '}
+                    (
+                    {selisihLabelKemasan < 0
+                      ? `kurang ${formatNumberId(Math.abs(selisihLabelKemasan))} label`
+                      : `kurang ${formatNumberId(selisihLabelKemasan)} kemasan`}
+                    ).
+                  </p>
+                  {canEditBatch && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        void openMaterialModal(
+                          selisihLabelKemasan < 0 ? 'label' : 'kemasan',
+                          String(Math.abs(selisihLabelKemasan)),
+                        )
+                      }
+                      className="inline-flex min-h-[38px] shrink-0 cursor-pointer items-center justify-center rounded-full border border-amber-300 bg-white px-4 text-sm font-semibold text-amber-950 hover:bg-amber-100"
+                    >
+                      {selisihLabelKemasan < 0
+                        ? `Tambah ${formatNumberId(Math.abs(selisihLabelKemasan))} Label`
+                        : `Tambah ${formatNumberId(selisihLabelKemasan)} Kemasan`}
+                    </button>
+                  )}
+                </div>
+              )}
 
               {!batch.material || batch.material.length === 0 ? (
                 <p className="px-6 py-6 text-base text-zinc-500 sm:px-8">
@@ -470,6 +695,185 @@ export default function BatchDetailPage() {
           </>
         )}
       </div>
+
+      <ConfirmDeleteDialog
+        open={confirmDeleteOpen}
+        title={batch ? `Hapus batch ${batch.kode_batch}?` : 'Hapus batch?'}
+        description={
+          batch
+            ? batch.sisa_stok > 0
+              ? `Apakah Anda yakin ingin menghapus batch ${batch.kode_batch}? Masih ada sisa stok ${batch.sisa_stok} pcs. Riwayat pemakaian bahan dan produk keluar tetap tersimpan.`
+              : `Apakah Anda yakin ingin menghapus batch ${batch.kode_batch}? Riwayat pemakaian bahan dan produk keluar tetap tersimpan.`
+            : ''
+        }
+        loading={deleting}
+        error={deleteError}
+        onCancel={() => {
+          setConfirmDeleteOpen(false);
+          setDeleteError(null);
+        }}
+        onConfirm={() => void confirmDeleteBatch()}
+      />
+
+      {/* Modal Lengkapi Material Batch */}
+      {materialModalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-end justify-center bg-black/35 p-4 sm:items-center"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="modal-add-material-title"
+          onClick={(e) => {
+            if (e.target === e.currentTarget && !matSaving) {
+              setMaterialModalOpen(false);
+            }
+          }}
+        >
+          <div className="w-full max-w-lg rounded-3xl border border-zinc-200/80 bg-white p-6 shadow-xl">
+            <div className="mb-4 flex items-center justify-between gap-2 border-b border-zinc-200/80 pb-4">
+              <div>
+                <h2
+                  id="modal-add-material-title"
+                  className="text-lg font-bold text-zinc-900"
+                >
+                  Lengkapi Pemakaian Material
+                </h2>
+                <p className="text-xs text-zinc-500">
+                  Tambahkan pemakaian material yang belum tercatat pada batch{' '}
+                  <span className="font-mono font-semibold">{kodeBatch}</span>.
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={matSaving}
+                onClick={() => setMaterialModalOpen(false)}
+                aria-label="Tutup dialog"
+                className="inline-flex h-10 w-10 items-center justify-center rounded-full text-zinc-500 hover:bg-zinc-100"
+              >
+                <X className="h-5 w-5" aria-hidden="true" />
+              </button>
+            </div>
+
+            {matError && (
+              <div
+                role="alert"
+                className="mb-4 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-800"
+              >
+                {matError}
+              </div>
+            )}
+
+            <form onSubmit={handleAddMaterialSubmit} className="space-y-4">
+              <div>
+                <label
+                  htmlFor="mat-jenis"
+                  className="mb-1.5 block text-sm font-semibold text-zinc-900"
+                >
+                  Jenis material
+                </label>
+                <select
+                  id="mat-jenis"
+                  value={matJenis}
+                  onChange={(e) => {
+                    setMatJenis(e.target.value as JenisMaterial);
+                    setMatKode('');
+                  }}
+                  className="min-h-[44px] w-full rounded-xl border border-zinc-300 bg-white px-4 text-base text-zinc-900 focus:border-emerald-600 focus:outline-none"
+                >
+                  {JENIS_MATERIAL_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label
+                  htmlFor="mat-kode"
+                  className="mb-1.5 block text-sm font-semibold text-zinc-900"
+                >
+                  Pilih material
+                </label>
+                <select
+                  id="mat-kode"
+                  required
+                  value={matKode}
+                  onChange={(e) => setMatKode(e.target.value)}
+                  className="min-h-[44px] w-full rounded-xl border border-zinc-300 bg-white px-4 text-base text-zinc-900 focus:border-emerald-600 focus:outline-none"
+                >
+                  {materialOptions.length === 0 ? (
+                    <option value="">Memuat daftar material...</option>
+                  ) : (
+                    materialOptions.map((opt) => (
+                      <option key={opt.kode} value={opt.kode}>
+                        {opt.kode} — {opt.nama} (sisa {formatNumberId(opt.sisa)}{' '}
+                        {opt.satuan})
+                      </option>
+                    ))
+                  )}
+                </select>
+              </div>
+
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div>
+                  <label
+                    htmlFor="mat-terpakai"
+                    className="mb-1.5 block text-sm font-semibold text-zinc-900"
+                  >
+                    Jumlah terpakai
+                  </label>
+                  <input
+                    id="mat-terpakai"
+                    type="number"
+                    step="any"
+                    min="0.01"
+                    required
+                    value={matTerpakai}
+                    onChange={(e) => setMatTerpakai(e.target.value)}
+                    placeholder="Contoh: 45"
+                    className="min-h-[44px] w-full rounded-xl border border-zinc-300 bg-white px-4 text-base text-zinc-900 focus:border-emerald-600 focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label
+                    htmlFor="mat-rusak"
+                    className="mb-1.5 block text-sm font-semibold text-zinc-900"
+                  >
+                    Jumlah rusak
+                  </label>
+                  <input
+                    id="mat-rusak"
+                    type="number"
+                    step="any"
+                    min="0"
+                    value={matRusak}
+                    onChange={(e) => setMatRusak(e.target.value)}
+                    className="min-h-[44px] w-full rounded-xl border border-zinc-300 bg-white px-4 text-base text-zinc-900 focus:border-emerald-600 focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end">
+                <button
+                  type="button"
+                  disabled={matSaving}
+                  onClick={() => setMaterialModalOpen(false)}
+                  className="inline-flex min-h-[44px] cursor-pointer items-center justify-center rounded-full border border-zinc-200 bg-white px-5 text-sm font-semibold text-zinc-700 hover:bg-zinc-50"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  disabled={matSaving || !matKode}
+                  className="inline-flex min-h-[44px] cursor-pointer items-center justify-center rounded-full bg-[#155E3E] px-6 text-sm font-semibold text-white transition hover:bg-[#104A31] disabled:opacity-50"
+                >
+                  {matSaving ? 'Menyimpan...' : 'Simpan Material'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </AppShell>
   );
 }

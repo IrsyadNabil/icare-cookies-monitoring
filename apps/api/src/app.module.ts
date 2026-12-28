@@ -11,6 +11,7 @@ import { PrismaModule } from './prisma/prisma.module';
 import { ProductsModule } from './products/products.module';
 import { ReportsModule } from './reports/reports.module';
 import { BahanBakuModule } from './bahan-baku/bahan-baku.module';
+import { UsersModule } from './users/users.module';
 
 @Module({
   imports: [
@@ -24,6 +25,7 @@ import { BahanBakuModule } from './bahan-baku/bahan-baku.module';
     ReportsModule,
     BahanBakuModule,
     KemasanLabelModule,
+    UsersModule,
   ],
   controllers: [AppController],
   providers: [AppService],

@@ -152,6 +152,17 @@ export interface RiwayatPemakaianRow {
   jumlah_rusak: number;
 }
 
+export interface PerlengkapanLogRow {
+  id: number;
+  waktu: string;
+  pengguna: number;
+  nama_pengguna: string;
+  peran_pengguna: string | null;
+  aksi: string;
+  data_lama: Record<string, unknown> | null;
+  data_baru: Record<string, unknown> | null;
+}
+
 function request<T>(path: string, init?: RequestInit): Promise<T> {
   return apiFetch<T>(path, init);
 }
@@ -203,6 +214,10 @@ export function fetchPerlengkapanPenyesuaian(): Promise<PenyesuaianPerlengkapanR
 
 export function fetchPerlengkapanPemakaian(): Promise<RiwayatPemakaianRow[]> {
   return request('/perlengkapan/riwayat-pemakaian');
+}
+
+export function fetchPerlengkapanLogs(): Promise<PerlengkapanLogRow[]> {
+  return request('/perlengkapan/logs');
 }
 
 export function createPerlengkapanMasuk(payload: {

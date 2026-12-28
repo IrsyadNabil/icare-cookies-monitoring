@@ -53,11 +53,12 @@ export class ReportsService {
       };
     }
     const p = this.prisma;
+    const active = { where: { deleted_at: null } };
     const [mb, mk, ml, mp, ib, ik, il, ip, pem, pen, bat, kel] = await Promise.all([
-      p.masterBahan.findMany(), p.masterKemasan.findMany(), p.masterLabel.findMany(), p.masterPerlengkapan.findMany(),
-      p.bahanMasuk.findMany(), p.kemasanMasuk.findMany(), p.labelMasuk.findMany(), p.perlengkapanMasuk.findMany(),
-      p.pemakaianMaterialBatch.findMany(), p.penyesuaianStok.findMany(),
-      p.batchProduksi.findMany({ include: { produk: true } }), p.produkKeluar.findMany(),
+      p.masterBahan.findMany(active), p.masterKemasan.findMany(active), p.masterLabel.findMany(active), p.masterPerlengkapan.findMany(active),
+      p.bahanMasuk.findMany(active), p.kemasanMasuk.findMany(active), p.labelMasuk.findMany(active), p.perlengkapanMasuk.findMany(active),
+      p.pemakaianMaterialBatch.findMany(active), p.penyesuaianStok.findMany(active),
+      p.batchProduksi.findMany({ where: { deleted_at: null }, include: { produk: true } }), p.produkKeluar.findMany(active),
     ]);
     const item = (jenis: Jenis, kode: string, nama: string, satuan: string, min: unknown) => ({ jenis, kode, nama, satuan, stok_minimum: n(min) });
     const masuk = (jenis: Jenis, rows: { tanggal: Date; jumlah: unknown }[], key: (r: never) => string) =>

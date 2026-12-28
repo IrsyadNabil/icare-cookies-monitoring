@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Search, Trash2, X } from 'lucide-react';
 import { AppShell } from '@/components/AppShell';
+import { ConfirmDeleteDialog } from '@/components/ConfirmDeleteDialog';
+import { ShowMoreControl } from '@/components/ShowMoreControl';
 import { StatusBadge } from '@/components/StatusBadge';
 import { useSessionQuery } from '@/features/auth';
 import {
@@ -10,9 +12,8 @@ import {
   createPerlengkapanMasuk,
   createPerlengkapanPenyesuaian,
   deleteMasterPerlengkapan,
-  deletePerlengkapanMasuk,
-  deletePerlengkapanPenyesuaian,
   fetchPerlengkapan,
+  fetchPerlengkapanLogs,
   fetchPerlengkapanMasuk,
   fetchPerlengkapanPemakaian,
   fetchPerlengkapanPenyesuaian,
@@ -20,6 +21,7 @@ import {
   formatNumberId,
   updateMasterPerlengkapan,
   type PenyesuaianPerlengkapanRow,
+  type PerlengkapanLogRow,
   type PerlengkapanMasukRow,
   type PerlengkapanMonitoringItem,
   type PerlengkapanMonitoringResponse,
@@ -33,7 +35,92 @@ type ActiveModal =
   | { type: 'penyesuaian'; item: PerlengkapanMonitoringItem }
   | { type: 'master'; editItem?: PerlengkapanMonitoringItem };
 
-type HistoryTab = 'masuk' | 'pemakaian' | 'penyesuaian';
+type HistoryTab = 'masuk' | 'pemakaian' | 'penyesuaian' | 'aktivitas';
+const PAGE_SIZE = 10;
+
+function labelAksiPerlengkapan(aksi: string): string {
+  const map: Record<string, string> = {
+    TAMBAH_MASTER_PERLENGKAPAN: 'Tambah Master',
+    UBAH_MASTER_PERLENGKAPAN: 'Edit Info',
+    HAPUS_MASTER_PERLENGKAPAN: 'Hapus',
+    PERLENGKAPAN_MASUK: 'Barang Masuk',
+    HAPUS_PERLENGKAPAN_MASUK: 'Hapus Barang Masuk',
+    PENYESUAIAN_STOK_PERLENGKAPAN: 'Edit Stok',
+    HAPUS_PENYESUAIAN_STOK_PERLENGKAPAN: 'Hapus Edit Stok',
+  };
+  return map[aksi] ?? aksi;
+}
+
+function ringkasanLogPerlengkapan(log: PerlengkapanLogRow): string {
+  const baru = log.data_baru ?? {};
+  const lama = log.data_lama ?? {};
+  const kode = String(
+    baru.kode_perlengkapan ??
+      baru.kode_item ??
+      lama.kode_perlengkapan ??
+      lama.kode_item ??
+      '',
+  );
+  const nama = String(baru.nama_perlengkapan ?? lama.nama_perlengkapan ?? '');
+  const prefix = [kode, nama].filter(Boolean).join(' · ');
+
+  if (log.aksi === 'UBAH_MASTER_PERLENGKAPAN') {
+    const bagian: string[] = [];
+    if (lama.nama_perlengkapan !== baru.nama_perlengkapan) {
+      bagian.push(
+        `nama: ${String(lama.nama_perlengkapan ?? '-')} → ${String(baru.nama_perlengkapan ?? '-')}`,
+      );
+    }
+    if (lama.kategori !== baru.kategori) {
+      bagian.push(
+        `kategori: ${String(lama.kategori ?? '-')} → ${String(baru.kategori ?? '-')}`,
+      );
+    }
+    if (lama.satuan !== baru.satuan) {
+      bagian.push(
+        `satuan: ${String(lama.satuan ?? '-')} → ${String(baru.satuan ?? '-')}`,
+      );
+    }
+    if (lama.stok_minimum !== baru.stok_minimum) {
+      bagian.push(
+        `stok min: ${formatNumberId(Number(lama.stok_minimum ?? 0))} → ${formatNumberId(Number(baru.stok_minimum ?? 0))}`,
+      );
+    }
+    return prefix + (bagian.length ? ` (${bagian.join(', ')})` : ' (diperbarui)');
+  }
+
+  if (log.aksi === 'HAPUS_MASTER_PERLENGKAPAN') {
+    return `${prefix || 'Perlengkapan'} — dihapus`;
+  }
+
+  if (log.aksi === 'PERLENGKAPAN_MASUK') {
+    return `${prefix || 'Perlengkapan'} — masuk +${formatNumberId(Number(baru.jumlah ?? 0))}`;
+  }
+
+  if (log.aksi === 'PENYESUAIAN_STOK_PERLENGKAPAN') {
+    const selisih = Number(baru.selisih ?? 0);
+    const alasan = baru.alasan ? ` · ${String(baru.alasan)}` : '';
+    return `${prefix || 'Perlengkapan'} — selisih ${selisih > 0 ? '+' : ''}${formatNumberId(selisih)}${alasan}`;
+  }
+
+  if (log.aksi.startsWith('HAPUS_')) {
+    return `${prefix || 'Catatan'} — dihapus`;
+  }
+
+  return prefix || 'Perubahan tercatat';
+}
+
+function formatWaktuLog(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  return new Intl.DateTimeFormat('id-ID', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  }).format(d);
+}
 
 const INTEGER_UNIT_OPTIONS = [
   'pcs',
@@ -107,6 +194,9 @@ export default function PerlengkapanPage() {
   const [riwayatPenyesuaian, setRiwayatPenyesuaian] = useState<
     PenyesuaianPerlengkapanRow[]
   >([]);
+  const [riwayatAktivitas, setRiwayatAktivitas] = useState<
+    PerlengkapanLogRow[]
+  >([]);
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -116,7 +206,13 @@ export default function PerlengkapanPage() {
   const [kategori, setKategori] = useState('semua');
   const [search, setSearch] = useState('');
   const [historyTab, setHistoryTab] = useState<HistoryTab>('masuk');
+  const [stokVisible, setStokVisible] = useState(PAGE_SIZE);
+  const [historyVisible, setHistoryVisible] = useState(PAGE_SIZE);
   const [modal, setModal] = useState<ActiveModal>(null);
+  const [deleteTarget, setDeleteTarget] =
+    useState<PerlengkapanMonitoringItem | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   const todayIso = getTodayJakartaIso();
   const [submitting, setSubmitting] = useState(false);
@@ -141,16 +237,18 @@ export default function PerlengkapanPage() {
     setLoading(true);
     setError(null);
     try {
-      const [mon, masuk, pemakaian, penyesuaian] = await Promise.all([
+      const [mon, masuk, pemakaian, penyesuaian, logs] = await Promise.all([
         fetchPerlengkapan({ kategori, search }),
         fetchPerlengkapanMasuk(),
         fetchPerlengkapanPemakaian(),
         fetchPerlengkapanPenyesuaian(),
+        fetchPerlengkapanLogs().catch(() => []),
       ]);
       setMonitoring(mon);
       setRiwayatMasuk(masuk);
       setRiwayatPemakaian(pemakaian);
       setRiwayatPenyesuaian(penyesuaian);
+      setRiwayatAktivitas(logs);
     } catch (err) {
       setError(
         err instanceof Error
@@ -165,6 +263,14 @@ export default function PerlengkapanPage() {
   useEffect(() => {
     void loadAll();
   }, [loadAll]);
+
+  useEffect(() => {
+    setStokVisible(PAGE_SIZE);
+  }, [kategori, search]);
+
+  useEffect(() => {
+    setHistoryVisible(PAGE_SIZE);
+  }, [historyTab]);
 
   useEffect(() => {
     if (typeof window === 'undefined' || !monitoring || !canInputMasuk) return;
@@ -357,65 +463,28 @@ export default function PerlengkapanPage() {
     }
   };
 
-  const handleDeleteMaster = async (item: PerlengkapanMonitoringItem) => {
-    if (
-      !window.confirm(
-        `Hapus master ${item.kode_perlengkapan}? Penghapusan akan ditolak jika masih ada riwayat stok atau pemakaian.`,
-      )
-    ) {
-      return;
-    }
+  const handleDeleteMaster = (item: PerlengkapanMonitoringItem) => {
+    setDeleteError(null);
     setActionError(null);
-    try {
-      await deleteMasterPerlengkapan(item.kode_perlengkapan);
-      setFeedback(`Master ${item.kode_perlengkapan} berhasil dihapus.`);
-      await loadAll();
-    } catch (err) {
-      setActionError(
-        err instanceof Error ? err.message : 'Gagal menghapus master perlengkapan.',
-      );
-    }
+    setDeleteTarget(item);
   };
 
-  const handleDeleteMasuk = async (row: PerlengkapanMasukRow) => {
-    if (
-      !window.confirm(
-        `Hapus catatan barang masuk #${row.id}? Penghapusan akan ditolak jika membuat stok minus.`,
-      )
-    ) {
-      return;
-    }
-    setActionError(null);
+  const confirmDeleteMaster = async () => {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    setDeleteError(null);
     try {
-      await deletePerlengkapanMasuk(row.id);
-      setFeedback(`Catatan barang masuk #${row.id} berhasil dihapus.`);
+      await deleteMasterPerlengkapan(deleteTarget.kode_perlengkapan);
+      const deletedName = deleteTarget.nama_perlengkapan;
+      setDeleteTarget(null);
+      setFeedback(`Perlengkapan ${deletedName} berhasil dihapus.`);
       await loadAll();
     } catch (err) {
-      setActionError(
-        err instanceof Error ? err.message : 'Gagal menghapus catatan barang masuk.',
+      setDeleteError(
+        err instanceof Error ? err.message : 'Gagal menghapus perlengkapan.',
       );
-    }
-  };
-
-  const handleDeletePenyesuaian = async (
-    row: PenyesuaianPerlengkapanRow,
-  ) => {
-    if (
-      !window.confirm(
-        `Hapus penyesuaian stok #${row.id}? Penghapusan akan ditolak jika membuat stok minus.`,
-      )
-    ) {
-      return;
-    }
-    setActionError(null);
-    try {
-      await deletePerlengkapanPenyesuaian(row.id);
-      setFeedback(`Penyesuaian stok #${row.id} berhasil dihapus.`);
-      await loadAll();
-    } catch (err) {
-      setActionError(
-        err instanceof Error ? err.message : 'Gagal menghapus penyesuaian stok.',
-      );
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -617,7 +686,7 @@ export default function PerlengkapanPage() {
             <>
               {/* Mobile list */}
               <ul className="divide-y divide-zinc-100 md:hidden">
-                {allItems.map((item) => (
+                {allItems.slice(0, stokVisible).map((item) => (
                   <li key={item.kode_perlengkapan} className="space-y-3 p-5">
                     <div className="flex items-center justify-between gap-2">
                       <p className="min-w-0 truncate text-base font-semibold text-zinc-900">
@@ -712,7 +781,7 @@ export default function PerlengkapanPage() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-zinc-100">
-                    {allItems.map((item) => (
+                    {allItems.slice(0, stokVisible).map((item) => (
                       <tr
                         key={item.kode_perlengkapan}
                         className="align-middle transition hover:bg-emerald-50/35"
@@ -786,6 +855,14 @@ export default function PerlengkapanPage() {
                   </tbody>
                 </table>
               </div>
+              <ShowMoreControl
+                shownCount={Math.min(stokVisible, allItems.length)}
+                totalCount={allItems.length}
+                pageSize={PAGE_SIZE}
+                itemLabel="perlengkapan"
+                onShowMore={() => setStokVisible((prev) => prev + PAGE_SIZE)}
+                onShowLess={() => setStokVisible(PAGE_SIZE)}
+              />
             </>
           )}
         </section>
@@ -803,12 +880,13 @@ export default function PerlengkapanPage() {
               {historyTab === 'masuk' && 'Riwayat Barang Masuk'}
               {historyTab === 'pemakaian' && 'Riwayat Pemakaian'}
               {historyTab === 'penyesuaian' && 'Riwayat Edit Stok'}
+              {historyTab === 'aktivitas' && 'Riwayat Perubahan & Hapus'}
             </h2>
 
             <div
               role="tablist"
               aria-label="Jenis riwayat perlengkapan"
-              className="grid grid-cols-3 gap-2 sm:flex sm:flex-wrap"
+              className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap"
             >
               {(
                 [
@@ -829,6 +907,12 @@ export default function PerlengkapanPage() {
                     mobileLabel: 'Edit Stok',
                     desktopLabel: 'Edit Stok',
                     count: riwayatPenyesuaian.length,
+                  },
+                  {
+                    key: 'aktivitas',
+                    mobileLabel: 'Perubahan',
+                    desktopLabel: 'Perubahan',
+                    count: riwayatAktivitas.length,
                   },
                 ] as const
               ).map((tab) => {
@@ -867,7 +951,7 @@ export default function PerlengkapanPage() {
               ) : (
                 <>
                   <ul className="divide-y divide-zinc-100 md:hidden">
-                    {riwayatMasuk.map((row) => (
+                    {riwayatMasuk.slice(0, historyVisible).map((row) => (
                       <li key={row.id} className="p-5">
                         <div className="flex items-center justify-between gap-2">
                           <p className="min-w-0 truncate text-base font-semibold text-zinc-900">
@@ -881,16 +965,6 @@ export default function PerlengkapanPage() {
                           {formatDateId(row.tanggal)}
                           {row.catatan ? ` · ${row.catatan}` : ''}
                         </p>
-                        {canAdjust && (
-                          <button
-                            type="button"
-                            onClick={() => void handleDeleteMasuk(row)}
-                            className="mt-2 inline-flex min-h-[40px] items-center gap-1 rounded-lg border border-red-200 px-3 text-[14px] font-semibold text-red-700 hover:bg-red-50"
-                          >
-                            <Trash2 className="h-4 w-4" aria-hidden="true" />
-                            Hapus catatan
-                          </button>
-                        )}
                       </li>
                     ))}
                   </ul>
@@ -909,15 +983,10 @@ export default function PerlengkapanPage() {
                             Jumlah
                           </th>
                           <th className="px-6 py-4 font-semibold">Catatan</th>
-                          {canAdjust && (
-                            <th className="px-6 py-4 text-right font-semibold">
-                              Aksi
-                            </th>
-                          )}
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-zinc-100">
-                        {riwayatMasuk.map((row) => (
+                        {riwayatMasuk.slice(0, historyVisible).map((row) => (
                           <tr
                             key={row.id}
                             className="transition hover:bg-emerald-50/35"
@@ -934,23 +1003,21 @@ export default function PerlengkapanPage() {
                             <td className="px-6 py-4 text-sm text-zinc-600">
                               {row.catatan || '-'}
                             </td>
-                            {canAdjust && (
-                              <td className="px-6 py-4 text-right whitespace-nowrap">
-                                <button
-                                  type="button"
-                                  onClick={() => void handleDeleteMasuk(row)}
-                                  className="inline-flex min-h-[40px] items-center gap-1 rounded-lg border border-red-200 px-3 text-sm font-semibold text-red-700 hover:bg-red-50"
-                                >
-                                  <Trash2 className="h-4 w-4" aria-hidden="true" />
-                                  Hapus
-                                </button>
-                              </td>
-                            )}
                           </tr>
                         ))}
                       </tbody>
                     </table>
                   </div>
+                  <ShowMoreControl
+                    shownCount={Math.min(historyVisible, riwayatMasuk.length)}
+                    totalCount={riwayatMasuk.length}
+                    pageSize={PAGE_SIZE}
+                    itemLabel="catatan barang masuk"
+                    onShowMore={() =>
+                      setHistoryVisible((prev) => prev + PAGE_SIZE)
+                    }
+                    onShowLess={() => setHistoryVisible(PAGE_SIZE)}
+                  />
                 </>
               ))}
 
@@ -962,7 +1029,7 @@ export default function PerlengkapanPage() {
               ) : (
                 <>
                   <ul className="divide-y divide-zinc-100 md:hidden">
-                    {riwayatPemakaian.map((row) => (
+                    {riwayatPemakaian.slice(0, historyVisible).map((row) => (
                       <li key={row.id} className="p-5">
                         <div className="flex items-center justify-between gap-2">
                           <p className="min-w-0 truncate text-base font-semibold text-zinc-900">
@@ -1004,7 +1071,7 @@ export default function PerlengkapanPage() {
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-zinc-100">
-                        {riwayatPemakaian.map((row) => (
+                        {riwayatPemakaian.slice(0, historyVisible).map((row) => (
                           <tr
                             key={row.id}
                             className="transition hover:bg-emerald-50/35"
@@ -1029,6 +1096,19 @@ export default function PerlengkapanPage() {
                       </tbody>
                     </table>
                   </div>
+                  <ShowMoreControl
+                    shownCount={Math.min(
+                      historyVisible,
+                      riwayatPemakaian.length,
+                    )}
+                    totalCount={riwayatPemakaian.length}
+                    pageSize={PAGE_SIZE}
+                    itemLabel="catatan pemakaian"
+                    onShowMore={() =>
+                      setHistoryVisible((prev) => prev + PAGE_SIZE)
+                    }
+                    onShowLess={() => setHistoryVisible(PAGE_SIZE)}
+                  />
                 </>
               ))}
 
@@ -1040,7 +1120,7 @@ export default function PerlengkapanPage() {
               ) : (
                 <>
                   <ul className="divide-y divide-zinc-100 md:hidden">
-                    {riwayatPenyesuaian.map((row) => (
+                    {riwayatPenyesuaian.slice(0, historyVisible).map((row) => (
                       <li key={row.id} className="p-5">
                         <div className="flex items-center justify-between gap-2">
                           <p className="min-w-0 truncate text-base font-semibold text-zinc-900">
@@ -1054,16 +1134,6 @@ export default function PerlengkapanPage() {
                         <p className="mt-1 text-sm text-zinc-500">
                           {formatDateId(row.tanggal)} · {row.alasan}
                         </p>
-                        {canAdjust && (
-                          <button
-                            type="button"
-                            onClick={() => void handleDeletePenyesuaian(row)}
-                            className="mt-2 inline-flex min-h-[40px] items-center gap-1 rounded-lg border border-red-200 px-3 text-[14px] font-semibold text-red-700 hover:bg-red-50"
-                          >
-                            <Trash2 className="h-4 w-4" aria-hidden="true" />
-                            Hapus penyesuaian
-                          </button>
-                        )}
                       </li>
                     ))}
                   </ul>
@@ -1082,15 +1152,10 @@ export default function PerlengkapanPage() {
                             Selisih
                           </th>
                           <th className="px-6 py-4 font-semibold">Alasan</th>
-                          {canAdjust && (
-                            <th className="px-6 py-4 text-right font-semibold">
-                              Aksi
-                            </th>
-                          )}
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-zinc-100">
-                        {riwayatPenyesuaian.map((row) => (
+                        {riwayatPenyesuaian.slice(0, historyVisible).map((row) => (
                           <tr
                             key={row.id}
                             className="transition hover:bg-emerald-50/35"
@@ -1108,23 +1173,122 @@ export default function PerlengkapanPage() {
                             <td className="px-6 py-4 text-sm text-zinc-600">
                               {row.alasan}
                             </td>
-                            {canAdjust && (
-                              <td className="px-6 py-4 text-right whitespace-nowrap">
-                                <button
-                                  type="button"
-                                  onClick={() => void handleDeletePenyesuaian(row)}
-                                  className="inline-flex min-h-[40px] items-center gap-1 rounded-lg border border-red-200 px-3 text-sm font-semibold text-red-700 hover:bg-red-50"
-                                >
-                                  <Trash2 className="h-4 w-4" aria-hidden="true" />
-                                  Hapus
-                                </button>
-                              </td>
-                            )}
                           </tr>
                         ))}
                       </tbody>
                     </table>
                   </div>
+                  <ShowMoreControl
+                    shownCount={Math.min(
+                      historyVisible,
+                      riwayatPenyesuaian.length,
+                    )}
+                    totalCount={riwayatPenyesuaian.length}
+                    pageSize={PAGE_SIZE}
+                    itemLabel="catatan edit stok"
+                    onShowMore={() =>
+                      setHistoryVisible((prev) => prev + PAGE_SIZE)
+                    }
+                    onShowLess={() => setHistoryVisible(PAGE_SIZE)}
+                  />
+                </>
+              ))}
+
+            {historyTab === 'aktivitas' &&
+              (riwayatAktivitas.length === 0 ? (
+                <p className="p-8 text-center text-base text-zinc-500">
+                  Belum ada riwayat perubahan atau penghapusan.
+                </p>
+              ) : (
+                <>
+                  <ul className="divide-y divide-zinc-100 md:hidden">
+                    {riwayatAktivitas.slice(0, historyVisible).map((row) => (
+                      <li key={row.id} className="p-5">
+                        <div className="flex items-center justify-between gap-2">
+                          <span
+                            className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                              row.aksi.startsWith('HAPUS_')
+                                ? 'bg-rose-100 text-rose-800'
+                                : 'bg-emerald-50 text-emerald-800'
+                            }`}
+                          >
+                            {labelAksiPerlengkapan(row.aksi)}
+                          </span>
+                          <span className="shrink-0 text-xs tabular-nums text-zinc-500">
+                            {formatWaktuLog(row.waktu)}
+                          </span>
+                        </div>
+                        <p className="mt-2 text-sm font-medium text-zinc-900">
+                          {ringkasanLogPerlengkapan(row)}
+                        </p>
+                        <p className="mt-1 text-xs text-zinc-500">
+                          Oleh {row.nama_pengguna}
+                          {row.peran_pengguna ? ` (${row.peran_pengguna})` : ''}
+                        </p>
+                      </li>
+                    ))}
+                  </ul>
+
+                  <div className="hidden overflow-x-auto md:block">
+                    <table className="w-full text-left text-base">
+                      <thead className="border-b border-zinc-200/80 bg-[#F7FAF8] text-xs uppercase tracking-wider text-zinc-500">
+                        <tr>
+                          <th className="w-[180px] px-6 py-4 font-semibold whitespace-nowrap">
+                            Waktu
+                          </th>
+                          <th className="w-[180px] px-4 py-4 font-semibold whitespace-nowrap">
+                            Aksi
+                          </th>
+                          <th className="px-4 py-4 font-semibold">Rincian</th>
+                          <th className="w-[180px] px-6 py-4 font-semibold whitespace-nowrap">
+                            Pengguna
+                          </th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-zinc-100">
+                        {riwayatAktivitas.slice(0, historyVisible).map((row) => (
+                          <tr
+                            key={row.id}
+                            className="transition hover:bg-emerald-50/35"
+                          >
+                            <td className="px-6 py-4 text-sm tabular-nums text-zinc-500 whitespace-nowrap">
+                              {formatWaktuLog(row.waktu)}
+                            </td>
+                            <td className="px-4 py-4 whitespace-nowrap">
+                              <span
+                                className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                                  row.aksi.startsWith('HAPUS_')
+                                    ? 'bg-rose-100 text-rose-800'
+                                    : 'bg-emerald-50 text-emerald-800'
+                                }`}
+                              >
+                                {labelAksiPerlengkapan(row.aksi)}
+                              </span>
+                            </td>
+                            <td className="px-4 py-4 text-sm text-zinc-800">
+                              {ringkasanLogPerlengkapan(row)}
+                            </td>
+                            <td className="px-6 py-4 text-sm text-zinc-600 whitespace-nowrap">
+                              {row.nama_pengguna}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                  <ShowMoreControl
+                    shownCount={Math.min(
+                      historyVisible,
+                      riwayatAktivitas.length,
+                    )}
+                    totalCount={riwayatAktivitas.length}
+                    pageSize={PAGE_SIZE}
+                    itemLabel="riwayat perubahan"
+                    onShowMore={() =>
+                      setHistoryVisible((prev) => prev + PAGE_SIZE)
+                    }
+                    onShowLess={() => setHistoryVisible(PAGE_SIZE)}
+                  />
                 </>
               ))}
           </div>
@@ -1531,6 +1695,27 @@ export default function PerlengkapanPage() {
           </div>
         </div>
       )}
+
+      <ConfirmDeleteDialog
+        open={Boolean(deleteTarget)}
+        title={
+          deleteTarget
+            ? `Hapus ${deleteTarget.nama_perlengkapan}?`
+            : 'Hapus perlengkapan?'
+        }
+        description={
+          deleteTarget
+            ? `Apakah Anda yakin ingin menghapus ${deleteTarget.nama_perlengkapan} (${deleteTarget.kode_perlengkapan})? Riwayat transaksi yang pernah tercatat tetap tersimpan.`
+            : ''
+        }
+        loading={deleting}
+        error={deleteError}
+        onCancel={() => {
+          setDeleteTarget(null);
+          setDeleteError(null);
+        }}
+        onConfirm={() => void confirmDeleteMaster()}
+      />
     </AppShell>
   );
 }

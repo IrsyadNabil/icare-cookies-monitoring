@@ -18,7 +18,10 @@ export class OutflowsController {
   }
 
   @Get()
-  list(@Query('kode_batch') kode_batch?: string, @Query('tujuan') tujuan?: string) {
+  list(
+    @Query('kode_batch') kode_batch?: string,
+    @Query('tujuan') tujuan?: string,
+  ) {
     return this.outflows.list({ kode_batch, tujuan });
   }
 

@@ -23,8 +23,8 @@ import type {
 } from './bahan-baku.dto';
 import { BahanBakuService } from './bahan-baku.service';
 
-@Controller('bahan-baku')
 @UseGuards(AuthenticatedGuard, RolesGuard)
+@Controller('bahan-baku')
 export class BahanBakuController {
   constructor(private readonly bahanBakuService: BahanBakuService) {}
 

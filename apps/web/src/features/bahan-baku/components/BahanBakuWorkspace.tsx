@@ -37,11 +37,33 @@ import { PenyesuaianStokModal } from './PenyesuaianStokModal';
 import { RiwayatAktivitasModal } from './RiwayatAktivitasModal';
 import { StokMasukModal } from './StokMasukModal';
 
-function keteranganLog(data: Record<string, unknown> | null): string {
+function keteranganLog(
+  aksi: string,
+  dataBaru: Record<string, unknown> | null,
+  dataLama: Record<string, unknown> | null,
+): string {
+  const data = dataBaru ?? dataLama;
   if (!data) return '-';
-  const kode = data.kode_bahan ?? data.kode_item ?? '';
+  const kode =
+    dataBaru?.kode_bahan ??
+    dataBaru?.kode_item ??
+    dataLama?.kode_bahan ??
+    dataLama?.kode_item ??
+    '';
+  const nama = dataBaru?.nama_bahan ?? dataLama?.nama_bahan;
+  if (aksi.startsWith('HAPUS_')) {
+    const rincian = [
+      nama,
+      dataLama?.jumlah !== undefined &&
+        `jumlah ${formatNumberId(Number(dataLama.jumlah))}`,
+      dataLama?.selisih !== undefined &&
+        `selisih ${formatSignedNumberId(Number(dataLama.selisih))}`,
+      'dihapus',
+    ].filter(Boolean);
+    return `${kode ? `${kode}: ` : ''}${rincian.join(', ')}`;
+  }
   const rincian = [
-    data.nama_bahan,
+    nama,
     data.jumlah !== undefined && `jumlah ${formatNumberId(Number(data.jumlah))}`,
     data.selisih !== undefined && `selisih ${formatSignedNumberId(Number(data.selisih))}`,
     data.stok_minimum !== undefined &&
@@ -116,7 +138,6 @@ export function BahanBakuWorkspace() {
       const mon = monResult.value;
       setApiMode(mon.mode);
       setSummaryRows(mon.items.map((item) => ({ ...item, fefo_lots: [] })));
-
       if (logsResult.status === 'fulfilled') {
         setLogs(
           logsResult.value.map((l) => ({
@@ -128,7 +149,7 @@ export function BahanBakuWorkspace() {
               l.peran_pengguna ??
               (sesi && sesi.id === l.pengguna ? sesi.peran : undefined),
             aksi: l.aksi,
-            keterangan: keteranganLog(l.data_baru),
+            keterangan: keteranganLog(l.aksi, l.data_baru, l.data_lama),
             data_lama: l.data_lama,
             data_baru: l.data_baru,
           })),

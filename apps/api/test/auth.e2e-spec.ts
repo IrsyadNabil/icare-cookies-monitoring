@@ -8,7 +8,7 @@ import {
   SESSION_COOKIE_NAME,
 } from './../src/auth/session.config';
 
-describe('Auth (e2e)', () => {
+describe('Auth & RBAC (e2e)', () => {
   let app: INestApplication<App>;
 
   beforeAll(async () => {
@@ -28,8 +28,10 @@ describe('Auth (e2e)', () => {
     await app.close();
   });
 
-  it('GET /auth/me tanpa cookie mengembalikan 401', async () => {
+  it('endpoint terproteksi tanpa cookie mengembalikan 401', async () => {
     await request(app.getHttpServer()).get('/auth/me').expect(401);
+    await request(app.getHttpServer()).get('/dashboard').expect(401);
+    await request(app.getHttpServer()).get('/reports/stok-expired').expect(401);
   });
 
   it('POST /auth/login dengan body kosong mengembalikan 400', async () => {
@@ -83,5 +85,99 @@ describe('Auth (e2e)', () => {
     await agent.post('/auth/logout').expect(200);
 
     await agent.get('/auth/me').expect(401);
+  });
+
+  it('PEMBINA boleh lihat dashboard & laporan tetapi ditolak 403 saat mengubah data', async () => {
+    const agent = request.agent(app.getHttpServer());
+
+    await agent
+      .post('/auth/login')
+      .send({ username: 'pembina', password: 'pembina123' })
+      .expect(200);
+
+    await agent.get('/dashboard').expect(200);
+    await agent.get('/reports/stok-expired').expect(200);
+
+    // Masterplan: Pembina mencoba mengubah data -> Ditolak server (403)
+    await agent.post('/batches').send({}).expect(403);
+    await agent.post('/outflows').send({}).expect(403);
+    await agent.post('/perlengkapan/masuk').send({}).expect(403);
+    await agent.post('/products').send({}).expect(403);
+  });
+
+  it('OPERATOR ditolak 403 saat membuka laporan, ubah master produk, atau penyesuaian stok', async () => {
+    const agent = request.agent(app.getHttpServer());
+
+    await agent
+      .post('/auth/login')
+      .send({ username: 'operator', password: 'operator123' })
+      .expect(200);
+
+    await agent.get('/dashboard').expect(200);
+    await agent.get('/reports/stok-expired').expect(403);
+    await agent.post('/products').send({}).expect(403);
+    await agent.post('/perlengkapan/penyesuaian').send({}).expect(403);
+  });
+
+  it('PENGURUS boleh lihat laporan tetapi ditolak 403 saat mengubah master produk', async () => {
+    const agent = request.agent(app.getHttpServer());
+
+    await agent
+      .post('/auth/login')
+      .send({ username: 'pengurus', password: 'pengurus123' })
+      .expect(200);
+
+    await agent.get('/reports/stok-expired').expect(200);
+    await agent.post('/products').send({}).expect(403);
+    await agent.get('/users').expect(403);
+  });
+
+  it('Kelola Akun (/users) hanya bisa diakses ADMIN dan mendukung tambah, edit, soft delete + log', async () => {
+    const adminAgent = request.agent(app.getHttpServer());
+
+    await adminAgent
+      .post('/auth/login')
+      .send({ username: 'admin', password: 'admin123' })
+      .expect(200);
+
+    const createRes = await adminAgent
+      .post('/users')
+      .send({
+        nama: 'Rina Operator',
+        username: 'rina.op',
+        password: 'password123',
+        peran: 'OPERATOR',
+      })
+      .expect(201);
+
+    const created = createRes.body as {
+      id: number;
+      nama: string;
+      username: string;
+      peran: string;
+    };
+    expect(created.username).toBe('rina.op');
+    expect(created.peran).toBe('OPERATOR');
+
+    const updateRes = await adminAgent
+      .patch(`/users/${created.id}`)
+      .send({ nama: 'Rina Pengurus', peran: 'PENGURUS' })
+      .expect(200);
+    expect((updateRes.body as { peran: string }).peran).toBe('PENGURUS');
+
+    await adminAgent.delete(`/users/${created.id}`).expect(200);
+
+    // Akun yang sudah di-soft-delete tidak bisa login lagi
+    await request(app.getHttpServer())
+      .post('/auth/login')
+      .send({ username: 'rina.op', password: 'password123' })
+      .expect(401);
+
+    const logsRes = await adminAgent.get('/users/logs').expect(200);
+    const logs = logsRes.body as Array<{ aksi: string }>;
+    const actions = logs.map((l) => l.aksi);
+    expect(actions).toContain('TAMBAH_PENGGUNA');
+    expect(actions).toContain('UBAH_PENGGUNA');
+    expect(actions).toContain('HAPUS_PENGGUNA');
   });
 });

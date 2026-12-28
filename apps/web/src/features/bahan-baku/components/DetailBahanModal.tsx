@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
+import { StatusBadge } from '@/components/StatusBadge';
 import { formatDateId, formatNumberId, parseLocaleNumber } from '../rules';
 import type {
   BahanMasuk,
@@ -162,17 +163,7 @@ export function DetailBahanModal({
             <p className="text-lg">
               Sisa <strong className="text-2xl tabular-nums">{formatNumberId(material.sisa)}</strong> {satuan}
             </p>
-            <span
-              className={`rounded-full px-3 py-1 text-sm font-semibold ${
-                material.status === 'Habis'
-                  ? 'bg-red-600 text-white'
-                  : material.status === 'Aman'
-                    ? 'bg-[#E8F5F0] text-[#075B46]'
-                    : 'bg-[#F5BD28] text-[#172B27]'
-              }`}
-            >
-              {material.status}
-            </span>
+            <StatusBadge status={material.status} />
           </div>
 
           {edit ? (

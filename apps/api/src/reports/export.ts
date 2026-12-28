@@ -13,7 +13,14 @@ export async function toXlsx(r: Report): Promise<Buffer> {
 }
 
 export function toPdf(r: Report): Promise<Buffer> {
-  const f = { Helvetica: { normal: 'Helvetica', bold: 'Helvetica-Bold', italics: 'Helvetica-Oblique', bolditalics: 'Helvetica-BoldOblique' } };
+  const f = {
+    Helvetica: {
+      normal: 'Helvetica',
+      bold: 'Helvetica-Bold',
+      italics: 'Helvetica-Oblique',
+      bolditalics: 'Helvetica-BoldOblique',
+    },
+  };
   const doc = new PdfPrinter(f).createPdfKitDocument({
     pageOrientation: 'landscape',
     defaultStyle: { font: 'Helvetica', fontSize: 9 },
@@ -22,7 +29,10 @@ export function toPdf(r: Report): Promise<Buffer> {
       {
         table: {
           headerRows: 1,
-          body: [r.kolom.map((k) => ({ text: k.label, bold: true })), ...r.baris.map((b) => r.kolom.map((k) => String(b[k.key] ?? '')))],
+          body: [
+            r.kolom.map((k) => ({ text: k.label, bold: true })),
+            ...r.baris.map((b) => r.kolom.map((k) => String(b[k.key] ?? ''))),
+          ],
         },
       },
     ],

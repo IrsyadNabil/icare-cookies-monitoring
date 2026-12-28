@@ -1,7 +1,9 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { ListFilter, Search } from 'lucide-react';
+import { ShowMoreControl } from '@/components/ShowMoreControl';
+import { StatusBadge } from '@/components/StatusBadge';
 import { formatNumberId } from '../rules';
 import type { BahanSummaryRow } from '../types';
 
@@ -20,13 +22,6 @@ const waktuUbah = (row: BahanSummaryRow) =>
       t ? new Date(t).getTime() : 0,
     ),
   );
-
-// Shared status pill colors for mobile cards and desktop rows
-function statusBadgeClass(status: BahanSummaryRow['status']): string {
-  if (status === 'Aman') return 'bg-[#E8F5F0] text-[#075B46]';
-  if (status === 'Habis') return 'bg-[#FFDAD6] text-[#93000A]';
-  return 'bg-[#F5BD28] text-[#172B27]';
-}
 
 interface BahanBakuTableProps {
   rows: BahanSummaryRow[];
@@ -54,7 +49,7 @@ export function BahanBakuTable({
   const [rentang, setRentang] = useState('semua'); // 'semua' atau jumlah hari
   const [kedaluwarsa, setKedaluwarsa] = useState<Kedaluwarsa>('semua');
   const [filterTerbuka, setFilterTerbuka] = useState(false);
-  const [tampilSemua, setTampilSemua] = useState(false);
+  const [visibleCount, setVisibleCount] = useState(BARIS_AWAL);
 
   const filteredRows = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -84,7 +79,11 @@ export function BahanBakuTable({
     });
   }, [rows, activeFilter, searchQuery, urutan, rentang, kedaluwarsa]);
 
-  const rowsTampil = tampilSemua ? filteredRows : filteredRows.slice(0, BARIS_AWAL);
+  useEffect(() => {
+    setVisibleCount(BARIS_AWAL);
+  }, [activeFilter, searchQuery, urutan, rentang, kedaluwarsa]);
+
+  const rowsTampil = filteredRows.slice(0, visibleCount);
   const filterAktif = urutan !== 'terbaru' || rentang !== 'semua' || kedaluwarsa !== 'semua';
 
   const counts = useMemo(() => {
@@ -221,7 +220,7 @@ export function BahanBakuTable({
       {/* Tabel Bahan Baku */}
       <div className={`overflow-hidden rounded-2xl border border-[#E1E8E4] bg-white ${bayangan}`}>
         {/* Mobile card list to avoid horizontal clipping on narrow screens */}
-        <div className={`divide-y divide-[#E1E8E4] md:hidden ${tampilSemua ? 'max-h-[70vh] overflow-y-auto' : ''}`}>
+        <div className="divide-y divide-[#E1E8E4] md:hidden">
           {rowsTampil.length === 0 ? (
             <p className="px-6 py-10 text-center text-base text-[#556B65]">
               Tidak ada bahan baku yang cocok.
@@ -242,11 +241,9 @@ export function BahanBakuTable({
                     <div className="text-xl font-bold tabular-nums text-[#172B27] whitespace-nowrap">
                       {formatNumberId(row.sisa)} {row.satuan}
                     </div>
-                    <span
-                      className={`mt-1 inline-flex items-center rounded-full px-3 py-0.5 text-sm font-semibold ${statusBadgeClass(row.status)}`}
-                    >
-                      {row.status}
-                    </span>
+                    <div className="mt-1">
+                      <StatusBadge status={row.status} />
+                    </div>
                   </div>
                 </div>
 
@@ -300,8 +297,7 @@ export function BahanBakuTable({
           )}
         </div>
 
-        {/* Scroll atas-bawah hanya aktif setelah "Tampilkan semua" */}
-        <div className={`hidden md:block overflow-auto ${tampilSemua ? 'max-h-[70vh]' : ''}`}>
+        <div className="hidden overflow-auto md:block">
           <table className="w-full min-w-[850px] border-collapse">
             <thead className="sticky top-0 z-10">
               <tr className="border-b border-[#E1E8E4] bg-[#F5F7F5] text-sm font-bold uppercase tracking-wider text-[#556B65]">
@@ -337,11 +333,7 @@ export function BahanBakuTable({
                       {formatNumberId(row.sisa)} {row.satuan}
                     </td>
                     <td className="py-5 px-2 xl:px-4 text-center tabular-nums whitespace-nowrap">
-                      <span
-                        className={`inline-flex items-center rounded-full px-3 py-1 text-sm font-semibold ${statusBadgeClass(row.status)}`}
-                      >
-                        {row.status}
-                      </span>
+                      <StatusBadge status={row.status} />
                     </td>
                     <td className="py-5 px-2 text-center">
                       <div className="flex flex-wrap items-center justify-center gap-2">
@@ -366,17 +358,14 @@ export function BahanBakuTable({
             </tbody>
           </table>
         </div>
-        {filteredRows.length > BARIS_AWAL && (
-          <div className="border-t border-[#E1E8E4] p-3 text-center">
-            <button
-              type="button"
-              onClick={() => setTampilSemua(!tampilSemua)}
-              className="min-h-[44px] rounded-xl border border-[#075B46] px-4 py-2 text-base font-semibold text-[#075B46] hover:bg-[#F5F7F5]"
-            >
-              {tampilSemua ? `Tampilkan ${BARIS_AWAL} terbaru` : `Tampilkan semua (${filteredRows.length})`}
-            </button>
-          </div>
-        )}
+        <ShowMoreControl
+          shownCount={rowsTampil.length}
+          totalCount={filteredRows.length}
+          pageSize={BARIS_AWAL}
+          itemLabel="bahan baku"
+          onShowMore={() => setVisibleCount((prev) => prev + BARIS_AWAL)}
+          onShowLess={() => setVisibleCount(BARIS_AWAL)}
+        />
       </div>
     </div>
   );

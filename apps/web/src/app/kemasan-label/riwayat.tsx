@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { X } from 'lucide-react';
+import { StatusBadge } from '@/components/StatusBadge';
 import { formatNumberId } from '@/features/bahan-baku/rules';
 import { ambilData, kirimData } from './api';
 
@@ -17,16 +18,23 @@ interface Catatan {
   peran: string | null;
 }
 
-type Saring = 'semua' | 'masuk' | 'produksi' | 'hitung';
+type Saring = 'semua' | 'masuk' | 'produksi' | 'hitung' | 'perubahan';
 
-const GAYA = {
+const GAYA: Record<Exclude<Saring, 'semua'>, string> = {
   masuk: 'bg-[#E8F5F0] text-[#075B46]',
   produksi: 'bg-[#E8EEF9] text-[#1E429F]',
   hitung: 'bg-[#FEF3C7] text-[#92400E]',
+  perubahan: 'bg-[#F3E8FF] text-[#6B21A8]',
 };
 
 const tipeCatatan = (c: Catatan): Exclude<Saring, 'semua'> =>
-  c.record_type === 'masuk' ? 'masuk' : c.record_type === 'penyesuaian' ? 'hitung' : 'produksi';
+  c.record_type === 'masuk'
+    ? 'masuk'
+    : c.record_type === 'penyesuaian'
+      ? 'hitung'
+      : c.jumlah === 0
+        ? 'perubahan'
+        : 'produksi';
 
 interface Props {
   item: { kode: string; nama: string; jenis: string; satuan: string; sisa: number; ukuran?: string; stok_minimum: number };
@@ -99,13 +107,12 @@ export default function Riwayat({
     }
   }
 
-  const status = item.sisa <= 0 ? 'Stok habis' : item.sisa < item.stok_minimum ? 'Stok menipis' : 'Aman';
-  const warnaStatus =
+  const status =
     item.sisa <= 0
-      ? 'bg-red-600 text-white'
-      : item.sisa < item.stok_minimum
-        ? 'bg-[#F5BD28] text-[#172B27]'
-        : 'bg-[#E8F5F0] text-[#075B46]';
+      ? ('Habis' as const)
+      : item.sisa <= item.stok_minimum + 10
+        ? ('Stok menipis' as const)
+        : ('Aman' as const);
   const tombol = 'inline-flex min-h-[44px] items-center justify-center rounded-xl border px-5 text-base font-semibold disabled:opacity-50';
   const tombolPutih = `${tombol} border-[#172B27]/25 bg-white text-[#172B27] hover:bg-[#F5F7F5]`;
   const tombolHijau = `${tombol} border-[#075B46] bg-[#075B46] text-white hover:bg-[#07966D]`;
@@ -138,6 +145,12 @@ export default function Riwayat({
         ['Batch', cocok?.[1] ?? c.keterangan],
         ['Dipakai', angka(-c.jumlah - rusak)],
         ['Rusak', angka(rusak)],
+      ];
+    }
+    if (tipe === 'perubahan') {
+      return [
+        ['Dicatat oleh', oleh],
+        ['Catatan', c.keterangan],
       ];
     }
     return [
@@ -193,7 +206,7 @@ export default function Riwayat({
             <p className="text-lg">
               Sisa <strong className="text-2xl tabular-nums">{formatNumberId(item.sisa)}</strong> {item.satuan}
             </p>
-            <span className={`rounded-full px-3 py-1 text-sm font-semibold ${warnaStatus}`}>{status}</span>
+            <StatusBadge status={status} />
           </div>
 
           {edit ? (
@@ -313,6 +326,7 @@ export default function Riwayat({
                 ['masuk', 'Stok Masuk'],
                 ['produksi', 'Produksi'],
                 ['hitung', 'Hitung Ulang'],
+                ['perubahan', 'Perubahan'],
               ] as const
             ).map(([key, teks]) => (
               <button
@@ -351,6 +365,14 @@ export default function Riwayat({
             <ul className="max-h-[360px] space-y-3 overflow-y-auto rounded-xl bg-[#F5F7F5] p-3">
               {tersaring.map((c, index) => {
                 const tipe = tipeCatatan(c);
+                const labelTipe =
+                  tipe === 'masuk'
+                    ? 'Stok Masuk'
+                    : tipe === 'hitung'
+                      ? 'Hitung Ulang'
+                      : tipe === 'perubahan'
+                        ? c.jenis
+                        : 'Produksi';
                 return (
                   <li
                     key={c.id !== undefined ? `${tipe}-${c.id}` : `${tipe}-${index}`}
@@ -358,14 +380,16 @@ export default function Riwayat({
                   >
                     <div className="flex items-center justify-between gap-3">
                       <span className={`rounded-full px-3 py-1 text-sm font-bold ${GAYA[tipe]}`}>
-                        {tipe === 'masuk' ? 'Stok Masuk' : tipe === 'hitung' ? 'Hitung Ulang' : 'Produksi'}
+                        {labelTipe}
                       </span>
                       <span className="text-base text-[#4F5B54]">{formatWaktu(c)}</span>
                     </div>
-                    <p className={`mt-2 text-2xl font-bold tabular-nums ${c.jumlah < 0 ? 'text-red-600' : 'text-[#075B46]'}`}>
-                      {c.jumlah > 0 ? '+' : ''}
-                      {angka(c.jumlah)}
-                    </p>
+                    {c.jumlah !== 0 && (
+                      <p className={`mt-2 text-2xl font-bold tabular-nums ${c.jumlah < 0 ? 'text-red-600' : 'text-[#075B46]'}`}>
+                        {c.jumlah > 0 ? '+' : ''}
+                        {angka(c.jumlah)}
+                      </p>
+                    )}
                     <dl className="mt-3 grid grid-cols-1 gap-x-6 gap-y-3 border-t border-[#E2E6E3] pt-3 sm:grid-cols-2">
                       {rincian(c)
                         .filter(([, isi]) => isi)

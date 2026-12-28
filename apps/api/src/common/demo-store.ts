@@ -9,6 +9,8 @@ export interface DemoPengguna {
   password_hash: string;
   peran: PeranType;
   status_aktif: boolean;
+  deleted_at?: string | null;
+  deleted_by?: number | null;
 }
 
 export interface DemoLogAktivitas {
@@ -160,26 +162,26 @@ export class DemoStore {
 
   masterBahan: DemoMasterBahan[] = [
     {
-      kode_bahan: 'TPG-01',
+      kode_bahan: 'BHN-01',
       nama_bahan: 'Tepung jagung',
       satuan: 'kg',
       stok_minimum: 10,
     },
-    { kode_bahan: 'GLA-01', nama_bahan: 'Gula', satuan: 'kg', stok_minimum: 5 },
+    { kode_bahan: 'BHN-02', nama_bahan: 'Gula', satuan: 'kg', stok_minimum: 5 },
     {
-      kode_bahan: 'MRG-01',
+      kode_bahan: 'BHN-03',
       nama_bahan: 'Margarin',
       satuan: 'kg',
       stok_minimum: 5,
     },
     {
-      kode_bahan: 'TLR-01',
+      kode_bahan: 'BHN-04',
       nama_bahan: 'Telur',
       satuan: 'kg',
       stok_minimum: 5,
     },
     {
-      kode_bahan: 'CHP-01',
+      kode_bahan: 'BHN-05',
       nama_bahan: 'Topping choco chips',
       satuan: 'kg',
       stok_minimum: 2,
@@ -190,10 +192,10 @@ export class DemoStore {
     {
       id: 1,
       tanggal: '2026-10-10',
-      kode_bahan: 'TPG-01',
+      kode_bahan: 'BHN-01',
       jumlah: 50,
       sumber: 'Hasil penepungan',
-      no_lot: 'LOT-TPG-01',
+      no_lot: 'LOT-BHN-01',
       tgl_sangrai: '2026-10-09',
       catatan: 'Stok awal',
       dicatat_oleh: 2,
@@ -201,7 +203,7 @@ export class DemoStore {
     {
       id: 2,
       tanggal: '2026-10-10',
-      kode_bahan: 'GLA-01',
+      kode_bahan: 'BHN-02',
       jumlah: 25,
       sumber: 'Pembelian',
       catatan: 'Stok awal',
@@ -210,7 +212,7 @@ export class DemoStore {
     {
       id: 3,
       tanggal: '2026-10-12',
-      kode_bahan: 'MRG-01',
+      kode_bahan: 'BHN-03',
       jumlah: 20,
       sumber: 'Pembelian',
       tgl_kedaluwarsa: '2027-02-15',
@@ -220,7 +222,7 @@ export class DemoStore {
     {
       id: 4,
       tanggal: '2026-11-10',
-      kode_bahan: 'TLR-01',
+      kode_bahan: 'BHN-04',
       jumlah: 20,
       sumber: 'Pembelian',
       tgl_kedaluwarsa: '2026-11-30',
@@ -230,7 +232,7 @@ export class DemoStore {
     {
       id: 5,
       tanggal: '2026-10-12',
-      kode_bahan: 'CHP-01',
+      kode_bahan: 'BHN-05',
       jumlah: 10,
       sumber: 'Pembelian',
       tgl_kedaluwarsa: '2027-03-01',
@@ -343,7 +345,7 @@ export class DemoStore {
       id: 1,
       kode_batch: 'CKJ-261015-01',
       jenis: 'bahan',
-      kode_material: 'TPG-01',
+      kode_material: 'BHN-01',
       id_bahan_masuk: 1,
       jumlah_terpakai: 12.5,
       jumlah_rusak: 0,
@@ -352,7 +354,7 @@ export class DemoStore {
       id: 2,
       kode_batch: 'CKJ-261101-01',
       jenis: 'bahan',
-      kode_material: 'TPG-01',
+      kode_material: 'BHN-01',
       id_bahan_masuk: 1,
       jumlah_terpakai: 10,
       jumlah_rusak: 0,
@@ -361,7 +363,7 @@ export class DemoStore {
       id: 3,
       kode_batch: 'CKJ-261116-01',
       jenis: 'bahan',
-      kode_material: 'TPG-01',
+      kode_material: 'BHN-01',
       id_bahan_masuk: 1,
       jumlah_terpakai: 10,
       jumlah_rusak: 0,
@@ -370,16 +372,16 @@ export class DemoStore {
       id: 4,
       kode_batch: 'CKJ-261015-01',
       jenis: 'bahan',
-      kode_material: 'GLA-01',
+      kode_material: 'BHN-02',
       id_bahan_masuk: 2,
       jumlah_terpakai: 14,
       jumlah_rusak: 0,
-    },  
+    },
     {
       id: 5,
       kode_batch: 'CKJ-261015-01',
       jenis: 'bahan',
-      kode_material: 'MRG-01',
+      kode_material: 'BHN-03',
       id_bahan_masuk: 3,
       jumlah_terpakai: 12.5,
       jumlah_rusak: 0,
@@ -388,16 +390,16 @@ export class DemoStore {
       id: 6,
       kode_batch: 'CKJ-261015-01',
       jenis: 'bahan',
-      kode_material: 'TLR-01',
+      kode_material: 'BHN-04',
       id_bahan_masuk: 4,
       jumlah_terpakai: 10,
       jumlah_rusak: 0,
     },
-    { 
+    {
       id: 7,
       kode_batch: 'CKJ-261015-01',
       jenis: 'bahan',
-      kode_material: 'CHP-01',
+      kode_material: 'BHN-05',
       id_bahan_masuk: 5,
       jumlah_terpakai: 6.5,
       jumlah_rusak: 0,
@@ -612,12 +614,60 @@ export class DemoStore {
   // Rincian tujuan hanya diketahui Excel untuk CKJ-261101-01 (penjualan 50, sampel 10);
   // rincian batch lain adalah asumsi agar totalnya sama dengan Contoh Data.
   produkKeluar: DemoProdukKeluar[] = [
-    { id: 1, tanggal: '2026-10-20', kode_batch: 'CKJ-261015-01', jumlah: 80, tujuan: 'penjualan', keterangan: null, dicatat_oleh: 2 },
-    { id: 2, tanggal: '2026-10-25', kode_batch: 'CKJ-261015-01', jumlah: 10, tujuan: 'sampel', keterangan: null, dicatat_oleh: 2 },
-    { id: 3, tanggal: '2026-11-05', kode_batch: 'CKJ-261015-01', jumlah: 5, tujuan: 'hibah', keterangan: null, dicatat_oleh: 2 },
-    { id: 4, tanggal: '2026-11-10', kode_batch: 'CKJ-261101-01', jumlah: 50, tujuan: 'penjualan', keterangan: null, dicatat_oleh: 2 },
-    { id: 5, tanggal: '2026-11-12', kode_batch: 'CKJ-261101-01', jumlah: 10, tujuan: 'sampel', keterangan: null, dicatat_oleh: 2 },
-    { id: 6, tanggal: '2026-11-22', kode_batch: 'CKJ-261120-01', jumlah: 45, tujuan: 'penjualan', keterangan: null, dicatat_oleh: 2 },
+    {
+      id: 1,
+      tanggal: '2026-10-20',
+      kode_batch: 'CKJ-261015-01',
+      jumlah: 80,
+      tujuan: 'penjualan',
+      keterangan: null,
+      dicatat_oleh: 2,
+    },
+    {
+      id: 2,
+      tanggal: '2026-10-25',
+      kode_batch: 'CKJ-261015-01',
+      jumlah: 10,
+      tujuan: 'sampel',
+      keterangan: null,
+      dicatat_oleh: 2,
+    },
+    {
+      id: 3,
+      tanggal: '2026-11-05',
+      kode_batch: 'CKJ-261015-01',
+      jumlah: 5,
+      tujuan: 'hibah',
+      keterangan: null,
+      dicatat_oleh: 2,
+    },
+    {
+      id: 4,
+      tanggal: '2026-11-10',
+      kode_batch: 'CKJ-261101-01',
+      jumlah: 50,
+      tujuan: 'penjualan',
+      keterangan: null,
+      dicatat_oleh: 2,
+    },
+    {
+      id: 5,
+      tanggal: '2026-11-12',
+      kode_batch: 'CKJ-261101-01',
+      jumlah: 10,
+      tujuan: 'sampel',
+      keterangan: null,
+      dicatat_oleh: 2,
+    },
+    {
+      id: 6,
+      tanggal: '2026-11-22',
+      kode_batch: 'CKJ-261120-01',
+      jumlah: 45,
+      tujuan: 'penjualan',
+      keterangan: null,
+      dicatat_oleh: 2,
+    },
   ];
 
   nextKeluarId = 7;

@@ -64,14 +64,20 @@ export class KemasanLabelService {
 
   async getStockSummary(db: Prisma.TransactionClient = this.prisma) {
     const [kemasanList, labelList, pemakaianList, penyesuaianList, logs] = await Promise.all([
-      db.masterKemasan.findMany({ where: { deleted_at: null }, include: { masuk: true } }),
-      db.masterLabel.findMany({ where: { deleted_at: null }, include: { masuk: true } }),
+      db.masterKemasan.findMany({
+        where: { deleted_at: null },
+        include: { masuk: { where: { deleted_at: null } } },
+      }),
+      db.masterLabel.findMany({
+        where: { deleted_at: null },
+        include: { masuk: { where: { deleted_at: null } } },
+      }),
       db.pemakaianMaterialBatch.findMany({
-        where: { jenis: { in: ['kemasan', 'label'] } },
+        where: { jenis: { in: ['kemasan', 'label'] }, deleted_at: null },
         include: { batch: true },
       }),
       db.penyesuaianStok.findMany({
-        where: { jenis_item: { in: ['kemasan', 'label'] } },
+        where: { jenis_item: { in: ['kemasan', 'label'] }, deleted_at: null },
       }),
       db.logAktivitas.findMany(),
     ]);
@@ -163,23 +169,39 @@ export class KemasanLabelService {
     return [...kemasanItems, ...labelItems];
   }
 
-  // Semua perubahan stok satu barang, yang terbaru di atas
+  // Semua perubahan stok & edit/hapus satu barang, yang terbaru di atas
   async getHistory(jenis: 'kemasan' | 'label', kode: string) {
+    const jenisUpper = jenis.toUpperCase();
     const [masuk, koreksi, pemakaian] = await Promise.all([
       jenis === 'kemasan'
-        ? this.prisma.kemasanMasuk.findMany({ where: { kode_kemasan: kode } })
-        : this.prisma.labelMasuk.findMany({ where: { kode_label: kode } }),
-      this.prisma.penyesuaianStok.findMany({ where: { jenis_item: jenis, kode_item: kode } }),
+        ? this.prisma.kemasanMasuk.findMany({
+            where: { kode_kemasan: kode, deleted_at: null },
+          })
+        : this.prisma.labelMasuk.findMany({
+            where: { kode_label: kode, deleted_at: null },
+          }),
+      this.prisma.penyesuaianStok.findMany({
+        where: { jenis_item: jenis, kode_item: kode, deleted_at: null },
+      }),
       this.prisma.pemakaianMaterialBatch.findMany({
-        where: { jenis, kode_material: kode },
+        where: { jenis, kode_material: kode, deleted_at: null },
         include: { batch: true },
       }),
     ]);
 
-    // Jam dan peran pencatat diambil dari log aktivitas
+    // Jam dan peran pencatat diambil dari log aktivitas (termasuk edit & soft delete)
     const logs = await this.prisma.logAktivitas.findMany({
       where: {
-        aksi: { in: [`STOK_MASUK_${jenis.toUpperCase()}`, `PENYESUAIAN_STOK_${jenis.toUpperCase()}`] },
+        aksi: {
+          in: [
+            `STOK_MASUK_${jenisUpper}`,
+            `PENYESUAIAN_STOK_${jenisUpper}`,
+            `UBAH_MASTER_${jenisUpper}`,
+            `HAPUS_MASTER_${jenisUpper}`,
+            `HAPUS_STOK_MASUK_${jenisUpper}`,
+            `HAPUS_PENYESUAIAN_STOK_${jenisUpper}`,
+          ],
+        },
       },
     });
     const cariLog = (awalan: string, id: number) => {
@@ -192,6 +214,43 @@ export class KemasanLabelService {
         peran: (log?.data_baru as { peran?: string } | null)?.peran ?? null,
       };
     };
+
+    const logUbahHapus = logs
+      .filter((l) => {
+        if (!l.aksi.startsWith('UBAH_') && !l.aksi.startsWith('HAPUS_')) {
+          return false;
+        }
+        const baru = l.data_baru as { kode?: string } | null;
+        const lama = l.data_lama as { kode?: string } | null;
+        return baru?.kode === kode || lama?.kode === kode;
+      })
+      .map((l) => {
+        const baru = l.data_baru as { nama?: string; peran?: string; nama_barang?: string; stok_minimum?: number } | null;
+        const lama = l.data_lama as { nama?: string; stok_minimum?: number; jumlah?: number; selisih?: number } | null;
+        const labelAksi = l.aksi.startsWith('UBAH_MASTER_')
+          ? 'Edit master'
+          : l.aksi.startsWith('HAPUS_MASTER_')
+            ? 'Hapus master'
+            : l.aksi.startsWith('HAPUS_STOK_MASUK_')
+              ? 'Hapus stok masuk'
+              : 'Hapus penyesuaian';
+        const ket = l.aksi.startsWith('UBAH_MASTER_')
+          ? `Data diperbarui${baru?.stok_minimum !== undefined ? ` (min ${baru.stok_minimum})` : ''}`
+          : lama?.jumlah !== undefined
+            ? `Catatan masuk ${lama.jumlah} dihapus`
+            : lama?.selisih !== undefined
+              ? `Catatan penyesuaian ${lama.selisih} dihapus`
+              : 'Data dihapus';
+        return {
+          tanggal: l.waktu,
+          jenis: labelAksi,
+          jumlah: 0,
+          keterangan: ket,
+          waktu: l.waktu,
+          oleh: baru?.nama ?? null,
+          peran: baru?.peran ?? null,
+        };
+      });
 
     const riwayat = [
       ...masuk.map((m) => ({
@@ -221,6 +280,7 @@ export class KemasanLabelService {
         oleh: null,
         peran: null,
       })),
+      ...logUbahHapus,
     ];
 
     return riwayat.sort(
@@ -232,36 +292,48 @@ export class KemasanLabelService {
 
   async getReconciliation() {
     const batches = await this.prisma.batchProduksi.findMany({
+      where: { deleted_at: null },
       include: {
         produk: true,
         material: {
-          where: { jenis: { in: ['kemasan', 'label'] } },
+          where: { jenis: { in: ['kemasan', 'label'] }, deleted_at: null },
+        },
+        keluar: {
+          where: { deleted_at: null },
+          select: { jumlah: true },
         },
       },
       orderBy: { tanggal_produksi: 'desc' },
       take: 20,
     });
 
-    return batches.map((b) => {
-      const kemasanTerisi = b.material
-        .filter((m) => m.jenis === 'kemasan')
-        .reduce((sum, m) => sum + Number(m.jumlah_terpakai), 0);
-      const labelTerpakai = b.material
-        .filter((m) => m.jenis === 'label')
-        .reduce((sum, m) => sum + Number(m.jumlah_terpakai), 0);
-      const selisih = labelTerpakai - kemasanTerisi;
+    return batches
+      .filter((b) => {
+        const totalKeluar = b.keluar.reduce((sum, k) => sum + k.jumlah, 0);
+        return b.jumlah_diproduksi - totalKeluar > 0;
+      })
+      .map((b) => {
+        const kemasanTerisi = b.material
+          .filter((m) => m.jenis === 'kemasan')
+          .reduce((sum, m) => sum + Number(m.jumlah_terpakai), 0);
+        const labelTerpakai = b.material
+          .filter((m) => m.jenis === 'label')
+          .reduce((sum, m) => sum + Number(m.jumlah_terpakai), 0);
+        const selisih = labelTerpakai - kemasanTerisi;
 
-      return {
-        kode_batch: b.kode_batch,
-        tanggal_produksi: b.tanggal_produksi,
-        produk: b.produk.nama_produk,
-        kode_kemasan: b.material.find((m) => m.jenis === 'kemasan')?.kode_material ?? null,
-        kemasan_terisi: kemasanTerisi,
-        label_terpakai: labelTerpakai,
-        selisih,
-        status: selisih === 0 ? 'Sesuai' : 'Perlu dicek',
-      };
-    });
+        return {
+          kode_batch: b.kode_batch,
+          tanggal_produksi: b.tanggal_produksi,
+          produk: b.produk.nama_produk,
+          kode_kemasan:
+            b.material.find((m) => m.jenis === 'kemasan')?.kode_material ??
+            null,
+          kemasan_terisi: kemasanTerisi,
+          label_terpakai: labelTerpakai,
+          selisih,
+          status: selisih === 0 ? 'Sesuai' : 'Perlu dicek',
+        };
+      });
   }
 
   async createMasterKemasan(role: UserRole, dto: CreateMasterKemasanDto) {
@@ -527,16 +599,31 @@ export class KemasanLabelService {
           );
         }
 
+        const deletedAt = new Date();
         if (jenis === 'kemasan') {
-          await tx.kemasanMasuk.delete({ where: { id } });
+          await tx.kemasanMasuk.update({
+            where: { id },
+            data: { deleted_at: deletedAt, deleted_by: user.id },
+          });
         } else {
-          await tx.labelMasuk.delete({ where: { id } });
+          await tx.labelMasuk.update({
+            where: { id },
+            data: { deleted_at: deletedAt, deleted_by: user.id },
+          });
         }
         await tx.logAktivitas.create({
           data: {
             pengguna: user.id,
             aksi: `HAPUS_STOK_MASUK_${jenis.toUpperCase()}`,
             data_lama: { id, kode, jumlah: Number(existing.jumlah) },
+            data_baru: {
+              id,
+              kode,
+              nama: user.nama,
+              peran: role,
+              deleted_at: deletedAt.toISOString(),
+              deleted_by: user.id,
+            },
           },
         });
         return { id, deleted: true };
@@ -601,7 +688,11 @@ export class KemasanLabelService {
           );
         }
 
-        await tx.penyesuaianStok.delete({ where: { id } });
+        const deletedAt = new Date();
+        await tx.penyesuaianStok.update({
+          where: { id },
+          data: { deleted_at: deletedAt, deleted_by: user.id },
+        });
         await tx.logAktivitas.create({
           data: {
             pengguna: user.id,
@@ -611,6 +702,14 @@ export class KemasanLabelService {
               kode: existing.kode_item,
               selisih: Number(existing.selisih),
               alasan: existing.alasan,
+            },
+            data_baru: {
+              id,
+              kode: existing.kode_item,
+              nama: user.nama,
+              peran: role,
+              deleted_at: deletedAt.toISOString(),
+              deleted_by: user.id,
             },
           },
         });
