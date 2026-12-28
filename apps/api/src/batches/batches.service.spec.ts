@@ -164,7 +164,7 @@ describe('BatchesService', () => {
             id: 1,
             kode_batch: 'CKJ-261222-01',
             jenis: 'bahan',
-            kode_material: 'TPG-01',
+            kode_material: 'BHN-01',
             id_bahan_masuk: 1,
             jumlah_terpakai: 5,
             jumlah_rusak: 0,
@@ -183,7 +183,7 @@ describe('BatchesService', () => {
       material: [
         {
           jenis: 'bahan',
-          kode_material: 'TPG-01',
+          kode_material: 'BHN-01',
           id_bahan_masuk: 1,
           jumlah_terpakai: 5,
           jumlah_rusak: 0,
@@ -220,12 +220,12 @@ describe('BatchesService', () => {
         material: [
           {
             jenis: 'bahan',
-            kode_material: 'TPG-01',
+            kode_material: 'BHN-01',
             jumlah_terpakai: 6,
           },
           {
             jenis: 'bahan',
-            kode_material: 'TPG-01',
+            kode_material: 'BHN-01',
             jumlah_terpakai: 5,
           },
         ],

@@ -24,18 +24,18 @@ describe('BahanBakuService & BahanBakuController (A-01 s.d. A-12)', () => {
     expect(res.summary.totalJenis).toBe(5);
 
     const byKode = new Map(res.items.map((i) => [i.kode_bahan, i]));
-    expect(byKode.get('TPG-01')?.sisa).toBe(17.5);
-    expect(byKode.get('GLA-01')?.sisa).toBe(11);
-    expect(byKode.get('MRG-01')?.sisa).toBe(7.5);
-    expect(byKode.get('TLR-01')?.sisa).toBe(10);
-    expect(byKode.get('CHP-01')?.sisa).toBe(3.5);
+    expect(byKode.get('BHN-01')?.sisa).toBe(17.5);
+    expect(byKode.get('BHN-02')?.sisa).toBe(11);
+    expect(byKode.get('BHN-03')?.sisa).toBe(7.5);
+    expect(byKode.get('BHN-04')?.sisa).toBe(10);
+    expect(byKode.get('BHN-05')?.sisa).toBe(3.5);
 
-    expect(byKode.get('TLR-01')?.expiry_status).toBe('mendekati');
+    expect(byKode.get('BHN-04')?.expiry_status).toBe('mendekati');
   });
 
   it('A-01, A-06, A-08: createMasuk adds stock with lot, sangrai, and expiry', async () => {
     const created = await service.createMasuk({
-      kode_bahan: 'TPG-01',
+      kode_bahan: 'BHN-01',
       jumlah: 5.5,
       tanggal: '2026-11-24',
       sumber: 'Hasil penepungan KWT',
@@ -49,7 +49,7 @@ describe('BahanBakuService & BahanBakuController (A-01 s.d. A-12)', () => {
     expect(created.tgl_sangrai).toBe('2026-11-23');
 
     const res = await service.getMonitoring();
-    const tepung = res.items.find((i) => i.kode_bahan === 'TPG-01');
+    const tepung = res.items.find((i) => i.kode_bahan === 'BHN-01');
     expect(tepung?.total_masuk).toBe(55.5);
     expect(tepung?.sisa).toBe(23);
   });
@@ -57,7 +57,7 @@ describe('BahanBakuService & BahanBakuController (A-01 s.d. A-12)', () => {
   it('A-05, R-02, R-10: createPenyesuaian enforces non-negative stock and required alasan', async () => {
     await expect(
       service.createPenyesuaian({
-        kode_bahan: 'CHP-01',
+        kode_bahan: 'BHN-05',
         selisih: -10,
         alasan: 'Tes negatif',
       }),
@@ -65,28 +65,28 @@ describe('BahanBakuService & BahanBakuController (A-01 s.d. A-12)', () => {
 
     await expect(
       service.createPenyesuaian({
-        kode_bahan: 'GLA-01',
+        kode_bahan: 'BHN-02',
         selisih: -2,
         alasan: ' ',
       }),
     ).rejects.toThrow(BadRequestException);
 
     const adj = await service.createPenyesuaian({
-      kode_bahan: 'GLA-01',
+      kode_bahan: 'BHN-02',
       selisih: -7,
       alasan: 'Susut timbangan gudang',
     });
     expect(adj.sisa_baru).toBe(4);
 
     const res = await service.getMonitoring();
-    const gula = res.items.find((i) => i.kode_bahan === 'GLA-01');
+    const gula = res.items.find((i) => i.kode_bahan === 'BHN-02');
     expect(gula?.status).toBe('Stok menipis');
   });
 
   it('A-07: createMaster creates new item and rejects duplicates', async () => {
     await expect(
       service.createMaster({
-        kode_bahan: 'TPG-01',
+        kode_bahan: 'BHN-01',
         nama_bahan: 'Duplikat',
         satuan: 'kg',
         stok_minimum: 5,
@@ -110,7 +110,7 @@ describe('BahanBakuService & BahanBakuController (A-01 s.d. A-12)', () => {
     await expect(service.deleteMasuk(1)).rejects.toThrow(ConflictException);
 
     const created = await service.createMasuk({
-      kode_bahan: 'TLR-01',
+      kode_bahan: 'BHN-04',
       jumlah: 2,
       sumber: 'Pembelian',
     });
@@ -163,7 +163,7 @@ describe('BahanBakuService & BahanBakuController (A-01 s.d. A-12)', () => {
   });
 
   it('blocks deleting a master with history and allows deleting an unused master', async () => {
-    await expect(service.deleteMaster('TPG-01')).rejects.toThrow(
+    await expect(service.deleteMaster('BHN-01')).rejects.toThrow(
       ConflictException,
     );
 
@@ -181,14 +181,14 @@ describe('BahanBakuService & BahanBakuController (A-01 s.d. A-12)', () => {
 
   it('R-11: getDetail orders FEFO lots by earliest expiry', async () => {
     await service.createMasuk({
-      kode_bahan: 'TLR-01',
+      kode_bahan: 'BHN-04',
       jumlah: 10,
       tanggal: '2026-11-24',
       sumber: 'Pembelian baru',
       tgl_kedaluwarsa: '2027-01-15',
     });
 
-    const detail = await service.getDetail('TLR-01');
+    const detail = await service.getDetail('BHN-04');
     expect(detail.fefo_lots).toHaveLength(2);
     expect(detail.fefo_lots[0].tgl_kedaluwarsa).toBe('2026-11-30');
     expect(detail.fefo_lots[1].tgl_kedaluwarsa).toBe('2027-01-15');
@@ -210,7 +210,7 @@ describe('BahanBakuService & BahanBakuController (A-01 s.d. A-12)', () => {
     expect(() =>
       controller.createPenyesuaian(
         {
-          kode_bahan: 'TPG-01',
+          kode_bahan: 'BHN-01',
           selisih: -1,
           alasan: 'Opname tidak sah',
         },
@@ -221,7 +221,7 @@ describe('BahanBakuService & BahanBakuController (A-01 s.d. A-12)', () => {
     expect(() =>
       controller.createMasuk(
         {
-          kode_bahan: 'TPG-01',
+          kode_bahan: 'BHN-01',
           jumlah: 5,
           sumber: 'Pembelian',
         },

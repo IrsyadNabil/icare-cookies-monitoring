@@ -17,21 +17,21 @@ const DEFAULT_MASA_SIMPAN_HARI = 30;
 
 const masterBahanData = [
   {
-    kode_bahan: 'TPG-01',
+    kode_bahan: 'BHN-01',
     nama_bahan: 'Tepung jagung',
     satuan: 'kg',
     stok_minimum: 10,
   },
-  { kode_bahan: 'GLA-01', nama_bahan: 'Gula', satuan: 'kg', stok_minimum: 5 },
+  { kode_bahan: 'BHN-02', nama_bahan: 'Gula', satuan: 'kg', stok_minimum: 5 },
   {
-    kode_bahan: 'MRG-01',
+    kode_bahan: 'BHN-03',
     nama_bahan: 'Margarin',
     satuan: 'kg',
     stok_minimum: 5,
   },
-  { kode_bahan: 'TLR-01', nama_bahan: 'Telur', satuan: 'kg', stok_minimum: 5 },
+  { kode_bahan: 'BHN-04', nama_bahan: 'Telur', satuan: 'kg', stok_minimum: 5 },
   {
-    kode_bahan: 'CHP-01',
+    kode_bahan: 'BHN-05',
     nama_bahan: 'Topping choco chips',
     satuan: 'kg',
     stok_minimum: 2,
@@ -308,15 +308,15 @@ async function main() {
   // 4. Stok Masuk Bahan Baku (50, 25, 20, 20, 10 kg)
   let tpgMasukId: number | null = null;
   if (
-    (await prisma.bahanMasuk.count({ where: { kode_bahan: 'TPG-01' } })) === 0
+    (await prisma.bahanMasuk.count({ where: { kode_bahan: 'BHN-01' } })) === 0
   ) {
     const tpgMasuk = await prisma.bahanMasuk.create({
       data: {
         tanggal: utcDate(2026, 10, 10),
-        kode_bahan: 'TPG-01',
+        kode_bahan: 'BHN-01',
         jumlah: 50,
         sumber: 'Hasil penepungan',
-        no_lot: 'LOT-TPG-01',
+        no_lot: 'LOT-BHN-01',
         tgl_sangrai: utcDate(2026, 10, 9),
         catatan: 'Stok awal contoh',
         dicatat_oleh: operator.id,
@@ -328,7 +328,7 @@ async function main() {
       data: [
         {
           tanggal: utcDate(2026, 10, 10),
-          kode_bahan: 'GLA-01',
+          kode_bahan: 'BHN-02',
           jumlah: 25,
           sumber: 'Pembelian',
           catatan: 'Stok awal contoh',
@@ -336,7 +336,7 @@ async function main() {
         },
         {
           tanggal: utcDate(2026, 10, 12),
-          kode_bahan: 'MRG-01',
+          kode_bahan: 'BHN-03',
           jumlah: 20,
           sumber: 'Pembelian',
           tgl_kedaluwarsa: utcDate(2027, 2, 15),
@@ -345,7 +345,7 @@ async function main() {
         },
         {
           tanggal: utcDate(2026, 11, 10),
-          kode_bahan: 'TLR-01',
+          kode_bahan: 'BHN-04',
           jumlah: 20,
           sumber: 'Pembelian',
           tgl_kedaluwarsa: utcDate(2026, 11, 30),
@@ -354,7 +354,7 @@ async function main() {
         },
         {
           tanggal: utcDate(2026, 10, 12),
-          kode_bahan: 'CHP-01',
+          kode_bahan: 'BHN-05',
           jumlah: 10,
           sumber: 'Pembelian',
           tgl_kedaluwarsa: utcDate(2027, 3, 1),
@@ -365,7 +365,7 @@ async function main() {
     });
   } else {
     const existingTpg = await prisma.bahanMasuk.findFirst({
-      where: { kode_bahan: 'TPG-01' },
+      where: { kode_bahan: 'BHN-01' },
       orderBy: { id: 'asc' },
     });
     tpgMasukId = existingTpg?.id ?? null;
@@ -456,7 +456,7 @@ async function main() {
         {
           kode_batch: 'CKJ-261015-01',
           jenis: JenisMaterial.bahan,
-          kode_material: 'TPG-01',
+          kode_material: 'BHN-01',
           id_bahan_masuk: tpgMasukId,
           jumlah_terpakai: 12.5,
           jumlah_rusak: 0,
@@ -464,7 +464,7 @@ async function main() {
         {
           kode_batch: 'CKJ-261101-01',
           jenis: JenisMaterial.bahan,
-          kode_material: 'TPG-01',
+          kode_material: 'BHN-01',
           id_bahan_masuk: tpgMasukId,
           jumlah_terpakai: 10,
           jumlah_rusak: 0,
@@ -472,7 +472,7 @@ async function main() {
         {
           kode_batch: 'CKJ-261116-01',
           jenis: JenisMaterial.bahan,
-          kode_material: 'TPG-01',
+          kode_material: 'BHN-01',
           id_bahan_masuk: tpgMasukId,
           jumlah_terpakai: 10,
           jumlah_rusak: 0,
@@ -481,21 +481,21 @@ async function main() {
         {
           kode_batch: 'CKJ-261015-01',
           jenis: JenisMaterial.bahan,
-          kode_material: 'GLA-01',
+          kode_material: 'BHN-02',
           jumlah_terpakai: 5,
           jumlah_rusak: 0,
         },
         {
           kode_batch: 'CKJ-261101-01',
           jenis: JenisMaterial.bahan,
-          kode_material: 'GLA-01',
+          kode_material: 'BHN-02',
           jumlah_terpakai: 5,
           jumlah_rusak: 0,
         },
         {
           kode_batch: 'CKJ-261116-01',
           jenis: JenisMaterial.bahan,
-          kode_material: 'GLA-01',
+          kode_material: 'BHN-02',
           jumlah_terpakai: 4,
           jumlah_rusak: 0,
         },
@@ -503,21 +503,21 @@ async function main() {
         {
           kode_batch: 'CKJ-261015-01',
           jenis: JenisMaterial.bahan,
-          kode_material: 'MRG-01',
+          kode_material: 'BHN-03',
           jumlah_terpakai: 4.5,
           jumlah_rusak: 0,
         },
         {
           kode_batch: 'CKJ-261101-01',
           jenis: JenisMaterial.bahan,
-          kode_material: 'MRG-01',
+          kode_material: 'BHN-03',
           jumlah_terpakai: 4,
           jumlah_rusak: 0,
         },
         {
           kode_batch: 'CKJ-261116-01',
           jenis: JenisMaterial.bahan,
-          kode_material: 'MRG-01',
+          kode_material: 'BHN-03',
           jumlah_terpakai: 4,
           jumlah_rusak: 0,
         },
@@ -525,21 +525,21 @@ async function main() {
         {
           kode_batch: 'CKJ-261015-01',
           jenis: JenisMaterial.bahan,
-          kode_material: 'TLR-01',
+          kode_material: 'BHN-04',
           jumlah_terpakai: 4,
           jumlah_rusak: 0,
         },
         {
           kode_batch: 'CKJ-261101-01',
           jenis: JenisMaterial.bahan,
-          kode_material: 'TLR-01',
+          kode_material: 'BHN-04',
           jumlah_terpakai: 3,
           jumlah_rusak: 0,
         },
         {
           kode_batch: 'CKJ-261116-01',
           jenis: JenisMaterial.bahan,
-          kode_material: 'TLR-01',
+          kode_material: 'BHN-04',
           jumlah_terpakai: 3,
           jumlah_rusak: 0,
         },
@@ -547,21 +547,21 @@ async function main() {
         {
           kode_batch: 'CKJ-261015-01',
           jenis: JenisMaterial.bahan,
-          kode_material: 'CHP-01',
+          kode_material: 'BHN-05',
           jumlah_terpakai: 2.5,
           jumlah_rusak: 0,
         },
         {
           kode_batch: 'CKJ-261101-01',
           jenis: JenisMaterial.bahan,
-          kode_material: 'CHP-01',
+          kode_material: 'BHN-05',
           jumlah_terpakai: 2,
           jumlah_rusak: 0,
         },
         {
           kode_batch: 'CKJ-261116-01',
           jenis: JenisMaterial.bahan,
-          kode_material: 'CHP-01',
+          kode_material: 'BHN-05',
           jumlah_terpakai: 2,
           jumlah_rusak: 0,
         },

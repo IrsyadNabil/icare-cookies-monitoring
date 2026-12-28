@@ -22,7 +22,7 @@ interface StokMasukModalProps {
   }) => Promise<string | null | void> | string | null | void;
 }
 
-const PERISHABLE_CODES = new Set(['TLR-01', 'MRG-01', 'CHP-01']);
+const PERISHABLE_CODES = new Set(['BHN-04', 'BHN-03', 'BHN-05']);
 
 export function StokMasukModal({
   open,
@@ -72,7 +72,9 @@ export function StokMasukModal({
     masterBahan.find((m) => m.kode_bahan === kodeBahan) ?? masterBahan[0];
   const satuan = selectedMaster?.satuan ?? 'kg';
   const isPerishable = PERISHABLE_CODES.has(kodeBahan);
-  const isTepung = kodeBahan === 'TPG-01';
+  const isTepung =
+    kodeBahan === 'BHN-01' ||
+    Boolean(selectedMaster?.nama_bahan.toLowerCase().includes('tepung'));
   const opsiSumber = isTepung
     ? ['Hasil penepungan KWT', 'Pembelian']
     : ['Pembelian', 'Pemasok mitra'];

@@ -10,13 +10,13 @@ describe('ReportsService (mode demo)', () => {
   );
 
   it('kartu stok berisi riwayat dengan sisa berjalan (R-A)', async () => {
-    const { baris } = await service.build('kartu-stok', { item: 'TPG-01' });
+    const { baris } = await service.build('kartu-stok', { item: 'BHN-01' });
     expect(baris.map((b) => b.sisa)).toEqual([50, 37.5, 27.5, 17.5]);
   });
 
   it('kartu stok per periode diawali saldo awal', async () => {
     const { baris } = await service.build('kartu-stok', {
-      item: 'TPG-01',
+      item: 'BHN-01',
       from: '2026-11-01',
       to: '2026-11-10',
     });
@@ -29,8 +29,8 @@ describe('ReportsService (mode demo)', () => {
   it('ketertelusuran menampilkan lot bahan (D-09)', async () => {
     const j = await service.jejak('CKJ-261015-01');
     expect(
-      j.material.find((m) => m.kode_material === 'TPG-01')?.lot?.no_lot,
-    ).toBe('LOT-TPG-01');
+      j.material.find((m) => m.kode_material === 'BHN-01')?.lot?.no_lot,
+    ).toBe('LOT-BHN-01');
     expect(j.material.find((m) => m.jenis === 'kemasan')?.lot).toBeNull();
   });
 
