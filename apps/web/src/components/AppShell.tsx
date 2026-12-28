@@ -185,12 +185,14 @@ function AppShellContent({
 
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
+  const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
   const [notifications, setNotifications] = useState<InAppNotification[]>([]);
   const [readNotifIds, setReadNotifIds] = useState<string[]>([]);
   const [notifLoading, setNotifLoading] = useState(false);
   const [notifError, setNotifError] = useState<string | null>(null);
   const popoverRef = useRef<HTMLDivElement>(null);
+  const mobileSearchInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     try {
@@ -289,7 +291,18 @@ function AppShellContent({
 
   useEffect(() => {
     setSidebarOpen(false);
+    setMobileSearchOpen(false);
   }, [pathname]);
+
+  useEffect(() => {
+    if (!mobileSearchOpen) return;
+    mobileSearchInputRef.current?.focus();
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMobileSearchOpen(false);
+    };
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, [mobileSearchOpen]);
 
   useEffect(() => {
     if (!notifOpen) return;
@@ -315,33 +328,47 @@ function AppShellContent({
   function handleSearchSubmit(e: React.FormEvent) {
     e.preventDefault();
     const q = searchQuery.trim();
+    setMobileSearchOpen(false);
     if (!q) {
       router.push('/batches');
       return;
     }
     const upper = q.toUpperCase();
+    const lower = q.toLowerCase();
     if (upper.startsWith('CKJ-')) {
       router.push(`/batches/${encodeURIComponent(upper)}`);
       return;
     }
+    if (lower.includes('bahan')) {
+      router.push('/bahan-baku');
+      return;
+    }
+    if (lower.includes('kemasan') || lower.includes('label')) {
+      router.push('/kemasan-label');
+      return;
+    }
     if (
-      q.toLowerCase().includes('produk') &&
+      lower.includes('produk') &&
       user &&
       PRODUCTION_ROLES.includes(user.peran)
     ) {
       router.push('/produk');
       return;
     }
-    if (q.toLowerCase().includes('perlengkapan')) {
+    if (lower.includes('perlengkapan')) {
       router.push('/perlengkapan');
       return;
     }
     if (
-      q.toLowerCase().includes('laporan') &&
+      lower.includes('laporan') &&
       user &&
       REPORT_ROLES.includes(user.peran)
     ) {
       router.push('/laporan');
+      return;
+    }
+    if (lower.includes('akun') && user?.peran === 'ADMIN') {
+      router.push('/akun');
       return;
     }
     router.push('/batches');
@@ -375,8 +402,8 @@ function AppShellContent({
       >
         <div className="flex flex-col overflow-y-auto">
           {/* Brand iCare BRMP + Logo Kementerian Pertanian RI */}
-          <div className="flex items-center justify-between gap-2 px-5 py-4">
-            <Link href="/" className="flex min-w-0 items-center gap-3 py-1">
+          <div className="flex items-center justify-between gap-2 px-4 py-4">
+            <Link href="/" className="flex min-w-0 items-center gap-2.5 py-1">
               <Image
                 src="/images/logo-kementan.svg"
                 alt="Logo Kementerian Pertanian Republik Indonesia"
@@ -384,11 +411,11 @@ function AppShellContent({
                 height={38}
                 className="h-9 w-9 shrink-0 object-contain"
               />
-              <span className="min-w-0">
-                <span className="block truncate text-[17px] font-bold tracking-tight text-[#1D1D1F]">
+              <span className="min-w-0 leading-tight">
+                <span className="block text-[17px] font-bold tracking-tight text-[#1D1D1F]">
                   iCare BRMP
                 </span>
-                <span className="block truncate text-[14px] text-[#6E6E73]">
+                <span className="block text-[12.5px] leading-snug text-[#6E6E73]">
                   Kementerian Pertanian RI
                 </span>
               </span>
@@ -474,44 +501,90 @@ function AppShellContent({
       <div className="flex min-h-screen flex-col lg:pl-64">
         {/* Topbar */}
         <header className="sticky top-0 z-30 border-b border-zinc-200/70 bg-white/95 backdrop-blur-xs">
-          <div className="mx-auto flex max-w-[1600px] items-center justify-between gap-3 px-4 py-3 sm:px-6">
-            <div className="flex min-w-0 flex-1 items-center gap-3">
+          <div className="mx-auto flex max-w-[1600px] items-center justify-between gap-2 px-3 py-2.5 sm:gap-3 sm:px-6 sm:py-3">
+            <div className="flex min-w-0 flex-1 items-center gap-2.5 sm:gap-3">
               <button
                 type="button"
                 onClick={() => setSidebarOpen(true)}
                 aria-label="Buka menu navigasi"
-                className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-50 lg:hidden"
+                className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-50 sm:h-11 sm:w-11 lg:hidden"
               >
                 <Menu className="h-5 w-5" aria-hidden="true" />
               </button>
 
-              {!['/bahan-baku', '/kemasan-label'].includes(pathname) && (
-                <form
-                  onSubmit={handleSearchSubmit}
-                  className="relative hidden w-full max-w-sm sm:block"
-                >
-                  <Search
-                    className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400"
-                    aria-hidden="true"
-                  />
-                  <input
-                    type="search"
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder="Cari kode batch (mis. CKJ-261116-01)..."
-                    aria-label="Cari kode batch"
-                    className="min-h-[44px] w-full rounded-full border border-zinc-200/80 bg-[#F4F6F5] pl-10 pr-4 text-[16px] text-zinc-900 placeholder:text-zinc-500 focus:border-emerald-600 focus:bg-white focus:outline-none"
-                  />
-                </form>
-              )}
+              {/* Brand iCare BRMP di header untuk HP & layar kecil (sidebar tersembunyi) */}
+              <Link
+                href="/"
+                className="flex min-w-0 items-center gap-2 sm:shrink-0 sm:gap-2.5 lg:hidden"
+              >
+                <Image
+                  src="/images/logo-kementan.svg"
+                  alt="Logo Kementerian Pertanian Republik Indonesia"
+                  width={36}
+                  height={36}
+                  className="h-8 w-8 shrink-0 object-contain sm:h-9 sm:w-9"
+                />
+                <span className="min-w-0 leading-tight">
+                  <span className="block text-[15px] font-bold tracking-tight text-[#1D1D1F] sm:text-[17px]">
+                    iCare BRMP
+                  </span>
+                  <span className="block text-[10.5px] leading-snug text-[#6E6E73] sm:text-[12.5px]">
+                    Kementerian Pertanian RI
+                  </span>
+                </span>
+              </Link>
+
+              <form
+                onSubmit={handleSearchSubmit}
+                className={`relative hidden min-w-0 flex-1 max-w-sm sm:block ${
+                  ['/bahan-baku', '/kemasan-label'].includes(pathname)
+                    ? 'lg:hidden'
+                    : ''
+                }`}
+              >
+                <Search
+                  className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400"
+                  aria-hidden="true"
+                />
+                <input
+                  type="search"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Cari kode batch (mis. CKJ-261116-01)..."
+                  aria-label="Cari kode batch"
+                  className="min-h-[44px] w-full rounded-full border border-zinc-200/80 bg-[#F4F6F5] pl-10 pr-4 text-[16px] text-zinc-900 placeholder:text-zinc-500 focus:border-emerald-600 focus:bg-white focus:outline-none"
+                />
+              </form>
             </div>
 
-            <div className="flex items-center gap-2 sm:gap-3">
+            <div className="flex shrink-0 items-center gap-1.5 sm:gap-3">
               {modeBadge === 'demo' && (
-                <span className="hidden rounded-full border border-amber-200 bg-amber-50 px-3 py-1 text-[14px] font-medium text-amber-800 sm:inline-flex">
+                <span className="hidden rounded-full border border-amber-200 bg-amber-50 px-3 py-1 text-[14px] font-medium text-amber-800 md:inline-flex">
                   Data contoh
                 </span>
               )}
+
+              {/* Tombol Cari khusus HP (< sm) */}
+              <button
+                type="button"
+                onClick={() => {
+                  setNotifOpen(false);
+                  setMobileSearchOpen((prev) => !prev);
+                }}
+                aria-expanded={mobileSearchOpen}
+                aria-label={mobileSearchOpen ? 'Tutup pencarian' : 'Buka pencarian'}
+                className={`inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full border transition sm:hidden ${
+                  mobileSearchOpen
+                    ? 'border-[#155E3E] bg-emerald-50 text-[#155E3E]'
+                    : 'border-zinc-200 bg-white text-zinc-700 hover:bg-emerald-50 hover:text-emerald-800'
+                }`}
+              >
+                {mobileSearchOpen ? (
+                  <X className="h-5 w-5" aria-hidden="true" />
+                ) : (
+                  <Search className="h-5 w-5" aria-hidden="true" />
+                )}
+              </button>
 
               {/* Tombol Notifikasi */}
               <div className="relative" ref={popoverRef}>
@@ -519,6 +592,7 @@ function AppShellContent({
                   type="button"
                   onClick={() => {
                     const next = !notifOpen;
+                    if (next) setMobileSearchOpen(false);
                     setNotifOpen(next);
                     if (next) void loadNotifications();
                   }}
@@ -528,7 +602,7 @@ function AppShellContent({
                       ? `Notifikasi (${unreadCount} belum dibaca)`
                       : 'Notifikasi'
                   }
-                  className="relative inline-flex h-11 w-11 items-center justify-center rounded-full border border-zinc-200 bg-white text-zinc-700 transition hover:bg-emerald-50 hover:text-emerald-800"
+                  className="relative inline-flex h-10 w-10 items-center justify-center rounded-full border border-zinc-200 bg-white text-zinc-700 transition hover:bg-emerald-50 hover:text-emerald-800 sm:h-11 sm:w-11"
                 >
                   <Bell className="h-5 w-5" aria-hidden="true" />
                   {unreadCount > 0 && (
@@ -647,7 +721,7 @@ function AppShellContent({
 
               {/* Profil pengguna aktif & peran */}
               {user && (
-                <div className="hidden items-center gap-2.5 rounded-full border border-zinc-200/80 bg-[#F4F6F5] py-1 pl-1.5 pr-3 sm:flex">
+                <div className="hidden items-center gap-2.5 rounded-full border border-zinc-200/80 bg-[#F4F6F5] py-1 pl-1.5 pr-3 md:flex">
                   <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#155E3E] text-[13px] font-bold text-white">
                     {getInitials(user.nama)}
                   </span>
@@ -670,13 +744,45 @@ function AppShellContent({
                 disabled={logoutMutation.isPending}
                 onClick={handleLogout}
                 aria-label="Keluar dari akun"
-                className="px-3 sm:px-4"
+                className="h-10 min-h-0 w-10 p-0 sm:h-auto sm:min-h-[44px] sm:w-auto sm:px-4"
               >
                 <LogOut className="h-4 w-4" aria-hidden="true" />
                 <span className="hidden sm:inline">Keluar</span>
               </Button>
             </div>
           </div>
+
+          {/* Bar pencarian mobile yang terbuka saat tombol Cari diklik */}
+          {mobileSearchOpen && (
+            <div className="border-t border-zinc-200/70 bg-white px-3 py-2.5 sm:hidden">
+              <form
+                onSubmit={handleSearchSubmit}
+                className="flex items-center gap-2"
+              >
+                <div className="relative flex-1">
+                  <Search
+                    className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400"
+                    aria-hidden="true"
+                  />
+                  <input
+                    ref={mobileSearchInputRef}
+                    type="search"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder="Cari kode batch (mis. CKJ-261116-01)..."
+                    aria-label="Cari kode batch"
+                    className="min-h-[42px] w-full rounded-full border border-zinc-200/80 bg-[#F4F6F5] pl-10 pr-4 text-[15px] text-zinc-900 placeholder:text-zinc-500 focus:border-emerald-600 focus:bg-white focus:outline-none"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  className="min-h-[42px] shrink-0 rounded-full bg-[#155E3E] px-4 text-[14px] font-semibold text-white transition hover:bg-[#114A31]"
+                >
+                  Cari
+                </button>
+              </form>
+            </div>
+          )}
         </header>
 
         {/* Konten halaman */}

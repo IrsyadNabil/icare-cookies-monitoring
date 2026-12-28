@@ -717,7 +717,9 @@ export default function PerlengkapanPage() {
                           <button
                             type="button"
                             onClick={() => openPenyesuaianModal(item)}
-                            className="min-h-[44px] cursor-pointer rounded-xl border border-zinc-200 bg-white px-3 text-sm font-semibold text-zinc-900 transition hover:bg-zinc-50 active:bg-zinc-100"
+                            className={`min-h-[44px] cursor-pointer rounded-xl border border-zinc-200 bg-white px-3 text-sm font-semibold text-zinc-900 transition hover:bg-zinc-50 active:bg-zinc-100 ${
+                              !canManageMaster ? 'col-span-2' : ''
+                            }`}
                           >
                             Edit Stok
                           </button>
@@ -733,8 +735,8 @@ export default function PerlengkapanPage() {
                             </button>
                             <button
                               type="button"
-                              onClick={() => void handleDeleteMaster(item)}
-                              className="min-h-[44px] rounded-lg border border-red-200 bg-white px-4 text-[14px] font-medium text-red-700 hover:bg-red-50"
+                              onClick={() => handleDeleteMaster(item)}
+                              className="col-span-2 min-h-[44px] w-full cursor-pointer rounded-xl border border-red-200 bg-white px-4 text-sm font-semibold text-red-700 transition hover:bg-red-50 active:bg-red-100"
                             >
                               Hapus
                             </button>
