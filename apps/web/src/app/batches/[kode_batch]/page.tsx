@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useParams } from 'next/navigation';
 import { Plus, X } from 'lucide-react';
+import { useKonfirmasi } from '@/components/Konfirmasi';
 import { AppShell } from '@/components/AppShell';
 import { ConfirmDeleteDialog } from '@/components/ConfirmDeleteDialog';
 import { StatusBadge } from '@/components/StatusBadge';
@@ -145,6 +146,8 @@ export default function BatchDetailPage() {
     }
   };
 
+  const { konfirmasi, dialogKonfirmasi } = useKonfirmasi();
+
   async function handleAddMaterialSubmit(e: FormEvent) {
     e.preventDefault();
     setMatError(null);
@@ -162,6 +165,17 @@ export default function BatchDetailPage() {
       setMatError('Jumlah rusak tidak boleh negatif.');
       return;
     }
+
+    const setuju = await konfirmasi({
+      judul: 'Simpan pemakaian material?',
+      rincian: [
+        ['Batch', kodeBatch],
+        ['Material', materialOptions.find((o) => o.kode === matKode)?.nama ?? matKode],
+        ['Jumlah terpakai', formatNumberId(terpakaiNum)],
+        ['Jumlah rusak', formatNumberId(rusakNum)],
+      ],
+    });
+    if (!setuju) return;
 
     setMatSaving(true);
     try {
@@ -197,6 +211,15 @@ export default function BatchDetailPage() {
 
   async function handleSaveHasil(e: FormEvent) {
     e.preventDefault();
+    const setuju = await konfirmasi({
+      judul: 'Simpan perubahan hasil produksi?',
+      rincian: [
+        ['Batch', kodeBatch],
+        ['Jumlah diproduksi', `${Number(jumlahDiproduksi)} pcs`],
+        ['Jumlah reject', `${Number(jumlahReject || 0)} pcs`],
+      ],
+    });
+    if (!setuju) return;
     setSaving(true);
     setSaveMessage(null);
     setSaveError(null);
@@ -695,6 +718,8 @@ export default function BatchDetailPage() {
           </>
         )}
       </div>
+
+      {dialogKonfirmasi}
 
       <ConfirmDeleteDialog
         open={confirmDeleteOpen}

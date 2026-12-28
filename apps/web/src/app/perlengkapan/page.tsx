@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { Search, Trash2, X } from 'lucide-react';
+import { useKonfirmasi } from '@/components/Konfirmasi';
 import { AppShell } from '@/components/AppShell';
 import { ConfirmDeleteDialog } from '@/components/ConfirmDeleteDialog';
 import { ShowMoreControl } from '@/components/ShowMoreControl';
@@ -214,6 +215,7 @@ export default function PerlengkapanPage() {
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
 
+  const { konfirmasi, dialogKonfirmasi } = useKonfirmasi();
   const todayIso = getTodayJakartaIso();
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
@@ -349,6 +351,16 @@ export default function PerlengkapanPage() {
       return;
     }
 
+    const setuju = await konfirmasi({
+      judul: 'Simpan perlengkapan masuk?',
+      rincian: [
+        ['Perlengkapan', selectedItem?.nama_perlengkapan ?? masukKode],
+        ['Tanggal', masukTanggal],
+        ['Jumlah masuk', `${formatNumberId(jumlahNum)} ${satuan}`],
+      ],
+    });
+    if (!setuju) return;
+
     setSubmitting(true);
     try {
       await createPerlengkapanMasuk({
@@ -391,6 +403,16 @@ export default function PerlengkapanPage() {
       setFormError('Alasan perubahan stok wajib diisi.');
       return;
     }
+
+    const setuju = await konfirmasi({
+      judul: 'Simpan perubahan stok?',
+      rincian: [
+        ['Perlengkapan', targetItem.nama_perlengkapan],
+        ['Selisih', `${selisihNum > 0 ? '+' : ''}${formatNumberId(selisihNum)} ${satuan}`],
+        ['Alasan', opnameAlasan.trim()],
+      ],
+    });
+    if (!setuju) return;
 
     setSubmitting(true);
     try {
@@ -1697,6 +1719,8 @@ export default function PerlengkapanPage() {
           </div>
         </div>
       )}
+
+      {dialogKonfirmasi}
 
       <ConfirmDeleteDialog
         open={Boolean(deleteTarget)}

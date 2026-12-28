@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import { StatusBadge } from '@/components/StatusBadge';
 import { formatNumberId } from '@/features/bahan-baku/rules';
@@ -58,6 +58,7 @@ export default function Riwayat({
   const [tahapHapus, setTahapHapus] = useState<0 | 1>(0);
   const [pesanGagal, setPesanGagal] = useState('');
   const [proses, setProses] = useState(false);
+  const kunci = useRef(false);
   const path = `/master/${item.jenis}/${encodeURIComponent(item.kode)}`;
 
   const [daftar, setDaftar] = useState<Catatan[] | null>(null);
@@ -95,6 +96,8 @@ export default function Riwayat({
   }, [onClose]);
 
   async function kirim(method: 'PATCH' | 'DELETE', data: object, pesan: string) {
+    if (kunci.current) return;
+    kunci.current = true;
     setProses(true);
     setPesanGagal('');
     try {
@@ -104,6 +107,7 @@ export default function Riwayat({
       setPesanGagal((e as Error).message);
       setTahapHapus(0);
       setProses(false);
+      kunci.current = false;
     }
   }
 
@@ -246,7 +250,7 @@ export default function Riwayat({
                   Batal
                 </button>
                 <button type="submit" disabled={proses} className={tombolHijau}>
-                  Simpan
+                  {proses ? 'Menyimpan...' : 'Simpan'}
                 </button>
               </div>
             </form>

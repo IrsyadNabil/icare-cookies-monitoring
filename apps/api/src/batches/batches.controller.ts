@@ -42,6 +42,12 @@ export class BatchesController {
     );
   }
 
+  // Harus di atas ':kode_batch' supaya tidak dianggap kode batch
+  @Get('kode-berikutnya')
+  previewKodeBatch(@Query('tanggal') tanggal?: string) {
+    return this.batchesService.previewKodeBatch(tanggal);
+  }
+
   @Get(':kode_batch')
   findOne(
     @Param('kode_batch') kodeBatch: string,

@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { X } from 'lucide-react';
+import { useKonfirmasi } from '@/components/Konfirmasi';
 import {
   formatNumberId,
   parseLocaleNumber,
@@ -39,6 +40,7 @@ export function PenyesuaianStokModal({
   const [selisihStr, setSelisihStr] = useState('');
   const [alasan, setAlasan] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const { konfirmasi, dialogKonfirmasi } = useKonfirmasi();
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -103,6 +105,17 @@ export function PenyesuaianStokModal({
       setError('Alasan penyesuaian wajib diisi (aturan A-05 & R-10).');
       return;
     }
+
+    const setuju = await konfirmasi({
+      judul: 'Simpan hasil hitung ulang?',
+      rincian: [
+        ['Bahan', selectedRow?.nama_bahan ?? kodeBahan],
+        ['Selisih', `${roundedSelisih > 0 ? '+' : ''}${formatNumberId(roundedSelisih)} ${satuan}`],
+        ['Sisa setelah disimpan', `${formatNumberId(check.nextBalance)} ${satuan}`],
+        ['Alasan', alasan.trim()],
+      ],
+    });
+    if (!setuju) return;
 
     setSubmitting(true);
     try {
@@ -175,6 +188,7 @@ export function PenyesuaianStokModal({
           </button>
         </form>
       </div>
+      {dialogKonfirmasi}
     </div>
   );
 }

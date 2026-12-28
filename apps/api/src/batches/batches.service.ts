@@ -579,6 +579,22 @@ export class BatchesService {
     }
   }
 
+  /**
+   * Perkiraan kode untuk ditampilkan di form. Kode final tetap ditentukan saat
+   * menyimpan, karena orang lain bisa menyimpan batch lebih dulu.
+   */
+  async previewKodeBatch(tanggal?: string) {
+    const date = new Date(`${tanggal}T00:00:00Z`);
+    if (
+      !/^\d{4}-\d{2}-\d{2}$/.test(tanggal ?? '') ||
+      Number.isNaN(date.getTime()) ||
+      date.toISOString().slice(0, 10) !== tanggal
+    ) {
+      throw new BadRequestException('Tanggal harus berformat YYYY-MM-DD.');
+    }
+    return { kode_batch: await this.generateNextKodeBatch(date, this.prisma) };
+  }
+
   private async generateNextKodeBatch(
     tanggalProduksi: Date,
     tx: Prisma.TransactionClient,
@@ -591,16 +607,13 @@ export class BatchesService {
         },
       },
       select: { kode_batch: true },
-      orderBy: { kode_batch: 'desc' },
-      take: 1,
     });
 
-    if (existing.length === 0) {
-      return formatKodeBatch(tanggalProduksi, 1);
-    }
-
-    const lastSuffix = Number(existing[0].kode_batch.slice(prefix.length));
-    const nextNumber = Number.isFinite(lastSuffix) ? lastSuffix + 1 : 1;
-    return formatKodeBatch(tanggalProduksi, nextNumber);
+    // Dibandingkan sebagai angka: urutan teks menganggap "-100" lebih kecil dari "-99"
+    const lastNumber = existing.reduce((max, row) => {
+      const suffix = Number(row.kode_batch.slice(prefix.length));
+      return Number.isInteger(suffix) && suffix > max ? suffix : max;
+    }, 0);
+    return formatKodeBatch(tanggalProduksi, lastNumber + 1);
   }
 }
