@@ -183,6 +183,7 @@ export class BahanBakuService {
       nama_bahan: string;
       satuan: string;
       stok_minimum: number;
+      deleted_at?: Date | string | null;
     }>;
     masukList: BahanMasukRecord[];
     pemakaianList: Array<{
@@ -266,6 +267,7 @@ export class BahanBakuService {
         nama_bahan: m.nama_bahan,
         satuan: m.satuan,
         stok_minimum: Number(m.stok_minimum),
+        deleted_at: m.deleted_at,
       })),
       masukList: masukRows.map((r) => ({
         id: r.id,
@@ -310,7 +312,8 @@ export class BahanBakuService {
     warningDays: number,
     referenceDate: string,
   ): Array<BahanMonitoringItem & { fefo_lots: FefoLotAllocation[] }> {
-    return raw.masters.map((m) => {
+    // Bahan yang sudah dihapus (soft delete) tidak ikut ditampilkan
+    return raw.masters.filter((m) => !m.deleted_at).map((m) => {
       const masukRows = raw.masukList.filter(
         (r) => r.kode_bahan === m.kode_bahan,
       );
@@ -391,6 +394,26 @@ export class BahanBakuService {
         fefo_lots: fefoLots,
       };
     });
+  }
+
+  // Kalau kode BHN- milik bahan yang sudah dihapus, pakai nomor berikutnya
+  private pilihKodeBaru(
+    usulan: string,
+    semua: Array<{ kode_bahan: string; deleted_at?: Date | string | null }>,
+  ): string {
+    const lama = semua.find((m) => m.kode_bahan === usulan);
+    if (!lama) return usulan;
+    if (!lama.deleted_at || !usulan.startsWith('BHN-')) {
+      throw new ConflictException(`Kode bahan ${usulan} sudah terdaftar.`);
+    }
+    const nomor =
+      Math.max(
+        0,
+        ...semua
+          .filter((m) => m.kode_bahan.startsWith('BHN-'))
+          .map((m) => Number(m.kode_bahan.slice(4)) || 0),
+      ) + 1;
+    return `BHN-${String(nomor).padStart(2, '0')}`;
   }
 
   private recordDemoLog(
@@ -521,6 +544,7 @@ export class BahanBakuService {
       return this.demo.masterBahan;
     }
     const rows = await this.prisma.masterBahan.findMany({
+      where: { deleted_at: null },
       orderBy: { kode_bahan: 'asc' },
     });
     return rows.map((r) => ({
@@ -569,17 +593,16 @@ export class BahanBakuService {
       return created;
     }
 
-    const existing = await this.prisma.masterBahan.findUnique({
-      where: { kode_bahan: kode },
+    // Ambil semua, termasuk yang sudah dihapus, karena kodenya tidak boleh dipakai lagi
+    const semua = await this.prisma.masterBahan.findMany({
+      select: { kode_bahan: true, deleted_at: true },
     });
-    if (existing) {
-      throw new ConflictException(`Kode bahan ${kode} sudah terdaftar.`);
-    }
+    const kodeBaru = this.pilihKodeBaru(kode, semua);
 
     const created = await this.prisma.$transaction(async (tx) => {
       const row = await tx.masterBahan.create({
         data: {
-          kode_bahan: kode,
+          kode_bahan: kodeBaru,
           nama_bahan: nama,
           satuan,
           stok_minimum: this.round2(stokMin),
@@ -590,7 +613,7 @@ export class BahanBakuService {
           pengguna: dicatatOleh,
           aksi: 'TAMBAH_MASTER_BAHAN',
           data_baru: {
-            kode_bahan: kode,
+            kode_bahan: kodeBaru,
             nama_bahan: nama,
             satuan,
             stok_minimum: this.round2(stokMin),
@@ -645,7 +668,7 @@ export class BahanBakuService {
     const existing = await this.prisma.masterBahan.findUnique({
       where: { kode_bahan: kode },
     });
-    if (!existing) {
+    if (!existing || existing.deleted_at) {
       throw new NotFoundException(`Bahan baku ${kode} tidak ditemukan.`);
     }
 
@@ -690,6 +713,7 @@ export class BahanBakuService {
     };
   }
 
+  // Soft delete: bahan disembunyikan, riwayat stok dan pemakaiannya tetap tersimpan
   async deleteMaster(kodeRaw: string, dicatatOleh = 1) {
     const kode = kodeRaw.trim().toUpperCase();
 
@@ -728,45 +752,30 @@ export class BahanBakuService {
       return { kode_bahan: kode, deleted: true };
     }
 
-    return this.prisma.$transaction(
-      async (tx) => {
-        const existing = await tx.masterBahan.findUnique({
-          where: { kode_bahan: kode },
-        });
-        if (!existing) {
-          throw new NotFoundException(`Bahan baku ${kode} tidak ditemukan.`);
-        }
+    const existing = await this.prisma.masterBahan.findUnique({
+      where: { kode_bahan: kode },
+    });
+    if (!existing || existing.deleted_at) {
+      throw new NotFoundException(`Bahan baku ${kode} tidak ditemukan.`);
+    }
 
-        const [masuk, pemakaian, penyesuaian] = await Promise.all([
-          tx.bahanMasuk.count({ where: { kode_bahan: kode } }),
-          tx.pemakaianMaterialBatch.count({
-            where: { jenis: JenisMaterial.bahan, kode_material: kode },
-          }),
-          tx.penyesuaianStok.count({
-            where: { jenis_item: JenisMaterial.bahan, kode_item: kode },
-          }),
-        ]);
-        if (masuk + pemakaian + penyesuaian > 0) {
-          throw new ConflictException(
-            `Master bahan ${kode} tidak dapat dihapus karena masih memiliki riwayat stok atau pemakaian.`,
-          );
-        }
-
-        await tx.masterBahan.delete({ where: { kode_bahan: kode } });
-        await tx.logAktivitas.create({
-          data: {
-            pengguna: dicatatOleh,
-            aksi: 'HAPUS_MASTER_BAHAN',
-            data_lama: {
-              kode_bahan: existing.kode_bahan,
-              nama_bahan: existing.nama_bahan,
-            },
+    await this.prisma.$transaction(async (tx) => {
+      await tx.masterBahan.update({
+        where: { kode_bahan: kode },
+        data: { deleted_at: new Date(), deleted_by: dicatatOleh },
+      });
+      await tx.logAktivitas.create({
+        data: {
+          pengguna: dicatatOleh,
+          aksi: 'HAPUS_MASTER_BAHAN',
+          data_lama: {
+            kode_bahan: existing.kode_bahan,
+            nama_bahan: existing.nama_bahan,
           },
-        });
-        return { kode_bahan: kode, deleted: true };
-      },
-      { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
-    );
+        },
+      });
+    });
+    return { kode_bahan: kode, deleted: true };
   }
 
   /**
@@ -886,7 +895,7 @@ export class BahanBakuService {
     const master = await this.prisma.masterBahan.findUnique({
       where: { kode_bahan: kode },
     });
-    if (!master) {
+    if (!master || master.deleted_at) {
       throw new NotFoundException(`Bahan baku ${kode} tidak ditemukan.`);
     }
 

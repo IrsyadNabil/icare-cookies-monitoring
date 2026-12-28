@@ -1,8 +1,8 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Clock, X } from 'lucide-react';
-import { formatDateTimeId } from '@/features/bahan-baku/rules';
+import { X } from 'lucide-react';
+import { formatNumberId } from '@/features/bahan-baku/rules';
 import { ambilData, kirimData } from './api';
 
 interface Catatan {
@@ -16,6 +16,17 @@ interface Catatan {
   oleh: string | null;
   peran: string | null;
 }
+
+type Saring = 'semua' | 'masuk' | 'produksi' | 'hitung';
+
+const GAYA = {
+  masuk: 'bg-[#E8F5F0] text-[#075B46]',
+  produksi: 'bg-[#E8EEF9] text-[#1E429F]',
+  hitung: 'bg-[#FEF3C7] text-[#92400E]',
+};
+
+const tipeCatatan = (c: Catatan): Exclude<Saring, 'semua'> =>
+  c.record_type === 'masuk' ? 'masuk' : c.record_type === 'penyesuaian' ? 'hitung' : 'produksi';
 
 interface Props {
   item: { kode: string; nama: string; jenis: string; satuan: string; sisa: number; ukuran?: string; stok_minimum: number };
@@ -47,6 +58,7 @@ export default function Riwayat({
 
   const [daftar, setDaftar] = useState<Catatan[] | null>(null);
   const [error, setError] = useState('');
+  const [saring, setSaring] = useState<Saring>('semua');
 
   useEffect(() => {
     ambilData<Catatan[]>(`/history/${item.jenis}/${encodeURIComponent(item.kode)}`)
@@ -99,6 +111,29 @@ export default function Riwayat({
 
   const kapital = (teks: string) => teks.charAt(0) + teks.slice(1).toLowerCase();
 
+  const angka = (n: number) => `${formatNumberId(n)} ${item.satuan}`;
+  const tersaring = (daftar ?? []).filter((c) => saring === 'semua' || tipeCatatan(c) === saring);
+
+  // Rincian di bawah angka, isinya beda untuk tiap jenis catatan
+  function rincian(c: Catatan): [string, string | null | undefined][] {
+    const oleh = c.oleh ?? (c.peran ? kapital(c.peran) : null);
+    const tipe = tipeCatatan(c);
+    if (tipe === 'produksi') {
+      // Keterangan dari server berbentuk "KODE-BATCH (rusak 2)"
+      const cocok = c.keterangan.match(/^(.*) \(rusak ([\d.]+)\)$/);
+      const rusak = Number(cocok?.[2] ?? 0);
+      return [
+        ['Batch', cocok?.[1] ?? c.keterangan],
+        ['Dipakai', angka(-c.jumlah - rusak)],
+        ['Rusak', angka(rusak)],
+      ];
+    }
+    return [
+      ['Dicatat oleh', oleh],
+      [tipe === 'hitung' ? 'Alasan' : 'Catatan', c.keterangan],
+    ];
+  }
+
   function batalEdit() {
     setEdit(false);
     setTahapHapus(0);
@@ -119,11 +154,11 @@ export default function Riwayat({
         role="dialog"
         aria-modal="true"
         aria-labelledby="judul-detail-barang"
-        className="flex max-h-[90vh] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-[#E2E6E3] bg-white shadow-xl"
+        className="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-[#E2E6E3] bg-white shadow-xl"
       >
         <div className="flex items-center justify-between gap-4 border-b border-[#B8C2BC] px-6 py-4">
           <h2 id="judul-detail-barang" className="jj-headline text-[20px] font-bold text-[#191C1A]">
-            Detail {item.jenis === 'kemasan' ? 'Kemasan' : 'Label'}
+            Riwayat {item.jenis === 'kemasan' ? 'Kemasan' : 'Label'}
           </h2>
           <button
             type="button"
@@ -144,7 +179,7 @@ export default function Riwayat({
 
           <div className="mb-4 flex items-center justify-between gap-3">
             <p className="text-lg">
-              Sisa <strong className="text-2xl tabular-nums">{item.sisa}</strong> {item.satuan}
+              Sisa <strong className="text-2xl tabular-nums">{formatNumberId(item.sisa)}</strong> {item.satuan}
             </p>
             <span className={`rounded-full px-3 py-1 text-sm font-semibold ${warnaStatus}`}>{status}</span>
           </div>
@@ -195,8 +230,10 @@ export default function Riwayat({
               <dl className="divide-y divide-[#E2E6E3] rounded-xl border border-[#CBD4CF] bg-white px-4 text-base">
                 {[
                   ['Nama', item.nama],
+                  ['Kode', item.kode],
+                  ['Satuan', item.satuan],
                   ...(item.jenis === 'label' ? [['Ukuran', item.ukuran ?? '-']] : []),
-                  ['Stok minimum', `${item.stok_minimum} ${item.satuan}`],
+                  ['Stok minimum', angka(item.stok_minimum)],
                 ].map(([judul, isi]) => (
                   <div key={judul} className="flex justify-between gap-4 py-2.5">
                     <dt className="text-[#4F5B54]">{judul}</dt>
@@ -257,41 +294,65 @@ export default function Riwayat({
           )}
 
           <h3 className="mb-2 mt-6 text-base font-bold text-[#191C1A]">Riwayat Stok</h3>
-          {error || !daftar || daftar.length === 0 ? (
+          <div className="mb-3 flex flex-wrap gap-2">
+            {(
+              [
+                ['semua', 'Semua'],
+                ['masuk', 'Stok Masuk'],
+                ['produksi', 'Produksi'],
+                ['hitung', 'Hitung Ulang'],
+              ] as const
+            ).map(([key, teks]) => (
+              <button
+                key={key}
+                type="button"
+                aria-pressed={saring === key}
+                onClick={() => setSaring(key)}
+                className={`rounded-xl border px-3 py-2 text-base font-medium ${
+                  saring === key ? 'border-[#075B46] bg-[#075B46] text-white' : 'border-[#E1E8E4] bg-white text-[#556B65]'
+                }`}
+              >
+                {teks}
+              </button>
+            ))}
+          </div>
+
+          {error || !daftar || tersaring.length === 0 ? (
             <p className="text-center text-base text-[#4F5B54]">
               {error || (!daftar ? 'Memuat...' : 'Belum ada riwayat.')}
             </p>
           ) : (
-            <ul className="divide-y divide-[#9AA8A0] overflow-hidden rounded-xl border border-[#9AA8A0] bg-[#EEF0EF] shadow-md">
-              {daftar.map((c, index) => (
-                <li key={index} className="px-4 py-2">
-                  <div className="flex flex-wrap justify-between gap-x-3">
-                    <span className="text-base font-semibold">{c.jenis}</span>
-                    <span className="text-sm tabular-nums text-[#37413B]">{formatWaktu(c)}</span>
-                  </div>
-                  <p className="text-sm text-[#37413B]">
-                    <strong className={`text-base ${c.jumlah < 0 ? 'text-red-600' : 'text-[#075B46]'}`}>
+            <ul className="max-h-[360px] space-y-3 overflow-y-auto rounded-xl bg-[#F5F7F5] p-3">
+              {tersaring.map((c, index) => {
+                const tipe = tipeCatatan(c);
+                return (
+                  <li
+                    key={c.id !== undefined ? `${tipe}-${c.id}` : `${tipe}-${index}`}
+                    className="rounded-xl border border-[#D5DDD8] bg-white p-4 shadow-sm"
+                  >
+                    <div className="flex items-center justify-between gap-3">
+                      <span className={`rounded-full px-3 py-1 text-sm font-bold ${GAYA[tipe]}`}>
+                        {tipe === 'masuk' ? 'Stok Masuk' : tipe === 'hitung' ? 'Hitung Ulang' : 'Produksi'}
+                      </span>
+                      <span className="text-base text-[#4F5B54]">{formatWaktu(c)}</span>
+                    </div>
+                    <p className={`mt-2 text-2xl font-bold tabular-nums ${c.jumlah < 0 ? 'text-red-600' : 'text-[#075B46]'}`}>
                       {c.jumlah > 0 ? '+' : ''}
-                      {c.jumlah} {item.satuan}
-                    </strong>
-                    {(c.oleh || c.peran) && ` · oleh ${c.oleh ?? kapital(c.peran!)}`}
-                  </p>
-                  {canDeleteRecords && c.id !== undefined && c.record_type && (
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        if (!window.confirm('Hapus catatan ini?')) return;
-                        const gagal = await onDeleteRecord(c.record_type!, c.id!);
-                        if (gagal) setPesanGagal(gagal);
-                        else onChanged('Catatan berhasil dihapus.');
-                      }}
-                      className="mt-1 min-h-[40px] rounded-lg border border-red-200 px-3 text-sm font-semibold text-red-700 hover:bg-red-50"
-                    >
-                      Hapus catatan
-                    </button>
-                  )}
-                </li>
-              ))}
+                      {angka(c.jumlah)}
+                    </p>
+                    <dl className="mt-3 grid grid-cols-1 gap-x-6 gap-y-3 border-t border-[#E2E6E3] pt-3 sm:grid-cols-2">
+                      {rincian(c)
+                        .filter(([, isi]) => isi)
+                        .map(([judul, isi]) => (
+                          <div key={judul} className={judul === 'Catatan' || judul === 'Alasan' ? 'sm:col-span-2' : ''}>
+                            <dt className="text-sm text-[#66736C]">{judul}</dt>
+                            <dd className="break-words text-base font-semibold text-[#172B27]">{isi}</dd>
+                          </div>
+                        ))}
+                    </dl>
+                  </li>
+                );
+              })}
             </ul>
           )}
         </div>

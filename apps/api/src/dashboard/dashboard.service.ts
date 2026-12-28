@@ -346,7 +346,7 @@ export class DashboardService {
 
     const [masters, masukRows, pemakaianRows, penyesuaianRows] =
       await Promise.all([
-        this.prisma.masterBahan.findMany({ orderBy: { kode_bahan: 'asc' } }),
+        this.prisma.masterBahan.findMany({ where: { deleted_at: null }, orderBy: { kode_bahan: 'asc' } }),
         this.prisma.bahanMasuk.groupBy({
           by: ['kode_bahan'],
           _sum: { jumlah: true },
@@ -705,7 +705,7 @@ export class DashboardService {
     }
 
     const rows = await this.prisma.bahanMasuk.findMany({
-      where: { tgl_kedaluwarsa: { not: null } },
+      where: { tgl_kedaluwarsa: { not: null }, masterbahan: { deleted_at: null } },
       include: { masterbahan: true },
       orderBy: { tgl_kedaluwarsa: 'asc' },
     });

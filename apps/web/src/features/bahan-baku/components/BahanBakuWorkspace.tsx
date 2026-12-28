@@ -272,8 +272,10 @@ export function BahanBakuWorkspace() {
     jumlahAwal: number,
     kedaluwarsa: string,
   ): Promise<string | null> => {
+    // Server bisa mengganti kode kalau nomornya pernah dipakai bahan yang sudah dihapus
+    let kodeTersimpan = item.kode_bahan;
     try {
-      await createMasterBahanApi(item, currentUser);
+      kodeTersimpan = (await createMasterBahanApi(item, currentUser)).kode_bahan;
     } catch (err) {
       return err instanceof ApiHttpError ? err.message : 'Gagal terhubung ke server API.';
     }
@@ -284,7 +286,7 @@ export function BahanBakuWorkspace() {
         await createBahanMasukApi(
           {
             tanggal: REFERENCE_DATE,
-            kode_bahan: item.kode_bahan,
+            kode_bahan: kodeTersimpan,
             jumlah: jumlahAwal,
             sumber: 'Stok awal',
             tgl_kedaluwarsa: kedaluwarsa || undefined,
