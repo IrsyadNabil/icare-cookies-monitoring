@@ -1,3 +1,4 @@
+import { getTodayJakartaIso } from '@/lib/utils';
 import type {
   BahanMasuk,
   BahanNotification,
@@ -11,9 +12,7 @@ import type {
   StockStatus,
 } from './types';
 
-export const REFERENCE_DATE = new Intl.DateTimeFormat('en-CA', {
-  timeZone: 'Asia/Jakarta',
-}).format(new Date());
+export const REFERENCE_DATE = getTodayJakartaIso();
 export const DEFAULT_EXPIRY_WARNING_DAYS = 30;
 
 /**

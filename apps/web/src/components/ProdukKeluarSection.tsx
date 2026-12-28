@@ -12,6 +12,7 @@ import {
   type BatchSisaRow,
   type ProdukKeluarRow,
 } from '@/lib/api';
+import { getTodayJakartaIso } from '@/lib/utils';
 
 const field =
   'min-h-[48px] w-full rounded-xl border border-zinc-300 bg-white px-4 text-base text-zinc-900 focus:border-emerald-600 focus:outline-none';
@@ -25,7 +26,7 @@ export function ProdukKeluarSection() {
   const [kode, setKode] = useState('');
   const [jumlah, setJumlah] = useState('');
   const [tujuan, setTujuan] = useState<string>('penjualan');
-  const [tanggal, setTanggal] = useState(new Date().toISOString().slice(0, 10));
+  const [tanggal, setTanggal] = useState(getTodayJakartaIso);
   const [keterangan, setKeterangan] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [ok, setOk] = useState<string | null>(null);

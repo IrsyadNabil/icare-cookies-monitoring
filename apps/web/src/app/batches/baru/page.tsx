@@ -15,6 +15,7 @@ import {
   type MasterProduk,
 } from '@/lib/batches';
 import { adaResep, hitungMaterial } from '@/lib/resep';
+import { getTodayJakartaIso } from '@/lib/utils';
 
 interface MaterialRow {
   jenis: JenisMaterial;
@@ -31,14 +32,6 @@ interface MaterialOption {
   satuan: string;
 }
 
-function getTodayIso(): string {
-  const now = new Date();
-  const y = now.getFullYear();
-  const m = String(now.getMonth() + 1).padStart(2, '0');
-  const d = String(now.getDate()).padStart(2, '0');
-  return `${y}-${m}-${d}`;
-}
-
 export default function NewBatchPage() {
   const router = useRouter();
   const [produkOptions, setProdukOptions] = useState<MasterProduk[]>([]);
@@ -46,7 +39,7 @@ export default function NewBatchPage() {
   const [optionsError, setOptionsError] = useState<string | null>(null);
 
   // Bagian 1: Info Batch
-  const [tanggalProduksi, setTanggalProduksi] = useState(getTodayIso);
+  const [tanggalProduksi, setTanggalProduksi] = useState(getTodayJakartaIso);
   const [kodeProduk, setKodeProduk] = useState('');
   const [pelaksana, setPelaksana] = useState('KWT Dahlia Indah');
   const [catatan, setCatatan] = useState('');
