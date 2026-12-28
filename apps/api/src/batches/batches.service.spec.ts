@@ -22,7 +22,7 @@ describe('BatchesService', () => {
     };
     bahanMasuk: {
       aggregate: jest.Mock;
-      findUnique: jest.Mock;
+      findFirst: jest.Mock;
     };
     kemasanMasuk: {
       aggregate: jest.Mock;
@@ -65,7 +65,7 @@ describe('BatchesService', () => {
       },
       bahanMasuk: {
         aggregate: jest.fn().mockResolvedValue({ _sum: { jumlah: 100 } }),
-        findUnique: jest
+        findFirst: jest
           .fn()
           .mockResolvedValue({ id: 1, kode_bahan: 'BHN-01' }),
       },

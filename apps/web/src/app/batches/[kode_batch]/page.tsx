@@ -46,6 +46,7 @@ export default function BatchDetailPage() {
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [saveMessage, setSaveMessage] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
+  const [hasilError, setHasilError] = useState<string | null>(null);
 
   // State modal Lengkapi Material
   const [materialModalOpen, setMaterialModalOpen] = useState(false);
@@ -222,7 +223,7 @@ export default function BatchDetailPage() {
     if (!setuju) return;
     setSaving(true);
     setSaveMessage(null);
-    setSaveError(null);
+    setHasilError(null);
     try {
       const updated = await updateBatchHasil(kodeBatch, {
         jumlah_diproduksi: Number(jumlahDiproduksi),
@@ -232,7 +233,7 @@ export default function BatchDetailPage() {
       setBatch(updated);
       setSaveMessage('Hasil produksi berhasil diperbarui.');
     } catch (err) {
-      setSaveError(
+      setHasilError(
         err instanceof Error ? err.message : 'Gagal memperbarui hasil.',
       );
     } finally {
@@ -636,6 +637,7 @@ export default function BatchDetailPage() {
             </section>
 
             {/* Form perbarui hasil produksi (D-03) */}
+            {canEditBatch && (
             <section className="rounded-3xl border border-zinc-200/80 bg-white p-6 sm:p-8">
               <h2 className="text-lg font-semibold text-zinc-900">
                 Perbarui Hasil Produksi
@@ -648,6 +650,14 @@ export default function BatchDetailPage() {
                 {saveMessage && (
                   <p className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-base text-emerald-900">
                     {saveMessage}
+                  </p>
+                )}
+                {hasilError && (
+                  <p
+                    role="alert"
+                    className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-base text-rose-900"
+                  >
+                    {hasilError}
                   </p>
                 )}
 
@@ -715,6 +725,7 @@ export default function BatchDetailPage() {
                 </div>
               </form>
             </section>
+            )}
           </>
         )}
       </div>

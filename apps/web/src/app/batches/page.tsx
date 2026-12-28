@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { AppShell } from '@/components/AppShell';
 import { ShowMoreControl } from '@/components/ShowMoreControl';
 import { StatusBadge } from '@/components/StatusBadge';
+import { useSessionQuery } from '@/features/auth';
 import { Plus } from 'lucide-react';
 import {
   type BatchProduksi,
@@ -28,6 +29,11 @@ const STATUS_TABS: { value: StatusTabValue; label: string }[] = [
 ];
 
 export default function BatchesPage() {
+  const { data: user } = useSessionQuery();
+  const canCreateBatch =
+    user?.peran === 'ADMIN' ||
+    user?.peran === 'OPERATOR' ||
+    user?.peran === 'PENGURUS';
   const [batches, setBatches] = useState<BatchProduksi[]>([]);
   const [produkOptions, setProdukOptions] = useState<MasterProduk[]>([]);
   const [produkError, setProdukError] = useState<string | null>(null);
@@ -127,13 +133,15 @@ export default function BatchesPage() {
               Urutan FEFO — tanggal expired terdekat tampil paling atas.
             </p>
           </div>
-          <Link
-            href="/batches/baru"
-            className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-full bg-[#155E3E] px-5 text-sm font-semibold text-white transition hover:bg-[#104A31] sm:w-auto sm:text-base"
-          >
-            <Plus className="h-4 w-4" aria-hidden="true" />
-            Catat Produksi
-          </Link>
+          {canCreateBatch && (
+            <Link
+              href="/batches/baru"
+              className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-full bg-[#155E3E] px-5 text-sm font-semibold text-white transition hover:bg-[#104A31] sm:w-auto sm:text-base"
+            >
+              <Plus className="h-4 w-4" aria-hidden="true" />
+              Catat Produksi
+            </Link>
+          )}
         </div>
 
         <section

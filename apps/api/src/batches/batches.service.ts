@@ -384,10 +384,13 @@ export class BatchesService {
             },
             include: {
               produk: true,
-              material: { where: { deleted_at: null } },
+              material: {
+                where: { deleted_at: null },
+                orderBy: { id: 'asc' },
+              },
               keluar: {
                 where: { deleted_at: null },
-                select: { jumlah: true },
+                orderBy: { tanggal: 'desc' },
               },
             },
           });
@@ -510,8 +513,8 @@ export class BatchesService {
   ) {
     for (const m of material ?? []) {
       if (!m.id_bahan_masuk) continue;
-      const lot = await tx.bahanMasuk.findUnique({
-        where: { id: m.id_bahan_masuk },
+      const lot = await tx.bahanMasuk.findFirst({
+        where: { id: m.id_bahan_masuk, deleted_at: null },
       });
       if (m.jenis !== 'bahan' || lot?.kode_bahan !== m.kode_material) {
         throw new BadRequestException(
