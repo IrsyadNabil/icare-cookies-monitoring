@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { X } from 'lucide-react';
+import { useKonfirmasi } from '@/components/Konfirmasi';
 import { parseLocaleNumber, REFERENCE_DATE } from '../rules';
 import type { MasterBahan } from '../types';
 
@@ -42,6 +43,7 @@ export function StokMasukModal({
   const [tglSangrai, setTglSangrai] = useState('');
   const [catatan, setCatatan] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const { konfirmasi, dialogKonfirmasi } = useKonfirmasi();
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -99,12 +101,24 @@ export function StokMasukModal({
       return;
     }
 
+    const jumlah = Math.round(parsedJumlah * 100) / 100;
+    const setuju = await konfirmasi({
+      judul: 'Simpan stok masuk?',
+      rincian: [
+        ['Bahan', selectedMaster?.nama_bahan ?? kodeBahan],
+        ['Tanggal', tanggal],
+        ['Jumlah masuk', `${jumlah.toLocaleString('id-ID')} ${satuan}`],
+        ['Sumber', sumber],
+      ],
+    });
+    if (!setuju) return;
+
     setSubmitting(true);
     try {
       const err = await onSubmit({
         tanggal,
         kode_bahan: kodeBahan,
-        jumlah: Math.round(parsedJumlah * 100) / 100,
+        jumlah,
         sumber: sumber.trim(),
         no_lot: noLot.trim() || undefined,
         tgl_kedaluwarsa: tglKedaluwarsa || undefined,
@@ -186,6 +200,7 @@ export function StokMasukModal({
           </button>
         </form>
       </div>
+      {dialogKonfirmasi}
     </div>
   );
 }
