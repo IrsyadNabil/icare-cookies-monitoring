@@ -6,7 +6,7 @@ const RESEP: Record<string, { ukuran: RegExp; bahan: { label: string; nama: RegE
     bahan: [
       { label: 'Maizena / tepung jagung', nama: /maizena|tepung jagung/i, satuan: { kg: 0.125, g: 125, gram: 125 } },
       { label: 'Margarin / butter', nama: /margarin|butter/i, satuan: { kg: 0.075, g: 75, gram: 75 } },
-      { label: 'Kental manis', nama: /kental manis/i, satuan: { kg: 0.045, g: 45, gram: 45 } },
+      { label: 'Kental manis', nama: /kental manis/i, satuan: { kg: 0.045, g: 45, gram: 45 }, opsional: true },
       { label: 'Kuning telur', nama: /telur/i, satuan: { kg: 0.02, g: 20, gram: 20, butir: 1, pcs: 1 } },
       { label: 'Perisa', nama: /perisa/i, satuan: { sdt: 0.25, ml: 1.25 }, opsional: true },
     ],
