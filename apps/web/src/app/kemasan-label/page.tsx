@@ -49,9 +49,6 @@ type Urutan = 'terbaru' | 'terlama' | 'nama' | 'nama-za' | 'sedikit';
 const waktuUbah = (item: StockItem) =>
   item.terakhir_diubah ? new Date(item.terakhir_diubah).getTime() : 0;
 
-const CARD_SHADOW =
-  'shadow-[0_4px_16px_-2px_rgba(23,43,39,0.09),0_1px_4px_-1px_rgba(23,43,39,0.05)]';
-
 export default function KemasanLabelPage() {
   // Peran diambil dari akun yang sedang login
   const { data: user } = useSessionQuery();
@@ -366,20 +363,24 @@ export default function KemasanLabelPage() {
 
   return (
     <AppShell>
-      <div className="flex flex-col gap-6 text-[#172B27]">
-          <h1 className="text-3xl font-bold tracking-tight">Kemasan &amp; Label</h1>
+      <div className="flex flex-col gap-6 text-zinc-900">
+          <h1 className="text-2xl font-bold tracking-tight text-zinc-900 sm:text-3xl">Kemasan &amp; Label</h1>
 
           {toast && (
             <div
               role={toast.type === 'err' ? 'alert' : 'status'}
-              className={`px-4 py-3 rounded-xl text-base font-medium flex items-center justify-between border ${
+              className={`flex items-center justify-between rounded-2xl border px-5 py-3.5 text-sm font-medium sm:text-base ${
                 toast.type === 'ok'
-                  ? 'bg-[#E8F5F0] text-[#075B46] border-[#07966D]/30'
-                  : 'bg-red-50 text-red-700 border-red-200'
+                  ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
+                  : 'border-rose-200 bg-rose-50 text-rose-800'
               }`}
             >
               <span>{toast.text}</span>
-              <button onClick={() => setToast(null)} className="underline ml-4">
+              <button
+                type="button"
+                onClick={() => setToast(null)}
+                className="ml-4 cursor-pointer rounded-full px-3 py-1 text-sm font-semibold hover:bg-black/5"
+              >
                 Tutup
               </button>
             </div>
@@ -388,13 +389,13 @@ export default function KemasanLabelPage() {
           {loadError && items.length > 0 && (
             <div
               role="alert"
-              className="px-4 py-3 rounded-xl text-base flex flex-wrap items-center justify-between gap-3 border border-red-200 bg-red-50 text-red-800"
+              className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-rose-200 bg-rose-50 px-5 py-3.5 text-sm text-rose-900 sm:text-base"
             >
               <span>Gagal memperbarui data: {loadError}</span>
               <button
                 type="button"
                 onClick={() => void muatData()}
-                className="px-4 py-1.5 rounded-lg border border-red-300 bg-white font-semibold hover:bg-red-50"
+                className="inline-flex min-h-[40px] cursor-pointer items-center rounded-full border border-rose-300 bg-white px-4 text-sm font-semibold text-rose-800 transition hover:bg-rose-100"
               >
                 Coba lagi
               </button>
@@ -405,20 +406,20 @@ export default function KemasanLabelPage() {
           {hasAlerts && (
             <section
               aria-label="Perlu dicek"
-              className={`bg-[#FEF7E2] rounded-2xl border border-[#F5BD28] p-5 ${CARD_SHADOW}`}
+              className="rounded-3xl border border-amber-200 bg-amber-50 p-5"
             >
-              <h2 className="text-lg font-bold text-[#172B27] mb-3">Perlu dicek</h2>
-              <div className="divide-y divide-[#F5BD28]/40">
+              <h2 className="mb-3 text-lg font-bold text-zinc-900">Perlu dicek</h2>
+              <div className="divide-y divide-amber-200/70">
                 {lowItems.map((item) => {
                   const sisa = item.sisa;
                   return (
                     <div
                       key={item.kode}
-                      className={`flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
-                        sisa <= 0 ? 'my-1 p-3 rounded-xl bg-red-50 border border-red-300' : 'py-3 first:pt-0 last:pb-0'
+                      className={`flex flex-col justify-between gap-3 sm:flex-row sm:items-center ${
+                        sisa <= 0 ? 'my-1 rounded-2xl border border-rose-200 bg-rose-50 p-3.5' : 'py-3 first:pt-0 last:pb-0'
                       }`}
                     >
-                      <div className={`text-base ${sisa <= 0 ? 'text-red-700' : 'text-[#172B27]'}`}>
+                      <div className={`text-sm sm:text-base ${sisa <= 0 ? 'text-rose-800' : 'text-zinc-900'}`}>
                         <strong>{item.nama}</strong> stok {sisa <= 0 ? 'habis' : 'menipis'} (sisa{' '}
                         <strong className="tabular-nums">{sisa}</strong> {item.satuan}, minimum{' '}
                         <span className="tabular-nums">{item.stok_minimum}</span> {item.satuan}).
@@ -427,9 +428,9 @@ export default function KemasanLabelPage() {
                         <button
                           type="button"
                           onClick={() => openDrawer('masuk', item.kode)}
-                          className="px-4 py-2 rounded-xl bg-[#075B46] text-white text-base font-semibold hover:bg-[#07966D] transition-colors shrink-0 self-start sm:self-auto"
+                          className="inline-flex min-h-[40px] shrink-0 cursor-pointer items-center justify-center self-start rounded-full bg-[#155E3E] px-5 text-sm font-semibold text-white transition hover:bg-[#104A31] sm:self-auto"
                         >
-                          + Stok
+                          + Stok Masuk
                         </button>
                       )}
                     </div>
@@ -441,9 +442,9 @@ export default function KemasanLabelPage() {
                   return (
                     <div
                       key={b.kode_batch}
-                      className="py-3 first:pt-0 last:pb-0 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                      className="flex flex-col justify-between gap-3 py-3 first:pt-0 last:pb-0 sm:flex-row sm:items-center"
                     >
-                      <div className="text-base text-[#172B27]">
+                      <div className="text-sm text-zinc-900 sm:text-base">
                         Batch <strong className="font-mono">{b.kode_batch}</strong> ({b.produk})
                         selisih label vs kemasan: kemasan{' '}
                         <strong className="tabular-nums">{b.kemasan_terisi}</strong>, label{' '}
@@ -452,7 +453,7 @@ export default function KemasanLabelPage() {
                       </div>
                       <a
                         href={`/batches/${encodeURIComponent(b.kode_batch)}`}
-                        className="px-4 py-2 rounded-xl bg-white border border-[#172B27]/25 text-[#172B27] text-base font-semibold hover:bg-[#F5F7F5] transition-colors shrink-0 self-start sm:self-auto"
+                        className="inline-flex min-h-[40px] shrink-0 items-center justify-center self-start rounded-full border border-zinc-200 bg-white px-5 text-sm font-semibold text-zinc-900 transition hover:bg-zinc-50 sm:self-auto"
                       >
                         Lihat Batch
                       </a>
@@ -479,10 +480,10 @@ export default function KemasanLabelPage() {
                     key={t.key}
                     type="button"
                     onClick={() => setFilter(t.key)}
-                    className={`px-4 py-2 rounded-xl text-base border shadow-sm transition-colors ${
+                    className={`min-h-[44px] cursor-pointer rounded-full border px-4 text-sm transition sm:text-base ${
                       filter === t.key
-                        ? 'font-semibold bg-[#075B46] border-[#075B46] text-white'
-                        : 'font-medium bg-white border-[#E1E8E4] text-[#556B65] hover:text-[#172B27] hover:bg-[#F5F7F5]'
+                        ? 'border-[#155E3E] bg-[#155E3E] font-semibold text-white'
+                        : 'border-zinc-200 bg-white font-medium text-zinc-700 hover:border-emerald-200 hover:text-[#155E3E]'
                     }`}
                   >
                     {t.label}
@@ -493,7 +494,7 @@ export default function KemasanLabelPage() {
               <div className="flex flex-wrap items-center gap-2.5">
                 <div className="relative w-full sm:w-64">
                   <svg
-                    className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#556B65] pointer-events-none"
+                    className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-zinc-400"
                     width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"
                   >
                     <circle cx="11" cy="11" r="7" />
@@ -504,7 +505,7 @@ export default function KemasanLabelPage() {
                   placeholder="Cari material..."
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
-                  className="w-full pl-11 pr-4 py-2 text-base rounded-xl border border-[#E1E8E4] bg-white text-[#172B27] placeholder:text-[#556B65] shadow-sm focus:outline-none focus:ring-2 focus:ring-[#07966D]"
+                  className="min-h-[44px] w-full rounded-full border border-zinc-200 bg-white pl-11 pr-4 py-2 text-base text-zinc-900 placeholder:text-zinc-500 focus:border-[#155E3E] focus:outline-none"
                 />
                 </div>
                 <div className="relative">
@@ -515,10 +516,10 @@ export default function KemasanLabelPage() {
                     title="Filter dan urutan"
                     aria-expanded={filterTerbuka}
                     onClick={() => setFilterTerbuka(!filterTerbuka)}
-                    className={`w-11 h-11 flex items-center justify-center rounded-xl border shadow-sm ${
+                    className={`flex h-11 w-11 cursor-pointer items-center justify-center rounded-full border transition ${
                       urutan !== 'terbaru' || rentang !== 'semua'
-                        ? 'bg-[#075B46] border-[#075B46] text-white'
-                        : 'bg-white border-[#E1E8E4] text-[#172B27]'
+                        ? 'border-[#155E3E] bg-[#155E3E] text-white'
+                        : 'border-zinc-200 bg-white text-zinc-900 hover:bg-zinc-50'
                     }`}
                   >
                     <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
@@ -536,13 +537,13 @@ export default function KemasanLabelPage() {
                   )}
 
                   {filterTerbuka && (
-                    <div className={`absolute left-0 sm:left-auto sm:right-0 mt-2 z-20 w-72 bg-white rounded-xl border border-[#E1E8E4] p-4 space-y-4 ${CARD_SHADOW}`}>
-                      <label className="block text-base font-semibold">
+                    <div className="absolute left-0 z-20 mt-2 w-72 space-y-4 rounded-3xl border border-zinc-200/80 bg-white p-5 shadow-xl sm:left-auto sm:right-0">
+                      <label className="block text-sm font-semibold text-zinc-900">
                         Urutan
                         <select
                           value={urutan}
                           onChange={(e) => setUrutan(e.target.value as Urutan)}
-                          className="mt-1 w-full px-3 py-2 font-normal rounded-lg border border-[#E1E8E4]"
+                          className="mt-1.5 min-h-[42px] w-full rounded-2xl border border-zinc-200 bg-white px-3 text-sm font-normal text-zinc-900 focus:border-[#155E3E] focus:outline-none"
                         >
                           <option value="terbaru">Terbaru diubah</option>
                           <option value="terlama">Terlama diubah</option>
@@ -551,12 +552,12 @@ export default function KemasanLabelPage() {
                           <option value="nama-za">Nama Z–A</option>
                         </select>
                       </label>
-                      <label className="block text-base font-semibold">
+                      <label className="block text-sm font-semibold text-zinc-900">
                         Waktu diubah
                         <select
                           value={rentang}
                           onChange={(e) => setRentang(e.target.value)}
-                          className="mt-1 w-full px-3 py-2 font-normal rounded-lg border border-[#E1E8E4]"
+                          className="mt-1.5 min-h-[42px] w-full rounded-2xl border border-zinc-200 bg-white px-3 text-sm font-normal text-zinc-900 focus:border-[#155E3E] focus:outline-none"
                         >
                           <option value="semua">Kapan saja</option>
                           <option value="1">Hari ini</option>
@@ -570,15 +571,15 @@ export default function KemasanLabelPage() {
                           setUrutan('terbaru');
                           setRentang('semua');
                         }}
-                        className="w-full py-2 rounded-lg border border-[#075B46] text-[#075B46] text-base font-semibold hover:bg-gray-100 transition-colors cursor-pointer"
+                        className="min-h-[42px] w-full cursor-pointer rounded-full border border-zinc-200 bg-white text-sm font-semibold text-zinc-700 transition hover:bg-zinc-50"
                       >
                         Reset filter
                       </button>
                       <button
                         type="button"
                         onClick={() => setFilterTerbuka(false)}
-                        className="w-full py-2 rounded-lg border border-[#075B46] text-[#075B46] text-base font-semibold hover:bg-[#07966D] hover:border-[#07966D] hover:text-white transition-colors cursor-pointer"
-                       >
+                        className="min-h-[42px] w-full cursor-pointer rounded-full bg-[#155E3E] text-sm font-semibold text-white transition hover:bg-[#104A31]"
+                      >
                         Selesai
                       </button>
                     </div>
@@ -588,7 +589,7 @@ export default function KemasanLabelPage() {
                   <button
                     type="button"
                     onClick={() => openDrawer('master')}
-                    className="px-4 py-2 rounded-xl bg-[#075B46] text-white text-base font-semibold hover:bg-[#07966D] shadow-sm transition-colors"
+                    className="inline-flex min-h-[44px] cursor-pointer items-center justify-center rounded-full bg-[#155E3E] px-5 text-sm font-semibold text-white transition hover:bg-[#104A31] sm:text-base"
                   >
                     + Tambah Barang Baru
                   </button>
@@ -596,9 +597,7 @@ export default function KemasanLabelPage() {
               </div>
             </div>
 
-            <div
-              className={`bg-white rounded-2xl border border-[#E1E8E4] ${CARD_SHADOW} overflow-hidden`}
-            >
+            <div className="overflow-hidden rounded-3xl border border-zinc-200/80 bg-white">
               {/* Mobile card list matching Bahan Baku */}
               {itemsTampil.length > 0 && (
                 <div className="divide-y divide-[#E1E8E4] md:hidden">
@@ -622,7 +621,7 @@ export default function KemasanLabelPage() {
                               className={`text-lg font-semibold break-words ${
                                 item.jenis === 'kemasan'
                                   ? 'text-[#172B27]'
-                                  : 'text-[#075B46]'
+                                  : 'text-[#155E3E]'
                               }`}
                             >
                               {item.nama}
@@ -631,7 +630,7 @@ export default function KemasanLabelPage() {
                               className={`text-sm font-semibold ${
                                 item.jenis === 'kemasan'
                                   ? 'text-[#556B65]'
-                                  : 'text-[#075B46]'
+                                  : 'text-[#155E3E]'
                               }`}
                             >
                               {item.jenis === 'kemasan' ? 'Kemasan' : 'Label'} ·{' '}
@@ -680,7 +679,7 @@ export default function KemasanLabelPage() {
                             <button
                               type="button"
                               onClick={() => openDrawer('masuk', item.kode)}
-                              className="min-h-[44px] w-full cursor-pointer rounded-xl bg-[#075B46] px-4 py-2 text-base font-semibold text-white transition-colors hover:bg-[#07966D]"
+                              className="min-h-[44px] w-full cursor-pointer rounded-full bg-[#155E3E] px-4 py-2 text-sm font-semibold text-white transition hover:bg-[#104A31]"
                             >
                               + Stok Masuk
                             </button>
@@ -694,7 +693,7 @@ export default function KemasanLabelPage() {
                               <button
                                 type="button"
                                 onClick={() => openDrawer('opname', item.kode)}
-                                className="min-h-[44px] w-full cursor-pointer rounded-xl border border-[#172B27]/25 bg-white px-3 py-2 text-sm font-semibold text-[#172B27] transition-colors hover:bg-[#F5F7F5]"
+                                className="min-h-[44px] w-full cursor-pointer rounded-full border border-zinc-200 bg-white px-3 py-2 text-sm font-semibold text-zinc-900 transition hover:bg-zinc-50"
                               >
                                 Hitung Ulang
                               </button>
@@ -702,7 +701,7 @@ export default function KemasanLabelPage() {
                             <button
                               type="button"
                               onClick={() => setRiwayatItem(item)}
-                              className="min-h-[44px] w-full cursor-pointer rounded-xl border border-[#075B46]/30 bg-[#F5F7F5] px-3 py-2 text-sm font-semibold text-[#075B46] transition-colors hover:bg-white"
+                              className="min-h-[44px] w-full cursor-pointer rounded-full border border-emerald-200 bg-emerald-50/50 px-3 py-2 text-sm font-semibold text-[#155E3E] transition hover:bg-emerald-50"
                             >
                               Riwayat
                             </button>
@@ -741,14 +740,14 @@ export default function KemasanLabelPage() {
                           <td className="py-5 px-2 xl:px-4 text-center">
                             <div
                               className={`font-semibold ${
-                                item.jenis === 'kemasan' ? 'text-[#172B27]' : 'text-[#075B46]'
+                                item.jenis === 'kemasan' ? 'text-[#172B27]' : 'text-[#155E3E]'
                               }`}
                             >
                               {item.nama}
                             </div>
                             <span
                               className={`text-sm font-semibold ${
-                                item.jenis === 'kemasan' ? 'text-[#556B65]' : 'text-[#075B46]'
+                                item.jenis === 'kemasan' ? 'text-[#556B65]' : 'text-[#155E3E]'
                               }`}
                             >
                               {item.jenis === 'kemasan' ? 'Kemasan' : 'Label'} · {item.kode}
@@ -790,7 +789,7 @@ export default function KemasanLabelPage() {
                                 <button
                                   type="button"
                                   onClick={() => openDrawer('masuk', item.kode)}
-                                  className="cursor-pointer whitespace-nowrap rounded-lg bg-[#075B46] px-3.5 py-2 text-base font-semibold text-white transition-colors hover:bg-[#07966D]"
+                                  className="min-h-[40px] cursor-pointer whitespace-nowrap rounded-full bg-[#155E3E] px-4 text-sm font-semibold text-white transition hover:bg-[#104A31]"
                                 >
                                   + Stok Masuk
                                 </button>
@@ -799,7 +798,7 @@ export default function KemasanLabelPage() {
                                 <button
                                   type="button"
                                   onClick={() => openDrawer('opname', item.kode)}
-                                  className="cursor-pointer whitespace-nowrap rounded-lg border border-[#172B27]/25 bg-white px-3.5 py-2 text-base font-semibold text-[#172B27] transition-colors hover:bg-[#F5F7F5]"
+                                  className="min-h-[40px] cursor-pointer whitespace-nowrap rounded-full border border-zinc-200 bg-white px-4 text-sm font-semibold text-zinc-900 transition hover:bg-zinc-50"
                                 >
                                   Hitung Ulang
                                 </button>
@@ -807,7 +806,7 @@ export default function KemasanLabelPage() {
                               <button
                                 type="button"
                                 onClick={() => setRiwayatItem(item)}
-                                className="cursor-pointer whitespace-nowrap rounded-lg border border-[#075B46]/30 bg-[#F5F7F5] px-3.5 py-2 text-base font-semibold text-[#075B46] transition-colors hover:bg-white"
+                                className="min-h-[40px] cursor-pointer whitespace-nowrap rounded-full border border-emerald-200 bg-emerald-50/50 px-4 text-sm font-semibold text-[#155E3E] transition hover:bg-emerald-50"
                               >
                                 Riwayat
                               </button>
@@ -829,7 +828,7 @@ export default function KemasanLabelPage() {
                       setFilter('all');
                       setRentang('semua');
                     }}
-                    className="mt-3 px-4 py-2 rounded-xl border border-[#075B46] text-[#075B46] text-base font-semibold"
+                    className="mt-3 inline-flex min-h-[44px] cursor-pointer items-center rounded-full border border-emerald-200 bg-white px-5 text-sm font-semibold text-[#155E3E] transition hover:bg-emerald-50"
                   >
                     Tampilkan semua barang
                   </button>
@@ -844,36 +843,36 @@ export default function KemasanLabelPage() {
                 onShowLess={() => setVisibleCount(BARIS_AWAL)}
               />
               {loading && items.length === 0 ? (
-                <div className="py-12 px-6 text-center text-base text-[#556B65]">
+                <div className="px-6 py-12 text-center text-base text-zinc-500">
                   Memuat data kemasan &amp; label...
                 </div>
               ) : loadError && items.length === 0 ? (
-                <div role="alert" className="py-10 px-6 text-center bg-red-50/70">
-                  <p className="text-lg font-semibold text-red-800">
+                <div role="alert" className="bg-rose-50/70 px-6 py-10 text-center">
+                  <p className="text-lg font-semibold text-rose-800">
                     Gagal memuat data kemasan &amp; label
                   </p>
-                  <p className="mt-1 text-base text-red-700">{loadError}</p>
+                  <p className="mt-1 text-base text-rose-700">{loadError}</p>
                   <button
                     type="button"
                     onClick={() => void muatData()}
-                    className="mt-4 px-5 py-2.5 rounded-xl border border-red-300 bg-white text-red-800 text-base font-semibold hover:bg-red-50"
+                    className="mt-4 inline-flex min-h-[44px] cursor-pointer items-center rounded-full border border-rose-300 bg-white px-5 text-sm font-semibold text-rose-800 transition hover:bg-rose-50"
                   >
                     Coba lagi
                   </button>
                 </div>
               ) : items.length === 0 ? (
-                <div className="py-12 px-6 text-center">
-                  <p className="text-lg font-semibold">Belum ada barang</p>
+                <div className="px-6 py-12 text-center">
+                  <p className="text-lg font-semibold text-zinc-900">Belum ada barang</p>
                   {canManageMaster ? (
                     <button
                       type="button"
                       onClick={() => openDrawer('master')}
-                      className="mt-4 px-6 py-3 rounded-xl bg-[#075B46] text-white text-base font-semibold"
+                      className="mt-4 inline-flex min-h-[44px] cursor-pointer items-center rounded-full bg-[#155E3E] px-6 text-sm font-semibold text-white transition hover:bg-[#104A31]"
                     >
                       + Tambah Barang Baru
                     </button>
                   ) : (
-                    <p className="mt-2 text-base text-[#556B65]">Minta Admin menambahkan barang.</p>
+                    <p className="mt-2 text-base text-zinc-500">Minta Admin menambahkan barang.</p>
                   )}
                 </div>
               ) : null}
@@ -883,7 +882,7 @@ export default function KemasanLabelPage() {
       {/* POP UP FORM */}
       {drawer && (
         <div
-          className="fixed inset-0 z-[60] flex items-center justify-center bg-[#191C1A]/50 p-4 sm:p-6"
+          className="fixed inset-0 z-[60] flex items-end justify-center bg-black/35 p-4 sm:items-center"
           onClick={(e) => {
             if (e.target === e.currentTarget) tutupDrawer();
           }}
@@ -892,10 +891,10 @@ export default function KemasanLabelPage() {
             role="dialog"
             aria-modal="true"
             aria-labelledby="judul-form-barang"
-            className="flex max-h-[90vh] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-[#E2E6E3] bg-white shadow-xl"
+            className="flex max-h-[90vh] w-full max-w-lg flex-col overflow-hidden rounded-3xl border border-zinc-200/80 bg-white shadow-xl"
           >
-            <div className="px-6 py-4 border-b border-[#E1E8E4] flex items-center justify-between">
-              <h2 id="judul-form-barang" className="text-lg font-bold text-[#172B27]">
+            <div className="flex items-center justify-between gap-2 border-b border-zinc-200/80 px-6 py-4">
+              <h2 id="judul-form-barang" className="text-lg font-bold text-zinc-900">
                 {drawer === 'masuk' && 'Catat Stok Masuk'}
                 {drawer === 'opname' && 'Hitung Ulang Stok'}
                 {drawer === 'master' && 'Tambah Barang Baru'}
@@ -905,26 +904,26 @@ export default function KemasanLabelPage() {
                 onClick={tutupDrawer}
                 disabled={menyimpan}
                 aria-label="Tutup dialog"
-                className="inline-flex h-9 w-9 items-center justify-center rounded-[10px] border border-[#E2E6E3] bg-white text-[#191C1A] hover:bg-[#F3F4F0]"
+                className="inline-flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full text-zinc-500 transition hover:bg-zinc-100"
               >
                 <X className="h-5 w-5" aria-hidden="true" />
               </button>
             </div>
 
-            <div className="p-6 overflow-y-auto">
+            <div className="overflow-y-auto p-6">
               {/* Pesan gagal ditampilkan di dalam pop up supaya tidak tertutup */}
               {toast?.type === 'err' && (
-                <p role="alert" className="mb-4 rounded-xl border border-red-300 bg-red-50 px-4 py-3 text-base font-medium text-red-700">
+                <p role="alert" className="mb-4 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-800">
                   {toast.text}
                 </p>
               )}
               {drawer === 'masuk' && (
                 <form onSubmit={handleMasukSubmit} className="space-y-4">
-                  <div className="text-lg font-bold">
+                  <div className="rounded-2xl bg-zinc-50 px-4 py-3 text-base font-bold text-zinc-900">
                     {items.find((i) => i.kode === selectedKode)?.nama}
                   </div>
                   <div>
-                    <label htmlFor="masuk-tanggal" className="block text-base font-medium text-[#556B65] mb-1">
+                    <label htmlFor="masuk-tanggal" className="mb-1.5 block text-sm font-semibold text-zinc-900">
                       Tanggal
                     </label>
                     <input
@@ -932,11 +931,11 @@ export default function KemasanLabelPage() {
                       type="date"
                       value={tanggal}
                       onChange={(e) => setTanggal(e.target.value)}
-                      className="w-full bg-[#F5F7F5] border border-[#E1E8E4] rounded-xl px-3 py-2.5 text-base"
+                      className="min-h-[44px] w-full rounded-2xl border border-zinc-200 bg-white px-4 text-sm text-zinc-900 focus:border-[#155E3E] focus:outline-none sm:text-base"
                     />
                   </div>
                   <div>
-                    <label htmlFor="masuk-jumlah" className="block text-base font-medium text-[#556B65] mb-1">
+                    <label htmlFor="masuk-jumlah" className="mb-1.5 block text-sm font-semibold text-zinc-900">
                       Jumlah Masuk (pcs)
                     </label>
                     <input
@@ -946,11 +945,11 @@ export default function KemasanLabelPage() {
                       placeholder="200"
                       value={jumlah}
                       onChange={(e) => /^\d*$/.test(e.target.value) && setJumlah(e.target.value)}
-                      className="w-full bg-[#F5F7F5] border border-[#E1E8E4] rounded-xl px-3 py-2.5 text-base tabular-nums"
+                      className="min-h-[44px] w-full rounded-2xl border border-zinc-200 bg-white px-4 text-sm tabular-nums text-zinc-900 focus:border-[#155E3E] focus:outline-none sm:text-base"
                     />
                   </div>
                   <div>
-                    <label htmlFor="masuk-catatan" className="block text-base font-medium text-[#556B65] mb-1">
+                    <label htmlFor="masuk-catatan" className="mb-1.5 block text-sm font-semibold text-zinc-900">
                       Catatan
                     </label>
                     <input
@@ -959,30 +958,40 @@ export default function KemasanLabelPage() {
                       placeholder="Supplier / keterangan"
                       value={catatan}
                       onChange={(e) => setCatatan(e.target.value)}
-                      className="w-full bg-[#F5F7F5] border border-[#E1E8E4] rounded-xl px-3 py-2.5 text-base"
+                      className="min-h-[44px] w-full rounded-2xl border border-zinc-200 bg-white px-4 text-sm text-zinc-900 focus:border-[#155E3E] focus:outline-none sm:text-base"
                     />
                   </div>
-                  <button
-                    type="submit"
-                    disabled={menyimpan}
-                    className="w-full bg-[#07966D] hover:bg-[#075B46] text-white text-base font-semibold py-3 rounded-xl transition-colors disabled:opacity-50"
-                  >
-                    {menyimpan ? 'Menyimpan...' : 'Simpan Stok Masuk'}
-                  </button>
+                  <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end">
+                    <button
+                      type="button"
+                      onClick={tutupDrawer}
+                      disabled={menyimpan}
+                      className="inline-flex min-h-[44px] cursor-pointer items-center justify-center rounded-full border border-zinc-200 bg-white px-5 text-sm font-semibold text-zinc-700 transition hover:bg-zinc-50"
+                    >
+                      Batal
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={menyimpan}
+                      className="inline-flex min-h-[44px] cursor-pointer items-center justify-center rounded-full bg-[#155E3E] px-6 text-sm font-semibold text-white transition hover:bg-[#104A31] disabled:opacity-50"
+                    >
+                      {menyimpan ? 'Menyimpan...' : 'Simpan Stok Masuk'}
+                    </button>
+                  </div>
                 </form>
               )}
 
               {drawer === 'opname' && (
                 <form onSubmit={handleOpnameSubmit} className="space-y-4">
                   <div>
-                    <label htmlFor="opname-barang" className="block text-base font-medium text-[#556B65] mb-1">
+                    <label htmlFor="opname-barang" className="mb-1.5 block text-sm font-semibold text-zinc-900">
                       Item Kemasan / Label
                     </label>
                     <select
                       id="opname-barang"
                       value={selectedKode}
                       onChange={(e) => setSelectedKode(e.target.value)}
-                      className="w-full bg-[#F5F7F5] border border-[#E1E8E4] rounded-xl px-3 py-2.5 text-base"
+                      className="min-h-[44px] w-full rounded-2xl border border-zinc-200 bg-white px-4 text-sm text-zinc-900 focus:border-[#155E3E] focus:outline-none sm:text-base"
                     >
                       {items.map((i) => (
                         <option key={i.kode} value={i.kode}>
@@ -992,7 +1001,7 @@ export default function KemasanLabelPage() {
                     </select>
                   </div>
                   <div>
-                    <label htmlFor="opname-selisih" className="block text-base font-medium text-[#556B65] mb-1">
+                    <label htmlFor="opname-selisih" className="mb-1.5 block text-sm font-semibold text-zinc-900">
                       Selisih (+/- pcs)
                     </label>
                     <input
@@ -1002,21 +1011,26 @@ export default function KemasanLabelPage() {
                       placeholder="-5 atau 10"
                       value={jumlah}
                       onChange={(e) => /^-?\d*$/.test(e.target.value) && setJumlah(e.target.value)}
-                      className="w-full bg-[#F5F7F5] border border-[#E1E8E4] rounded-xl px-3 py-2.5 text-base tabular-nums"
+                      className="min-h-[44px] w-full rounded-2xl border border-zinc-200 bg-white px-4 text-sm tabular-nums text-zinc-900 focus:border-[#155E3E] focus:outline-none sm:text-base"
                     />
                   </div>
                   {jadiMinus ? (
-                    <p role="alert" className="rounded-xl border border-red-300 bg-red-50 px-4 py-3 text-base font-medium text-red-700">
+                    <p role="alert" className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-800">
                       Stok tidak boleh negatif. Sisa sekarang {sisaTerpilih} pcs, jadi paling banyak
                       bisa dikurangi {Math.max(0, sisaTerpilih)} pcs.
                     </p>
                   ) : (
-                    <p className="text-sm text-[#556B65]">
-                      Sisa sekarang {sisaTerpilih} pcs, setelah disimpan {sisaBaru} pcs.
-                    </p>
+                    <div className="flex items-center justify-between rounded-2xl bg-zinc-50 px-4 py-3 text-sm">
+                      <span className="text-zinc-600">
+                        Sisa sekarang {sisaTerpilih} pcs · Setelah disimpan
+                      </span>
+                      <span className="font-bold tabular-nums text-zinc-900">
+                        {sisaBaru} pcs
+                      </span>
+                    </div>
                   )}
                   <div>
-                    <label htmlFor="opname-alasan" className="block text-base font-medium text-[#556B65] mb-1">
+                    <label htmlFor="opname-alasan" className="mb-1.5 block text-sm font-semibold text-zinc-900">
                       Alasan Penyesuaian (Wajib)
                     </label>
                     <input
@@ -1025,32 +1039,42 @@ export default function KemasanLabelPage() {
                       placeholder="Hasil hitung ulang fisik"
                       value={catatan}
                       onChange={(e) => setCatatan(e.target.value)}
-                      className="w-full bg-[#F5F7F5] border border-[#E1E8E4] rounded-xl px-3 py-2.5 text-base"
+                      className="min-h-[44px] w-full rounded-2xl border border-zinc-200 bg-white px-4 text-sm text-zinc-900 focus:border-[#155E3E] focus:outline-none sm:text-base"
                     />
                   </div>
-                  <button
-                    type="submit"
-                    disabled={jadiMinus || menyimpan}
-                    className="w-full bg-[#075B46] hover:bg-[#07966D] disabled:opacity-50 disabled:cursor-not-allowed text-white text-base font-semibold py-3 rounded-xl transition-colors"
-                  >
-                    {menyimpan ? 'Menyimpan...' : 'Simpan Hitung Ulang'}
-                  </button>
+                  <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end">
+                    <button
+                      type="button"
+                      onClick={tutupDrawer}
+                      disabled={menyimpan}
+                      className="inline-flex min-h-[44px] cursor-pointer items-center justify-center rounded-full border border-zinc-200 bg-white px-5 text-sm font-semibold text-zinc-700 transition hover:bg-zinc-50"
+                    >
+                      Batal
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={jadiMinus || menyimpan}
+                      className="inline-flex min-h-[44px] cursor-pointer items-center justify-center rounded-full bg-[#155E3E] px-6 text-sm font-semibold text-white transition hover:bg-[#104A31] disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      {menyimpan ? 'Menyimpan...' : 'Simpan Hitung Ulang'}
+                    </button>
+                  </div>
                 </form>
               )}
 
               {drawer === 'master' && (
                 <form onSubmit={handleMasterSubmit} className="space-y-4">
-                  <div className="grid grid-cols-2 gap-3">
+                  <div className="grid grid-cols-2 gap-2">
                     {(['kemasan', 'label'] as ItemType[]).map((jenis) => (
                       <button
                         key={jenis}
                         type="button"
                         aria-pressed={masterJenis === jenis}
                         onClick={() => setMasterJenis(jenis)}
-                        className={`py-3 rounded-xl border text-base font-semibold ${
+                        className={`min-h-[44px] cursor-pointer rounded-full border text-sm font-semibold transition ${
                           masterJenis === jenis
-                            ? 'bg-[#075B46] border-[#075B46] text-white'
-                            : 'bg-white border-[#E1E8E4] text-[#172B27]'
+                            ? 'border-[#155E3E] bg-[#155E3E] text-white'
+                            : 'border-zinc-200 bg-white text-zinc-800 hover:bg-zinc-50'
                         }`}
                       >
                         {jenis === 'kemasan' ? 'Kemasan' : 'Label'}
@@ -1058,7 +1082,7 @@ export default function KemasanLabelPage() {
                     ))}
                   </div>
                   <div>
-                    <label htmlFor="barang-nama" className="block text-base font-medium text-[#556B65] mb-1">
+                    <label htmlFor="barang-nama" className="mb-1.5 block text-sm font-semibold text-zinc-900">
                       Nama Barang
                     </label>
                     <input
@@ -1067,12 +1091,12 @@ export default function KemasanLabelPage() {
                       placeholder="Standing pouch 100 g"
                       value={masterNama}
                       onChange={(e) => setMasterNama(e.target.value)}
-                      className="w-full bg-[#F5F7F5] border border-[#E1E8E4] rounded-xl px-3 py-2.5 text-base"
+                      className="min-h-[44px] w-full rounded-2xl border border-zinc-200 bg-white px-4 text-sm text-zinc-900 focus:border-[#155E3E] focus:outline-none sm:text-base"
                     />
                   </div>
                   {masterJenis === 'label' && (
                     <div>
-                      <label htmlFor="barang-ukuran" className="block text-base font-medium text-[#556B65] mb-1">
+                      <label htmlFor="barang-ukuran" className="mb-1.5 block text-sm font-semibold text-zinc-900">
                         Ukuran
                       </label>
                       <input
@@ -1081,12 +1105,12 @@ export default function KemasanLabelPage() {
                         placeholder="7 x 10 cm"
                         value={masterUkuran}
                         onChange={(e) => setMasterUkuran(e.target.value)}
-                        className="w-full bg-[#F5F7F5] border border-[#E1E8E4] rounded-xl px-3 py-2.5 text-base"
+                        className="min-h-[44px] w-full rounded-2xl border border-zinc-200 bg-white px-4 text-sm text-zinc-900 focus:border-[#155E3E] focus:outline-none sm:text-base"
                       />
                     </div>
                   )}
                   <div>
-                    <label htmlFor="barang-jumlah" className="block text-base font-medium text-[#556B65] mb-1">
+                    <label htmlFor="barang-jumlah" className="mb-1.5 block text-sm font-semibold text-zinc-900">
                       Jumlah sekarang (boleh kosong)
                     </label>
                     <input
@@ -1095,11 +1119,11 @@ export default function KemasanLabelPage() {
                       inputMode="numeric"
                       value={masterJumlah}
                       onChange={(e) => /^\d*$/.test(e.target.value) && setMasterJumlah(e.target.value)}
-                      className="w-full bg-[#F5F7F5] border border-[#E1E8E4] rounded-xl px-3 py-2.5 text-base tabular-nums"
+                      className="min-h-[44px] w-full rounded-2xl border border-zinc-200 bg-white px-4 text-sm tabular-nums text-zinc-900 focus:border-[#155E3E] focus:outline-none sm:text-base"
                     />
                   </div>
                   <div>
-                    <label htmlFor="barang-minimum" className="block text-base font-medium text-[#556B65] mb-1">
+                    <label htmlFor="barang-minimum" className="mb-1.5 block text-sm font-semibold text-zinc-900">
                       Stok minimum (pcs)
                     </label>
                     <input
@@ -1108,19 +1132,29 @@ export default function KemasanLabelPage() {
                       inputMode="numeric"
                       value={masterMin}
                       onChange={(e) => /^\d*$/.test(e.target.value) && setMasterMin(e.target.value)}
-                      className="w-full bg-[#F5F7F5] border border-[#E1E8E4] rounded-xl px-3 py-2.5 text-base tabular-nums"
+                      className="min-h-[44px] w-full rounded-2xl border border-zinc-200 bg-white px-4 text-sm tabular-nums text-zinc-900 focus:border-[#155E3E] focus:outline-none sm:text-base"
                     />
-                    <p className="mt-1 text-sm text-[#556B65]">
+                    <p className="mt-1 text-xs text-zinc-500">
                       Stok menjadi “Stok menipis” sampai 10 unit di atas batas minimum.
                     </p>
                   </div>
-                  <button
-                    type="submit"
-                    disabled={menyimpan}
-                    className="w-full bg-[#07966D] hover:bg-[#075B46] text-white text-base font-semibold py-3 rounded-xl transition-colors disabled:opacity-50"
-                  >
-                    {menyimpan ? 'Menyimpan...' : 'Simpan Barang'}
-                  </button>
+                  <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end">
+                    <button
+                      type="button"
+                      onClick={tutupDrawer}
+                      disabled={menyimpan}
+                      className="inline-flex min-h-[44px] cursor-pointer items-center justify-center rounded-full border border-zinc-200 bg-white px-5 text-sm font-semibold text-zinc-700 transition hover:bg-zinc-50"
+                    >
+                      Batal
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={menyimpan}
+                      className="inline-flex min-h-[44px] cursor-pointer items-center justify-center rounded-full bg-[#155E3E] px-6 text-sm font-semibold text-white transition hover:bg-[#104A31] disabled:opacity-50"
+                    >
+                      {menyimpan ? 'Menyimpan...' : 'Simpan Barang'}
+                    </button>
+                  </div>
                 </form>
               )}
             </div>
