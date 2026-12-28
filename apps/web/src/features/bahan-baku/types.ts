@@ -100,13 +100,3 @@ export interface BahanSummaryRow {
   last_penyesuaian: PenyesuaianStok | null;
   fefo_lots: FefoLotAllocation[];
 }
-
-export interface BahanNotification {
-  id: string;
-  kode_bahan: string;
-  nama_bahan: string;
-  level: 'kritis' | 'peringatan';
-  kategori: 'habis' | 'stok_menipis' | 'bahan_kedaluwarsa';
-  judul: string;
-  pesan: string;
-}
