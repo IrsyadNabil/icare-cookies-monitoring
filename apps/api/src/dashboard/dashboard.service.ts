@@ -79,6 +79,15 @@ export interface DashboardQuery {
 const DEFAULT_WARNING_DAYS = 10;
 const DEMO_REFERENCE_DATE = '2026-11-23';
 
+function getTodayJakartaIso(now = new Date()): string {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Jakarta',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(now);
+}
+
 @Injectable()
 export class DashboardService {
   constructor(
@@ -95,9 +104,7 @@ export class DashboardService {
 
     const referenceDate =
       query?.referenceDate?.trim() ||
-      (this.prisma.useDemoMode
-        ? DEMO_REFERENCE_DATE
-        : new Date().toISOString().slice(0, 10));
+      (this.prisma.useDemoMode ? DEMO_REFERENCE_DATE : getTodayJakartaIso());
 
     return { warningDays, referenceDate };
   }
@@ -114,7 +121,7 @@ export class DashboardService {
       label,
       perlengkapanRes,
       allBatches,
-      bahanExpiryWarnings,
+      rawBahanExpiryWarnings,
     ] = await Promise.all([
       this.getBahanSummary(),
       this.getKemasanSummary(),
@@ -125,6 +132,12 @@ export class DashboardService {
       this.getBatchSummary(warningDays, referenceDate),
       this.getBahanExpiryWarnings(warningDays, referenceDate),
     ]);
+
+    // Skip expiry alerts for ingredients whose remaining stock is already depleted (O(n) time & space)
+    const bahanSisaMap = new Map(bahanBaku.map((b) => [b.kode, b.sisa]));
+    const bahanExpiryWarnings = rawBahanExpiryWarnings.filter(
+      (w) => (bahanSisaMap.get(w.kode_bahan) ?? 0) > 0,
+    );
 
     // Filter V-04 by status & produk if requested
     const produkBatch = allBatches.filter((b) => {
@@ -175,6 +188,12 @@ export class DashboardService {
     const batchMendekatiExpired = allBatches.filter(
       (b) => b.status === 'Mendekati expired',
     );
+    const distribusiBatch = {
+      aman: allBatches.filter((b) => b.status === 'Aman').length,
+      mendekatiExpired: batchMendekatiExpired.length,
+      expired: batchExpired.length,
+      habis: allBatches.filter((b) => b.status === 'Habis').length,
+    };
 
     const notifications = this.buildNotifications(
       batchExpired,
@@ -200,6 +219,7 @@ export class DashboardService {
         totalBatchExpired: batchExpired.length,
         totalSisaProduk: allBatches.reduce((acc, b) => acc + b.sisa, 0),
         totalNotifikasi: notifications.length,
+        distribusiBatch,
       },
       bahanBaku,
       kemasan,
@@ -257,7 +277,7 @@ export class DashboardService {
         kategori: 'batch_expired',
         judul: `Batch ${b.kode_batch} sudah expired`,
         pesan: `${b.nama_produk} masih tersisa ${b.sisa} pcs dan melewati tanggal expired (${b.tanggal_expired}).`,
-        targetPath: '/#produk-batch',
+        targetPath: '/#stok-utama',
         tanggal: b.tanggal_expired,
       });
     }
@@ -269,15 +289,16 @@ export class DashboardService {
         kategori: 'batch_mendekati_expired',
         judul: `Batch ${b.kode_batch} mendekati expired`,
         pesan: `${b.nama_produk} tersisa ${b.sisa} pcs, kedaluwarsa dalam ${b.sisa_hari} hari (${b.tanggal_expired}). Utamakan keluar (FEFO).`,
-        targetPath: '/#produk-batch',
+        targetPath: '/#stok-utama',
         tanggal: b.tanggal_expired,
       });
     }
 
     for (const item of stokMenipis) {
       const habis = item.status === 'Habis';
+      const jenisSlug = item.jenis.toLowerCase().replace(/\s+/g, '-');
       list.push({
-        id: `stok-low-${item.kode}`,
+        id: `stok-low-${jenisSlug}-${item.kode}`,
         level: habis ? 'kritis' : 'peringatan',
         kategori: 'stok_menipis',
         judul: `Stok ${item.nama} ${habis ? 'habis' : 'menipis'}`,
@@ -285,7 +306,7 @@ export class DashboardService {
           ? `${item.jenis}: stok saat ini 0 ${item.satuan}. Segera lakukan pengadaan.`
           : `${item.jenis}: sisa ${item.sisa} ${item.satuan} (batas minimum ${item.stok_minimum} ${item.satuan}).`,
         targetPath:
-          item.jenis === 'Perlengkapan' ? '/perlengkapan' : '/#stok-material',
+          item.jenis === 'Perlengkapan' ? '/perlengkapan' : '/#stok-utama',
       });
     }
 
@@ -299,7 +320,7 @@ export class DashboardService {
           bahan.sisa_hari < 0
             ? `Penerimaan ${bahan.jumlah} ${bahan.satuan} sudah lewat kedaluwarsa (${bahan.tanggal_kedaluwarsa}).`
             : `Penerimaan ${bahan.jumlah} ${bahan.satuan} kedaluwarsa dalam ${bahan.sisa_hari} hari (${bahan.tanggal_kedaluwarsa}).`,
-        targetPath: '/#stok-material',
+        targetPath: '/#stok-utama',
         tanggal: bahan.tanggal_kedaluwarsa,
       });
     }

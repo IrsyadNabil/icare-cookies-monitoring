@@ -1,5 +1,13 @@
-import { JenisMaterial, Peran, PrismaClient } from '@prisma/client';
-import * as bcrypt from 'bcryptjs';
+import { JenisMaterial, PrismaClient } from '@prisma/client';
+import { resolve } from 'node:path';
+import { provisionAdmin } from './provision-admin';
+
+// Baca .env di root project; environment variable yang sudah ada tidak ditimpa.
+try {
+  process.loadEnvFile(resolve(__dirname, '../.env'));
+} catch {
+  // Tidak ada file .env
+}
 
 const prisma = new PrismaClient();
 
@@ -176,65 +184,15 @@ const batchProduksiData = [
 ];
 
 async function main() {
-  // 1. Pengguna default untuk keempat peran sesuai Masterplan
-  const defaultUsers = [
-    {
-      nama: 'Admin Aplikasi',
-      username: 'admin',
-      plainPassword: 'admin123',
-      peran: Peran.ADMIN,
-    },
-    {
-      nama: 'Operator KWT',
-      username: 'operator',
-      plainPassword: 'operator123',
-      peran: Peran.OPERATOR,
-    },
-    {
-      nama: 'Pengurus Koperasi',
-      username: 'pengurus',
-      plainPassword: 'pengurus123',
-      peran: Peran.PENGURUS,
-    },
-    {
-      nama: 'Pembina ICARE BRMP',
-      username: 'pembina',
-      plainPassword: 'pembina123',
-      peran: Peran.PEMBINA,
-    },
-  ];
-
-  let operator: { id: number } | null = null;
-
-  for (const account of defaultUsers) {
-    const existing = await prisma.pengguna.findUnique({
-      where: { username: account.username },
-    });
-    const passwordHash = await bcrypt.hash(account.plainPassword, 12);
-
-    const saved = await prisma.pengguna.upsert({
-      where: { username: account.username },
-      update:
-        existing && !existing.password_hash.startsWith('$2')
-          ? { password_hash: passwordHash }
-          : {},
-      create: {
-        nama: account.nama,
-        username: account.username,
-        password_hash: passwordHash,
-        peran: account.peran,
-        status_aktif: true,
-      },
-    });
-
-    if (account.username === 'operator') {
-      operator = saved;
-    }
+  // Seed berisi data contoh dan menimpa data dengan kode yang sama: hanya untuk development.
+  if (process.env.NODE_ENV === 'production') {
+    throw new Error(
+      'Seed data contoh tidak boleh dijalankan di production. Pakai: npm run db:create-admin',
+    );
   }
 
-  if (!operator) {
-    throw new Error('Akun operator gagal dibuat.');
-  }
+  // 1. ADMIN pertama dari environment variable; tidak ada akun atau password bawaan
+  const pencatat = await provisionAdmin(prisma);
 
   // 2. Master Data (Bahan Baku, Kemasan, Label, Perlengkapan, Produk)
   for (const item of masterBahanData) {
@@ -358,7 +316,7 @@ async function main() {
         no_lot: 'LOT-BHN-01',
         tgl_sangrai: utcDate(2026, 10, 9),
         catatan: 'Stok awal contoh',
-        dicatat_oleh: operator.id,
+        dicatat_oleh: pencatat.id,
       },
     });
     tpgMasukId = tpgMasuk.id;
@@ -371,7 +329,7 @@ async function main() {
           jumlah: 25,
           sumber: 'Pembelian',
           catatan: 'Stok awal contoh',
-          dicatat_oleh: operator.id,
+          dicatat_oleh: pencatat.id,
         },
         {
           tanggal: utcDate(2026, 10, 12),
@@ -380,7 +338,7 @@ async function main() {
           sumber: 'Pembelian',
           tgl_kedaluwarsa: utcDate(2027, 2, 15),
           catatan: 'Stok awal contoh',
-          dicatat_oleh: operator.id,
+          dicatat_oleh: pencatat.id,
         },
         {
           tanggal: utcDate(2026, 11, 10),
@@ -389,7 +347,7 @@ async function main() {
           sumber: 'Pembelian',
           tgl_kedaluwarsa: utcDate(2026, 11, 30),
           catatan: 'Stok awal contoh',
-          dicatat_oleh: operator.id,
+          dicatat_oleh: pencatat.id,
         },
         {
           tanggal: utcDate(2026, 10, 12),
@@ -398,7 +356,7 @@ async function main() {
           sumber: 'Pembelian',
           tgl_kedaluwarsa: utcDate(2027, 3, 1),
           catatan: 'Stok awal contoh',
-          dicatat_oleh: operator.id,
+          dicatat_oleh: pencatat.id,
         },
       ],
     });
@@ -419,14 +377,14 @@ async function main() {
           kode_kemasan: 'KMS-01',
           jumlah: 500,
           catatan: 'Stok awal contoh',
-          dicatat_oleh: operator.id,
+          dicatat_oleh: pencatat.id,
         },
         {
           tanggal: utcDate(2026, 10, 10),
           kode_kemasan: 'KMS-02',
           jumlah: 120,
           catatan: 'Stok awal contoh',
-          dicatat_oleh: operator.id,
+          dicatat_oleh: pencatat.id,
         },
       ],
     });
@@ -441,7 +399,7 @@ async function main() {
           kode_label: 'LBL-01',
           jumlah: 600,
           catatan: 'Stok awal contoh',
-          dicatat_oleh: operator.id,
+          dicatat_oleh: pencatat.id,
         },
       ],
     });
@@ -456,28 +414,28 @@ async function main() {
           kode_perlengkapan: 'MSK-01',
           jumlah: 100,
           catatan: 'Stok awal contoh',
-          dicatat_oleh: operator.id,
+          dicatat_oleh: pencatat.id,
         },
         {
           tanggal: utcDate(2026, 10, 10),
           kode_perlengkapan: 'BKP-01',
           jumlah: 200,
           catatan: 'Stok awal contoh',
-          dicatat_oleh: operator.id,
+          dicatat_oleh: pencatat.id,
         },
         {
           tanggal: utcDate(2026, 10, 10),
           kode_perlengkapan: 'HGL-01',
           jumlah: 100,
           catatan: 'Stok awal contoh',
-          dicatat_oleh: operator.id,
+          dicatat_oleh: pencatat.id,
         },
         {
           tanggal: utcDate(2026, 10, 10),
           kode_perlengkapan: 'HDC-01',
           jumlah: 100,
           catatan: 'Stok awal contoh',
-          dicatat_oleh: operator.id,
+          dicatat_oleh: pencatat.id,
         },
       ],
     });
@@ -798,13 +756,13 @@ async function main() {
         tanggal: utcDate(y, m, d),
         jumlah,
         tujuan,
-        dicatat_oleh: operator.id,
+        dicatat_oleh: pencatat.id,
       })),
     });
   }
 
   console.log(
-    `Seed selesai: ${defaultUsers.length} Pengguna, ${masterBahanData.length} MasterBahan, ${masterKemasanData.length} MasterKemasan, ${masterLabelData.length} MasterLabel, ${masterPerlengkapanData.length} MasterPerlengkapan, ${masterProdukData.length} MasterProduk, dan ${batchProduksiData.length} BatchProduksi.`,
+    `Seed selesai: ${masterBahanData.length} MasterBahan, ${masterKemasanData.length} MasterKemasan, ${masterLabelData.length} MasterLabel, ${masterPerlengkapanData.length} MasterPerlengkapan, ${masterProdukData.length} MasterProduk, dan ${batchProduksiData.length} BatchProduksi.`,
   );
 }
 

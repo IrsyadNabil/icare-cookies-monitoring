@@ -86,6 +86,12 @@ export interface DashboardResponse {
     totalBatchExpired: number;
     totalSisaProduk: number;
     totalNotifikasi: number;
+    distribusiBatch?: {
+      aman: number;
+      mendekatiExpired: number;
+      expired: number;
+      habis: number;
+    };
   };
   bahanBaku: MaterialSummaryRow[];
   kemasan: MaterialSummaryRow[];
@@ -108,6 +114,14 @@ export interface DashboardResponse {
     bahanMendekatiKedaluwarsa: BahanExpiryWarning[];
   };
   notifications: InAppNotification[];
+}
+
+export interface PerlengkapanMasterRow {
+  kode_perlengkapan: string;
+  nama_perlengkapan: string;
+  kategori: string;
+  satuan: string;
+  stok_minimum: number;
 }
 
 export interface PerlengkapanMonitoringResponse {
@@ -202,6 +216,10 @@ export function fetchPerlengkapan(params?: {
   return request<PerlengkapanMonitoringResponse>(
     `/perlengkapan${query ? `?${query}` : ''}`,
   );
+}
+
+export function fetchPerlengkapanMaster(): Promise<PerlengkapanMasterRow[]> {
+  return request('/perlengkapan/master');
 }
 
 export function fetchPerlengkapanMasuk(): Promise<PerlengkapanMasukRow[]> {

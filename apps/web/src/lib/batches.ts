@@ -165,6 +165,14 @@ export function fetchBatchDetail(kodeBatch: string): Promise<BatchProduksi> {
   );
 }
 
+export function fetchKodeBatchBerikutnya(
+  tanggal: string,
+): Promise<{ kode_batch: string }> {
+  return apiFetch<{ kode_batch: string }>(
+    `/batches/kode-berikutnya?tanggal=${encodeURIComponent(tanggal)}`,
+  );
+}
+
 export function createBatch(
   payload: CreateBatchPayload,
 ): Promise<BatchProduksi> {

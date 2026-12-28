@@ -4,11 +4,13 @@ import { apiFetch } from '@/lib/api-client';
 import { FormEvent, useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { useKonfirmasi } from '@/components/Konfirmasi';
 import { AppShell } from '@/components/AppShell';
 import { fetchDashboard } from '@/lib/api';
 import {
   addDaysIso,
   createBatch,
+  fetchKodeBatchBerikutnya,
   fetchProducts,
   formatTanggalID,
   JENIS_MATERIAL_OPTIONS,
@@ -71,11 +73,22 @@ export default function NewBatchPage() {
   const [daftarLot, setDaftarLot] = useState<LotBahan[]>([]);
   const [lot, setLot] = useState<Record<string, string>>({});
 
-  useEffect(() => {
-    apiFetch<LotBahan[]>('/bahan-baku/masuk')
-      .then(setDaftarLot)
-      .catch(() => setDaftarLot([]));
+  const [statusLot, setStatusLot] = useState<'memuat' | 'gagal' | 'siap'>('memuat');
+  const { konfirmasi, dialogKonfirmasi } = useKonfirmasi();
+
+  const muatLot = useCallback(async () => {
+    setStatusLot('memuat');
+    try {
+      setDaftarLot(await apiFetch<LotBahan[]>('/bahan-baku/masuk'));
+      setStatusLot('siap');
+    } catch {
+      setStatusLot('gagal');
+    }
   }, []);
+
+  useEffect(() => {
+    void muatLot();
+  }, [muatLot]);
 
   const loadFormOptions = useCallback(async () => {
     setOptionsLoading(true);
@@ -149,11 +162,22 @@ export default function NewBatchPage() {
     [produkOptions, kodeProduk],
   );
 
-  const estimasiKodeBatch = useMemo(() => {
-    if (!tanggalProduksi || tanggalProduksi.length < 10) return 'CKJ-YYMMDD-NN';
-    const [yyyy, mm, dd] = tanggalProduksi.split('-');
-    if (!yyyy || !mm || !dd) return 'CKJ-YYMMDD-NN';
-    return `CKJ-${yyyy.slice(-2)}${mm}${dd}-01`;
+  const [estimasiKodeBatch, setEstimasiKodeBatch] = useState('Memuat...');
+
+  useEffect(() => {
+    // Jawaban untuk tanggal lama diabaikan
+    let berlaku = true;
+    if (!tanggalProduksi) {
+      setEstimasiKodeBatch('Isi tanggal dulu');
+      return;
+    }
+    setEstimasiKodeBatch('Memuat...');
+    fetchKodeBatchBerikutnya(tanggalProduksi)
+      .then((hasil) => berlaku && setEstimasiKodeBatch(hasil.kode_batch))
+      .catch(() => berlaku && setEstimasiKodeBatch('Belum bisa diperkirakan'));
+    return () => {
+      berlaku = false;
+    };
   }, [tanggalProduksi]);
 
   const estimasiExpired = useMemo(() => {
@@ -235,6 +259,26 @@ export default function NewBatchPage() {
       return;
     }
 
+    const setuju = await konfirmasi({
+      judul: 'Simpan batch baru?',
+      rincian: [
+        ['Varian', selectedProduk?.nama_produk ?? kodeProduk],
+        ['Tanggal produksi', formatTanggalID(`${tanggalProduksi}T00:00:00Z`)],
+        ['Jumlah diproduksi', `${diproduksiNum} pcs`],
+        ['Jumlah reject', `${rejectNum} pcs`],
+        [
+          'Baris material',
+          otomatis.baris.length + materials.filter((m) => m.kode_material.trim()).length,
+        ],
+        ['Pelaksana', pelaksana.trim()],
+      ],
+      catatan:
+        statusLot !== 'siap' && bahanDipakai.length > 0
+          ? 'Daftar lot belum berhasil dimuat, jadi lot bahan tidak ikut dicatat.'
+          : undefined,
+    });
+    if (!setuju) return;
+
     setSubmitting(true);
 
     try {
@@ -287,6 +331,7 @@ export default function NewBatchPage() {
           {toastMessage}
         </div>
       )}
+      {dialogKonfirmasi}
       <div className="mx-auto max-w-3xl space-y-6">
         <div>
           <Link
@@ -564,6 +609,18 @@ export default function NewBatchPage() {
             {bahanDipakai.length > 0 && (
               <div className="space-y-3 rounded-2xl border border-zinc-200 p-4">
                 <p className="text-sm font-medium text-zinc-700">Lot bahan (opsional)</p>
+                {statusLot === 'gagal' && (
+                  <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-900">
+                    <p>Daftar lot gagal dimuat. Ini bukan berarti lotnya tidak ada.</p>
+                    <button
+                      type="button"
+                      onClick={() => void muatLot()}
+                      className="mt-2 inline-flex min-h-[40px] items-center rounded-full border border-rose-300 bg-white px-4 font-semibold text-rose-800 hover:bg-rose-100"
+                    >
+                      Muat ulang lot
+                    </button>
+                  </div>
+                )}
                 {bahanDipakai.map((kode) => {
                   const pilihan = daftarLot.filter((l) => l.kode_bahan === kode);
                   return (
@@ -571,10 +628,17 @@ export default function NewBatchPage() {
                       {stok.find((s) => s.jenis === 'bahan' && s.kode === kode)?.nama ?? kode}
                       <select
                         value={lot[kode] ?? ''}
+                        disabled={statusLot !== 'siap'}
                         onChange={(e) => setLot((prev) => ({ ...prev, [kode]: e.target.value }))}
                         className="mt-1 min-h-[44px] w-full rounded-xl border border-zinc-300 bg-white px-3 text-base text-zinc-900 focus:border-emerald-600 focus:outline-none"
                       >
-                        <option value="">Tidak dicatat</option>
+                        <option value="">
+                          {statusLot === 'memuat'
+                            ? 'Memuat lot...'
+                            : statusLot === 'gagal'
+                              ? 'Lot gagal dimuat'
+                              : 'Tidak dicatat'}
+                        </option>
                         {pilihan.map((l) => (
                           <option key={l.id} value={l.id}>
                             {formatTanggalID(l.tanggal)} · {l.no_lot || l.sumber}

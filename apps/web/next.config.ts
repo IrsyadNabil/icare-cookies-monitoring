@@ -12,10 +12,9 @@ const nextConfig: NextConfig = {
   transpilePackages: ['@cookies/shared'],
   async rewrites() {
     if (!apiProxyTarget) {
-      console.warn(
-        'API_PROXY_TARGET belum diatur: semua request /api/* akan gagal.',
+      throw new Error(
+        'API_PROXY_TARGET belum diatur. Variabel ini wajib ada saat build production, mis. API_PROXY_TARGET=http://api:3001',
       );
-      return [];
     }
     return [{ source: '/api/:path*', destination: `${apiProxyTarget}/:path*` }];
   },

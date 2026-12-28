@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
+import { useKonfirmasi } from '@/components/Konfirmasi';
 import { ShowMoreControl } from '@/components/ShowMoreControl';
 import { StatusBadge } from '@/components/StatusBadge';
 import {
@@ -35,6 +36,8 @@ export function ProdukKeluarSection() {
   const [ok, setOk] = useState<string | null>(null);
   const [batchVisible, setBatchVisible] = useState(PAGE_SIZE);
   const [riwayatVisible, setRiwayatVisible] = useState(PAGE_SIZE);
+
+  const { konfirmasi, dialogKonfirmasi } = useKonfirmasi();
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -75,6 +78,16 @@ export function ProdukKeluarSection() {
     e.preventDefault();
     setError(null);
     setOk(null);
+    const setuju = await konfirmasi({
+      judul: 'Simpan produk keluar?',
+      rincian: [
+        ['Batch', kode],
+        ['Jumlah', `${Number(jumlah)} pcs`],
+        ['Tujuan', tujuan],
+        ['Tanggal', formatDateId(tanggal)],
+      ],
+    });
+    if (!setuju) return;
     setSubmitting(true);
     try {
       await createProdukKeluar({
@@ -99,6 +112,8 @@ export function ProdukKeluarSection() {
 
   return (
     <div className="space-y-6">
+      {dialogKonfirmasi}
+
       {/* Form Produk Keluar */}
       <form
         onSubmit={submit}

@@ -22,7 +22,7 @@ describe('BatchesService', () => {
     };
     bahanMasuk: {
       aggregate: jest.Mock;
-      findUnique: jest.Mock;
+      findFirst: jest.Mock;
     };
     kemasanMasuk: {
       aggregate: jest.Mock;
@@ -65,7 +65,7 @@ describe('BatchesService', () => {
       },
       bahanMasuk: {
         aggregate: jest.fn().mockResolvedValue({ _sum: { jumlah: 100 } }),
-        findUnique: jest
+        findFirst: jest
           .fn()
           .mockResolvedValue({ id: 1, kode_bahan: 'BHN-01' }),
       },
@@ -253,6 +253,24 @@ describe('BatchesService', () => {
     ).rejects.toThrow(BadRequestException);
   });
 
+  it('checks total_keluar inside a serializable transaction on updateHasil', async () => {
+    prismaMock.batchProduksi.findUnique.mockResolvedValue({
+      kode_batch: 'CKJ-261015-01',
+      jumlah_diproduksi: 100,
+      jumlah_reject: 0,
+      deleted_at: null,
+      keluar: [{ jumlah: 80 }],
+    });
+
+    await expect(
+      service.updateHasil('CKJ-261015-01', { jumlah_diproduksi: 79 }),
+    ).rejects.toThrow(BadRequestException);
+    expect(prismaMock.$transaction).toHaveBeenCalledWith(expect.any(Function), {
+      isolationLevel: 'Serializable',
+    });
+    expect(prismaMock.batchProduksi.update).not.toHaveBeenCalled();
+  });
+
   it('computes total_keluar and sisa_stok in findAll', async () => {
     prismaMock.batchProduksi.findMany.mockResolvedValue([
       {
@@ -383,5 +401,23 @@ describe('BatchesService', () => {
       }),
     );
     expect(result.material).toHaveLength(1);
+  });
+});
+
+describe('BatchesService.previewKodeBatch', () => {
+  const buat = (kode: string[]) => {
+    const findMany = jest.fn().mockResolvedValue(kode.map((kode_batch) => ({ kode_batch })));
+    return new BatchesService({ batchProduksi: { findMany } } as unknown as PrismaService);
+  };
+
+  it('melanjutkan dari nomor terbesar, termasuk setelah 99', async () => {
+    const service = buat(['CKJ-261228-99', 'CKJ-261228-100']);
+    await expect(service.previewKodeBatch('2026-12-28')).resolves.toEqual({
+      kode_batch: 'CKJ-261228-101',
+    });
+  });
+
+  it('menolak tanggal yang tidak valid', async () => {
+    await expect(buat([]).previewKodeBatch('2026-02-31')).rejects.toThrow('YYYY-MM-DD');
   });
 });
