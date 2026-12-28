@@ -1,6 +1,6 @@
+import { getTodayJakartaIso } from '@/lib/utils';
 import type {
   BahanMasuk,
-  BahanNotification,
   BahanSummaryRow,
   ExpiryStatus,
   FefoLotAllocation,
@@ -11,9 +11,7 @@ import type {
   StockStatus,
 } from './types';
 
-export const REFERENCE_DATE = new Intl.DateTimeFormat('en-CA', {
-  timeZone: 'Asia/Jakarta',
-}).format(new Date());
+export const REFERENCE_DATE = getTodayJakartaIso();
 export const DEFAULT_EXPIRY_WARNING_DAYS = 10;
 
 /**
@@ -227,64 +225,6 @@ export function buildBahanSummaryRows(params: {
       last_penyesuaian: sortedPenyesuaianDesc[0] ?? null,
       fefo_lots: fefoLots,
     };
-  });
-}
-
-export function buildBahanNotifications(
-  rows: BahanSummaryRow[],
-): BahanNotification[] {
-  const list: BahanNotification[] = [];
-
-  for (const row of rows) {
-    if (row.status === 'Habis') {
-      list.push({
-        id: `habis-${row.kode_bahan}`,
-        kode_bahan: row.kode_bahan,
-        nama_bahan: row.nama_bahan,
-        level: 'kritis',
-        kategori: 'habis',
-        judul: `Stok ${row.nama_bahan} habis`,
-        pesan: `Sisa 0 ${row.satuan} (minimum ${formatNumberId(row.stok_minimum)} ${row.satuan}). Segera catat pembelian atau penepungan.`,
-      });
-    } else if (row.status === 'Stok menipis') {
-      list.push({
-        id: `menipis-${row.kode_bahan}`,
-        kode_bahan: row.kode_bahan,
-        nama_bahan: row.nama_bahan,
-        level: 'peringatan',
-        kategori: 'stok_menipis',
-        judul: `Stok ${row.nama_bahan} menipis`,
-        pesan: `Sisa ${formatNumberId(row.sisa)} ${row.satuan}; batas minimum ${formatNumberId(row.stok_minimum)} ${row.satuan}.`,
-      });
-    }
-
-    if (
-      row.nearest_expiry &&
-      row.sisa > 0 &&
-      (row.expiry_status === 'kedaluwarsa' || row.expiry_status === 'mendekati')
-    ) {
-      const days = row.nearest_expiry_days ?? 0;
-      list.push({
-        id: `exp-${row.kode_bahan}`,
-        kode_bahan: row.kode_bahan,
-        nama_bahan: row.nama_bahan,
-        level: row.expiry_status === 'kedaluwarsa' ? 'kritis' : 'peringatan',
-        kategori: 'bahan_kedaluwarsa',
-        judul:
-          row.expiry_status === 'kedaluwarsa'
-            ? `${row.nama_bahan} melewati kedaluwarsa`
-            : `${row.nama_bahan} mendekati kedaluwarsa`,
-        pesan:
-          days <= 0
-            ? `Tanggal kedaluwarsa ${formatDateId(row.nearest_expiry)} telah lewat. Pisahkan lot terkait.`
-            : `Kedaluwarsa dalam ${days} hari (${formatDateId(row.nearest_expiry)}). Pakai lot ini lebih dulu (FEFO).`,
-      });
-    }
-  }
-
-  return list.sort((a, b) => {
-    if (a.level === b.level) return 0;
-    return a.level === 'kritis' ? -1 : 1;
   });
 }
 

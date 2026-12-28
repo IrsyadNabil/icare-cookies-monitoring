@@ -1,7 +1,6 @@
 import { ApiError, apiFetch } from '@/lib/api-client';
 import type {
   BahanMasuk,
-  BahanNotification,
   BahanSummaryRow,
   FefoLotAllocation,
   MasterBahan,
@@ -17,7 +16,6 @@ export interface ApiBahanMonitoringResponse {
   referenceDate: string;
   warningDays: number;
   items: Array<Omit<BahanSummaryRow, 'fefo_lots'>>;
-  notifications: BahanNotification[];
 }
 
 export interface ApiBahanDetailResponse {
@@ -108,20 +106,6 @@ export function updateMasterBahanApi(
 
 export function deleteMasterBahanApi(kodeBahan: string) {
   return apiFetch(`/bahan-baku/master/${encodeURIComponent(kodeBahan)}`, {
-    method: 'DELETE',
-    allowEmpty: true,
-  });
-}
-
-export function deleteBahanMasukApi(id: number) {
-  return apiFetch(`/bahan-baku/masuk/${id}`, {
-    method: 'DELETE',
-    allowEmpty: true,
-  });
-}
-
-export function deletePenyesuaianBahanApi(id: number) {
-  return apiFetch(`/bahan-baku/penyesuaian/${id}`, {
     method: 'DELETE',
     allowEmpty: true,
   });
