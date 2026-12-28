@@ -15,12 +15,19 @@ export class PrismaService
   public useDemoMode = false;
 
   async onModuleInit() {
-    if (!process.env.DATABASE_URL || process.env.USE_DEMO_DATA === 'true') {
+    // Mode demo punya akun contoh yang passwordnya diketahui umum: hanya boleh diminta eksplisit.
+    if (process.env.USE_DEMO_DATA === 'true') {
+      if (process.env.NODE_ENV === 'production') {
+        throw new Error('USE_DEMO_DATA tidak boleh aktif di production.');
+      }
       this.useDemoMode = true;
-      this.logger.warn(
-        'DATABASE_URL belum diatur. API berjalan dengan Contoh Data in-memory agar bisa langsung dicoba.',
-      );
+      this.logger.warn('API berjalan dengan Contoh Data in-memory (mode demo).');
       return;
+    }
+    if (!process.env.DATABASE_URL) {
+      throw new Error(
+        'DATABASE_URL belum diatur. Untuk mencoba tanpa database, set USE_DEMO_DATA=true.',
+      );
     }
 
     // Sengaja tanpa fallback demo: kalau koneksi gagal, API berhenti dengan error

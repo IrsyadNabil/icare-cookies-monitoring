@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
+import { useKonfirmasi } from '@/components/Konfirmasi';
 import { parseLocaleNumber } from '../rules';
 import type { MasterBahan } from '../types';
 
@@ -22,6 +23,7 @@ export function MasterBahanModal({ open, masterBahan, onClose, onSaveBaru }: Mas
   const [minimum, setMinimum] = useState('1');
   const [error, setError] = useState('');
   const [proses, setProses] = useState(false);
+  const { konfirmasi, dialogKonfirmasi } = useKonfirmasi();
 
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
@@ -56,6 +58,16 @@ export function MasterBahanModal({ open, masterBahan, onClose, onSaveBaru }: Mas
       .filter((m) => m.kode_bahan.startsWith('BHN-'))
       .map((m) => Number(m.kode_bahan.slice(4)) || 0);
     const kode = `BHN-${String(Math.max(0, ...nomor) + 1).padStart(2, '0')}`;
+
+    const setuju = await konfirmasi({
+      judul: 'Simpan bahan baru?',
+      rincian: [
+        ['Nama', nama.trim()],
+        ['Jumlah sekarang', `${jumlahAwal.toLocaleString('id-ID')} ${satuan}`],
+        ['Stok minimum', `${stokMinimum.toLocaleString('id-ID')} ${satuan}`],
+      ],
+    });
+    if (!setuju) return;
 
     setProses(true);
     const gagal = await onSaveBaru(
@@ -144,6 +156,7 @@ export function MasterBahanModal({ open, masterBahan, onClose, onSaveBaru }: Mas
           </div>
         </form>
       </div>
+      {dialogKonfirmasi}
     </div>
   );
 }

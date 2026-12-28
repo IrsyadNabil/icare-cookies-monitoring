@@ -1,8 +1,9 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import { AppShell } from '@/components/AppShell';
+import { useKonfirmasi } from '@/components/Konfirmasi';
 import { ShowMoreControl } from '@/components/ShowMoreControl';
 import { StatusBadge } from '@/components/StatusBadge';
 import { useSessionQuery } from '@/features/auth';
@@ -79,6 +80,37 @@ export default function KemasanLabelPage() {
   const [masterMin, setMasterMin] = useState('100');
 
   const [toast, setToast] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+
+  const { konfirmasi, dialogKonfirmasi } = useKonfirmasi();
+  // Ref mengunci seketika (sebelum render ulang), state untuk tampilan tombol
+  const kunci = useRef(false);
+  const [menyimpan, setMenyimpan] = useState(false);
+
+  async function denganKunci(aksi: () => Promise<void>) {
+    if (kunci.current) return;
+    kunci.current = true;
+    setMenyimpan(true);
+    try {
+      await aksi();
+    } finally {
+      kunci.current = false;
+      setMenyimpan(false);
+    }
+  }
+
+  // Selama menyimpan, pop up tidak bisa ditutup
+  function tutupDrawer() {
+    if (!kunci.current) setDrawer(null);
+  }
+
+  useEffect(() => {
+    if (!drawer) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') tutupDrawer();
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [drawer]);
 
   const canInputMasuk = role === 'ADMIN' || role === 'PENGURUS' || role === 'OPERATOR';
   const canAdjust = role === 'ADMIN' || role === 'PENGURUS';
@@ -187,21 +219,35 @@ export default function KemasanLabelPage() {
     setDrawer(mode);
   }
 
-  function handleMasukSubmit(e: React.FormEvent) {
+  const namaTerpilih = items.find((i) => i.kode === selectedKode)?.nama ?? selectedKode;
+
+  async function handleMasukSubmit(e: React.FormEvent) {
     e.preventDefault();
     const qty = Number(jumlah);
     if (!qty || qty <= 0) {
       setToast({ type: 'err', text: 'Jumlah masuk harus lebih dari 0.' });
       return;
     }
-    simpan(
-      '/receipts',
-      { jenis: jenisTerpilih, kode: selectedKode, tanggal, jumlah: qty, catatan },
-      `Stok masuk +${qty} pcs berhasil dicatat.`,
-    );
+    if (kunci.current) return;
+    const setuju = await konfirmasi({
+      judul: 'Simpan stok masuk?',
+      rincian: [
+        ['Barang', namaTerpilih],
+        ['Tanggal', tanggal],
+        ['Jumlah masuk', `${qty} pcs`],
+      ],
+    });
+    if (!setuju) return;
+    await denganKunci(async () => {
+      await simpan(
+        '/receipts',
+        { jenis: jenisTerpilih, kode: selectedKode, tanggal, jumlah: qty, catatan },
+        `Stok masuk +${qty} pcs berhasil dicatat.`,
+      );
+    });
   }
 
-  function handleOpnameSubmit(e: React.FormEvent) {
+  async function handleOpnameSubmit(e: React.FormEvent) {
     e.preventDefault();
     const delta = Number(jumlah);
     if (!delta || Number.isNaN(delta)) {
@@ -214,11 +260,24 @@ export default function KemasanLabelPage() {
     }
     // API tetap memeriksa ulang aturan R-02
     if (jadiMinus) return;
-    simpan(
-      '/adjustments',
-      { jenis: jenisTerpilih, kode: selectedKode, tanggal, selisih: delta, alasan: catatan },
-      'Hasil hitung ulang berhasil disimpan.',
-    );
+    if (kunci.current) return;
+    const setuju = await konfirmasi({
+      judul: 'Simpan hasil hitung ulang?',
+      rincian: [
+        ['Barang', namaTerpilih],
+        ['Selisih', `${delta > 0 ? '+' : ''}${delta} pcs`],
+        ['Sisa setelah disimpan', `${sisaBaru} pcs`],
+        ['Alasan', catatan.trim()],
+      ],
+    });
+    if (!setuju) return;
+    await denganKunci(async () => {
+      await simpan(
+        '/adjustments',
+        { jenis: jenisTerpilih, kode: selectedKode, tanggal, selisih: delta, alasan: catatan },
+        'Hasil hitung ulang berhasil disimpan.',
+      );
+    });
   }
 
   // Kode otomatis: KMS-01, KMS-02, ... atau LBL-01, LBL-02, ...
@@ -243,6 +302,18 @@ export default function KemasanLabelPage() {
       return;
     }
 
+    if (kunci.current) return;
+    const setuju = await konfirmasi({
+      judul: 'Simpan barang baru?',
+      rincian: [
+        ['Jenis', masterJenis === 'kemasan' ? 'Kemasan' : 'Label'],
+        ['Nama', nama],
+        ['Jumlah sekarang', `${jumlahAwal} pcs`],
+        ['Stok minimum', `${Math.max(0, Number(masterMin) || 0)} pcs`],
+      ],
+    });
+    if (!setuju) return;
+
     const kode = buatKode(masterJenis);
     const stok_minimum = Math.max(0, Number(masterMin) || 0);
     const data =
@@ -250,32 +321,44 @@ export default function KemasanLabelPage() {
         ? { kode_kemasan: kode, nama_ukuran: nama, stok_minimum }
         : { kode_label: kode, nama_varian: nama, ukuran: masterUkuran, stok_minimum };
 
-    try {
-      // 1. Daftarkan barangnya
-      const baru = await kirimData<{
-        kode_kemasan?: string;
-        kode_label?: string;
-      }>(`/master/${masterJenis}`, data);
-      // 2. Kalau sudah punya stok, catat sebagai stok masuk pertama
-      if (jumlahAwal > 0) {
-        await kirimData('/receipts', {
-          jenis: masterJenis,
-          // Pakai kode dari server, bisa berbeda dari usulan di atas
-          kode: baru.kode_kemasan ?? baru.kode_label,
-          tanggal: hariIni(),
-          jumlah: jumlahAwal,
-          catatan: 'Stok awal',
+    await denganKunci(async () => {
+      let terdaftar = false;
+      try {
+        // 1. Daftarkan barangnya
+        const baru = await kirimData<{
+          kode_kemasan?: string;
+          kode_label?: string;
+        }>(`/master/${masterJenis}`, data);
+        terdaftar = true;
+        // 2. Kalau sudah punya stok, catat sebagai stok masuk pertama
+        if (jumlahAwal > 0) {
+          await kirimData('/receipts', {
+            jenis: masterJenis,
+            // Pakai kode dari server, bisa berbeda dari usulan di atas
+            kode: baru.kode_kemasan ?? baru.kode_label,
+            tanggal: hariIni(),
+            jumlah: jumlahAwal,
+            catatan: 'Stok awal',
+          });
+        }
+        setToast({ type: 'ok', text: `${nama} sudah ditambahkan.` });
+      } catch (error) {
+        if (!terdaftar) {
+          tampilkanError(error);
+          return;
+        }
+        // Barang sudah ada di server: form ditutup supaya tidak tersimpan dua kali
+        setToast({
+          type: 'err',
+          text: `${nama} sudah ditambahkan, tetapi stok awal gagal disimpan (${(error as Error).message}). Isi lewat tombol + Stok Masuk.`,
         });
       }
       setDrawer(null);
-      setToast({ type: 'ok', text: `${nama} sudah ditambahkan.` });
       setMasterNama('');
       setMasterUkuran('');
       setMasterJumlah('');
-    } catch (error) {
-      tampilkanError(error);
-    }
-    await muatData();
+      await muatData();
+    });
   }
 
   return (
@@ -801,23 +884,25 @@ export default function KemasanLabelPage() {
         <div
           className="fixed inset-0 z-[60] flex items-end justify-center bg-black/35 p-4 sm:items-center"
           onClick={(e) => {
-            if (e.target === e.currentTarget) setDrawer(null);
+            if (e.target === e.currentTarget) tutupDrawer();
           }}
         >
           <div
             role="dialog"
             aria-modal="true"
+            aria-labelledby="judul-form-barang"
             className="flex max-h-[90vh] w-full max-w-lg flex-col overflow-hidden rounded-3xl border border-zinc-200/80 bg-white shadow-xl"
           >
             <div className="flex items-center justify-between gap-2 border-b border-zinc-200/80 px-6 py-4">
-              <h2 className="text-lg font-bold text-zinc-900">
+              <h2 id="judul-form-barang" className="text-lg font-bold text-zinc-900">
                 {drawer === 'masuk' && 'Catat Stok Masuk'}
                 {drawer === 'opname' && 'Hitung Ulang Stok'}
                 {drawer === 'master' && 'Tambah Barang Baru'}
               </h2>
               <button
                 type="button"
-                onClick={() => setDrawer(null)}
+                onClick={tutupDrawer}
+                disabled={menyimpan}
                 aria-label="Tutup dialog"
                 className="inline-flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full text-zinc-500 transition hover:bg-zinc-100"
               >
@@ -838,10 +923,11 @@ export default function KemasanLabelPage() {
                     {items.find((i) => i.kode === selectedKode)?.nama}
                   </div>
                   <div>
-                    <label className="mb-1.5 block text-sm font-semibold text-zinc-900">
+                    <label htmlFor="masuk-tanggal" className="mb-1.5 block text-sm font-semibold text-zinc-900">
                       Tanggal
                     </label>
                     <input
+                      id="masuk-tanggal"
                       type="date"
                       value={tanggal}
                       onChange={(e) => setTanggal(e.target.value)}
@@ -849,10 +935,11 @@ export default function KemasanLabelPage() {
                     />
                   </div>
                   <div>
-                    <label className="mb-1.5 block text-sm font-semibold text-zinc-900">
+                    <label htmlFor="masuk-jumlah" className="mb-1.5 block text-sm font-semibold text-zinc-900">
                       Jumlah Masuk (pcs)
                     </label>
                     <input
+                      id="masuk-jumlah"
                       type="text"
                       inputMode="numeric"
                       placeholder="200"
@@ -862,10 +949,11 @@ export default function KemasanLabelPage() {
                     />
                   </div>
                   <div>
-                    <label className="mb-1.5 block text-sm font-semibold text-zinc-900">
+                    <label htmlFor="masuk-catatan" className="mb-1.5 block text-sm font-semibold text-zinc-900">
                       Catatan
                     </label>
                     <input
+                      id="masuk-catatan"
                       type="text"
                       placeholder="Supplier / keterangan"
                       value={catatan}
@@ -876,16 +964,18 @@ export default function KemasanLabelPage() {
                   <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end">
                     <button
                       type="button"
-                      onClick={() => setDrawer(null)}
+                      onClick={tutupDrawer}
+                      disabled={menyimpan}
                       className="inline-flex min-h-[44px] cursor-pointer items-center justify-center rounded-full border border-zinc-200 bg-white px-5 text-sm font-semibold text-zinc-700 transition hover:bg-zinc-50"
                     >
                       Batal
                     </button>
                     <button
                       type="submit"
-                      className="inline-flex min-h-[44px] cursor-pointer items-center justify-center rounded-full bg-[#155E3E] px-6 text-sm font-semibold text-white transition hover:bg-[#104A31]"
+                      disabled={menyimpan}
+                      className="inline-flex min-h-[44px] cursor-pointer items-center justify-center rounded-full bg-[#155E3E] px-6 text-sm font-semibold text-white transition hover:bg-[#104A31] disabled:opacity-50"
                     >
-                      Simpan Stok Masuk
+                      {menyimpan ? 'Menyimpan...' : 'Simpan Stok Masuk'}
                     </button>
                   </div>
                 </form>
@@ -894,10 +984,11 @@ export default function KemasanLabelPage() {
               {drawer === 'opname' && (
                 <form onSubmit={handleOpnameSubmit} className="space-y-4">
                   <div>
-                    <label className="mb-1.5 block text-sm font-semibold text-zinc-900">
+                    <label htmlFor="opname-barang" className="mb-1.5 block text-sm font-semibold text-zinc-900">
                       Item Kemasan / Label
                     </label>
                     <select
+                      id="opname-barang"
                       value={selectedKode}
                       onChange={(e) => setSelectedKode(e.target.value)}
                       className="min-h-[44px] w-full rounded-2xl border border-zinc-200 bg-white px-4 text-sm text-zinc-900 focus:border-[#155E3E] focus:outline-none sm:text-base"
@@ -910,10 +1001,11 @@ export default function KemasanLabelPage() {
                     </select>
                   </div>
                   <div>
-                    <label className="mb-1.5 block text-sm font-semibold text-zinc-900">
+                    <label htmlFor="opname-selisih" className="mb-1.5 block text-sm font-semibold text-zinc-900">
                       Selisih (+/- pcs)
                     </label>
                     <input
+                      id="opname-selisih"
                       type="text"
                       inputMode="text"
                       placeholder="-5 atau 10"
@@ -938,10 +1030,11 @@ export default function KemasanLabelPage() {
                     </div>
                   )}
                   <div>
-                    <label className="mb-1.5 block text-sm font-semibold text-zinc-900">
+                    <label htmlFor="opname-alasan" className="mb-1.5 block text-sm font-semibold text-zinc-900">
                       Alasan Penyesuaian (Wajib)
                     </label>
                     <input
+                      id="opname-alasan"
                       type="text"
                       placeholder="Hasil hitung ulang fisik"
                       value={catatan}
@@ -952,17 +1045,18 @@ export default function KemasanLabelPage() {
                   <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end">
                     <button
                       type="button"
-                      onClick={() => setDrawer(null)}
+                      onClick={tutupDrawer}
+                      disabled={menyimpan}
                       className="inline-flex min-h-[44px] cursor-pointer items-center justify-center rounded-full border border-zinc-200 bg-white px-5 text-sm font-semibold text-zinc-700 transition hover:bg-zinc-50"
                     >
                       Batal
                     </button>
                     <button
                       type="submit"
-                      disabled={jadiMinus}
+                      disabled={jadiMinus || menyimpan}
                       className="inline-flex min-h-[44px] cursor-pointer items-center justify-center rounded-full bg-[#155E3E] px-6 text-sm font-semibold text-white transition hover:bg-[#104A31] disabled:cursor-not-allowed disabled:opacity-50"
                     >
-                      Simpan Hitung Ulang
+                      {menyimpan ? 'Menyimpan...' : 'Simpan Hitung Ulang'}
                     </button>
                   </div>
                 </form>
@@ -988,10 +1082,11 @@ export default function KemasanLabelPage() {
                     ))}
                   </div>
                   <div>
-                    <label className="mb-1.5 block text-sm font-semibold text-zinc-900">
+                    <label htmlFor="barang-nama" className="mb-1.5 block text-sm font-semibold text-zinc-900">
                       Nama Barang
                     </label>
                     <input
+                      id="barang-nama"
                       type="text"
                       placeholder="Standing pouch 100 g"
                       value={masterNama}
@@ -1001,10 +1096,11 @@ export default function KemasanLabelPage() {
                   </div>
                   {masterJenis === 'label' && (
                     <div>
-                      <label className="mb-1.5 block text-sm font-semibold text-zinc-900">
+                      <label htmlFor="barang-ukuran" className="mb-1.5 block text-sm font-semibold text-zinc-900">
                         Ukuran
                       </label>
                       <input
+                        id="barang-ukuran"
                         type="text"
                         placeholder="7 x 10 cm"
                         value={masterUkuran}
@@ -1014,10 +1110,11 @@ export default function KemasanLabelPage() {
                     </div>
                   )}
                   <div>
-                    <label className="mb-1.5 block text-sm font-semibold text-zinc-900">
+                    <label htmlFor="barang-jumlah" className="mb-1.5 block text-sm font-semibold text-zinc-900">
                       Jumlah sekarang (boleh kosong)
                     </label>
                     <input
+                      id="barang-jumlah"
                       type="text"
                       inputMode="numeric"
                       value={masterJumlah}
@@ -1026,10 +1123,11 @@ export default function KemasanLabelPage() {
                     />
                   </div>
                   <div>
-                    <label className="mb-1.5 block text-sm font-semibold text-zinc-900">
+                    <label htmlFor="barang-minimum" className="mb-1.5 block text-sm font-semibold text-zinc-900">
                       Stok minimum (pcs)
                     </label>
                     <input
+                      id="barang-minimum"
                       type="text"
                       inputMode="numeric"
                       value={masterMin}
@@ -1043,16 +1141,18 @@ export default function KemasanLabelPage() {
                   <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end">
                     <button
                       type="button"
-                      onClick={() => setDrawer(null)}
+                      onClick={tutupDrawer}
+                      disabled={menyimpan}
                       className="inline-flex min-h-[44px] cursor-pointer items-center justify-center rounded-full border border-zinc-200 bg-white px-5 text-sm font-semibold text-zinc-700 transition hover:bg-zinc-50"
                     >
                       Batal
                     </button>
                     <button
                       type="submit"
-                      className="inline-flex min-h-[44px] cursor-pointer items-center justify-center rounded-full bg-[#155E3E] px-6 text-sm font-semibold text-white transition hover:bg-[#104A31]"
+                      disabled={menyimpan}
+                      className="inline-flex min-h-[44px] cursor-pointer items-center justify-center rounded-full bg-[#155E3E] px-6 text-sm font-semibold text-white transition hover:bg-[#104A31] disabled:opacity-50"
                     >
-                      Simpan Barang
+                      {menyimpan ? 'Menyimpan...' : 'Simpan Barang'}
                     </button>
                   </div>
                 </form>
@@ -1061,6 +1161,8 @@ export default function KemasanLabelPage() {
           </div>
         </div>
       )}
+
+      {dialogKonfirmasi}
 
       {riwayatItem && (
         <Riwayat

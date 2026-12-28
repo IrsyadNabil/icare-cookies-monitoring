@@ -217,4 +217,31 @@ describe('PerlengkapanService (F-01 s.d. F-05)', () => {
     });
     expect(created.stok_minimum).toBe(1.5);
   });
+
+  it('rejects invalid tanggal format in createMasuk and createPenyesuaian', async () => {
+    await expect(
+      service.createMasuk({
+        kode_perlengkapan: 'HGL-01',
+        jumlah: 5,
+        tanggal: 'invalid-date',
+      }),
+    ).rejects.toThrow(BadRequestException);
+
+    await expect(
+      service.createMasuk({
+        kode_perlengkapan: 'HGL-01',
+        jumlah: 5,
+        tanggal: '2026-02-30',
+      }),
+    ).rejects.toThrow(BadRequestException);
+
+    await expect(
+      service.createPenyesuaian({
+        kode_perlengkapan: 'HGL-01',
+        selisih: 2,
+        alasan: 'Uji tanggal salah',
+        tanggal: '2026-13-01',
+      }),
+    ).rejects.toThrow(BadRequestException);
+  });
 });

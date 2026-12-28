@@ -13,6 +13,7 @@ import {
   StockStatus,
   validateNonNegativeStock,
 } from '../common/stock-rules';
+import { ulangiJikaBentrok } from '../common/ulangi-jika-bentrok';
 
 const DECIMAL_ALLOWED_UNITS = new Set([
   'kg',
@@ -46,6 +47,44 @@ function assertValidQuantityForUnit(
       `${fieldLabel} untuk satuan ${satuan} harus berupa bilangan bulat (tidak boleh desimal).`,
     );
   }
+}
+
+function getTodayJakartaIso(now = new Date()): string {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Jakarta',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(now);
+}
+
+function parseIsoDateOrThrow(raw: unknown, fallbackIso: string): string {
+  if (raw === undefined || raw === null || raw === '') {
+    return fallbackIso;
+  }
+  if (typeof raw !== 'string') {
+    throw new BadRequestException(
+      'Format tanggal tidak valid (gunakan YYYY-MM-DD).',
+    );
+  }
+  const trimmed = raw.trim();
+  if (!trimmed) return fallbackIso;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
+    throw new BadRequestException(
+      'Format tanggal tidak valid (gunakan YYYY-MM-DD).',
+    );
+  }
+  const [year, month, day] = trimmed.split('-').map(Number);
+  const parsed = new Date(Date.UTC(year, month - 1, day));
+  if (
+    Number.isNaN(parsed.getTime()) ||
+    parsed.getUTCFullYear() !== year ||
+    parsed.getUTCMonth() !== month - 1 ||
+    parsed.getUTCDate() !== day
+  ) {
+    throw new BadRequestException('Tanggal tidak valid.');
+  }
+  return trimmed;
 }
 
 export interface CreateMasterPerlengkapanDto {
@@ -577,11 +616,15 @@ export class PerlengkapanService {
    * F-02: Catat perlengkapan masuk + log aktivitas (R-10)
    */
   async createMasuk(dto: CreatePerlengkapanMasukDto) {
-    const kode = dto.kode_perlengkapan?.trim().toUpperCase();
-    const jumlah = Number(dto.jumlah);
-    const tanggalStr =
-      dto.tanggal?.trim() || new Date().toISOString().slice(0, 10);
-    const dicatatOleh = dto.dicatat_oleh ?? 2;
+    const kode =
+      typeof dto?.kode_perlengkapan === 'string'
+        ? dto.kode_perlengkapan.trim().toUpperCase()
+        : '';
+    const jumlah = Number(dto?.jumlah);
+    const tanggalStr = parseIsoDateOrThrow(dto?.tanggal, getTodayJakartaIso());
+    const catatan =
+      typeof dto?.catatan === 'string' ? dto.catatan.trim() || null : null;
+    const dicatatOleh = dto?.dicatat_oleh ?? 2;
 
     if (!kode) {
       throw new BadRequestException('Kode perlengkapan wajib dipilih.');
@@ -603,7 +646,7 @@ export class PerlengkapanService {
         tanggal: tanggalStr,
         kode_perlengkapan: kode,
         jumlah,
-        catatan: dto.catatan?.trim() || null,
+        catatan,
         dicatat_oleh: dicatatOleh,
       };
       this.demo.perlengkapanMasuk.push(created);
@@ -632,7 +675,7 @@ export class PerlengkapanService {
           tanggal: new Date(tanggalStr),
           kode_perlengkapan: kode,
           jumlah,
-          catatan: dto.catatan?.trim() || null,
+          catatan,
           dicatat_oleh: dicatatOleh,
         },
       });
@@ -821,12 +864,14 @@ export class PerlengkapanService {
    * Penyesuaian stok (opname) perlengkapan: alasan wajib, menolak stok negatif (R-02 & R-10).
    */
   async createPenyesuaian(dto: CreatePenyesuaianPerlengkapanDto) {
-    const kode = dto.kode_perlengkapan?.trim().toUpperCase();
-    const selisih = Number(dto.selisih);
-    const alasan = dto.alasan?.trim();
-    const tanggalStr =
-      dto.tanggal?.trim() || new Date().toISOString().slice(0, 10);
-    const dicatatOleh = dto.dicatat_oleh ?? 3; // default Pengurus
+    const kode =
+      typeof dto?.kode_perlengkapan === 'string'
+        ? dto.kode_perlengkapan.trim().toUpperCase()
+        : '';
+    const selisih = Number(dto?.selisih);
+    const alasan = typeof dto?.alasan === 'string' ? dto.alasan.trim() : '';
+    const tanggalStr = parseIsoDateOrThrow(dto?.tanggal, getTodayJakartaIso());
+    const dicatatOleh = dto?.dicatat_oleh ?? 3; // default Pengurus
 
     if (!kode) {
       throw new BadRequestException('Kode perlengkapan wajib dipilih.');
@@ -885,7 +930,32 @@ export class PerlengkapanService {
       };
     }
 
-    const created = await this.prisma.$transaction(async (tx) => {
+    let sisaBaru = 0;
+    const created = await ulangiJikaBentrok(() => this.prisma.$transaction(async (tx) => {
+      const masuk = await tx.perlengkapanMasuk.aggregate({
+        where: { kode_perlengkapan: kode, deleted_at: null },
+        _sum: { jumlah: true },
+      });
+      const pakai = await tx.pemakaianMaterialBatch.aggregate({
+        where: { jenis: JenisMaterial.perlengkapan, kode_material: kode, deleted_at: null },
+        _sum: { jumlah_terpakai: true, jumlah_rusak: true },
+      });
+      const koreksi = await tx.penyesuaianStok.aggregate({
+        where: { jenis_item: JenisMaterial.perlengkapan, kode_item: kode, deleted_at: null },
+        _sum: { selisih: true },
+      });
+      const sisa = calculateStockBalance({
+        totalMasuk: Number(masuk._sum.jumlah ?? 0),
+        totalTerpakai: Number(pakai._sum.jumlah_terpakai ?? 0),
+        totalRusak: Number(pakai._sum.jumlah_rusak ?? 0),
+        totalPenyesuaian: Number(koreksi._sum.selisih ?? 0),
+      });
+      const cek = validateNonNegativeStock(sisa, selisih);
+      if (!cek.valid) {
+        throw new BadRequestException(cek.message);
+      }
+      sisaBaru = cek.nextBalance;
+
       const row = await tx.penyesuaianStok.create({
         data: {
           tanggal: new Date(tanggalStr),
@@ -900,17 +970,12 @@ export class PerlengkapanService {
         data: {
           pengguna: dicatatOleh,
           aksi: 'PENYESUAIAN_STOK_PERLENGKAPAN',
-          data_lama: { kode_item: kode, sisa: currentItem.sisa },
-          data_baru: {
-            kode_item: kode,
-            selisih,
-            sisa: check.nextBalance,
-            alasan,
-          },
+          data_lama: { kode_item: kode, sisa },
+          data_baru: { kode_item: kode, selisih, sisa: sisaBaru, alasan },
         },
       });
       return row;
-    });
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable }));
 
     return {
       id: created.id,
@@ -922,7 +987,7 @@ export class PerlengkapanService {
       selisih: Number(created.selisih),
       alasan: created.alasan,
       dicatat_oleh: created.dicatat_oleh,
-      sisa_baru: check.nextBalance,
+      sisa_baru: sisaBaru,
     };
   }
 

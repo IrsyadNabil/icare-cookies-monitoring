@@ -6,6 +6,7 @@ import { ArrowUpRight } from 'lucide-react';
 import { AppShell } from '@/components/AppShell';
 import { ShowMoreControl } from '@/components/ShowMoreControl';
 import { StatusBadge } from '@/components/StatusBadge';
+import { useSessionQuery } from '@/features/auth';
 import {
   fetchDashboard,
   formatDateId,
@@ -75,6 +76,27 @@ interface ActionRow {
 const DASHBOARD_PAGE_SIZE = 10;
 
 export default function DashboardPage() {
+  const [modeBadge, setModeBadge] = useState<'demo' | 'database' | undefined>(
+    undefined,
+  );
+  return (
+    <AppShell modeBadge={modeBadge}>
+      <DashboardContent onModeChange={setModeBadge} />
+    </AppShell>
+  );
+}
+
+function DashboardContent({
+  onModeChange,
+}: {
+  onModeChange: (mode: 'demo' | 'database') => void;
+}) {
+  const { data: user } = useSessionQuery();
+  const canInputMasuk =
+    user?.peran === 'ADMIN' ||
+    user?.peran === 'OPERATOR' ||
+    user?.peran === 'PENGURUS';
+
   const [data, setData] = useState<DashboardResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -89,7 +111,10 @@ export default function DashboardPage() {
     setTabVisible(DASHBOARD_PAGE_SIZE);
   }, [activeTab, statusFilter, produkFilter, kategoriPerlengkapan]);
 
+  const requestRef = useRef(0);
+
   const loadData = useCallback(async () => {
+    const requestId = ++requestRef.current;
     setLoading(true);
     setError(null);
     try {
@@ -98,17 +123,20 @@ export default function DashboardPage() {
         produk: produkFilter,
         kategoriPerlengkapan,
       });
+      if (requestId !== requestRef.current) return;
       setData(res);
+      onModeChange(res.meta.mode);
     } catch (err) {
+      if (requestId !== requestRef.current) return;
       setError(
         err instanceof Error
           ? err.message
           : 'Tidak dapat terhubung ke server API.',
       );
     } finally {
-      setLoading(false);
+      if (requestId === requestRef.current) setLoading(false);
     }
-  }, [statusFilter, produkFilter, kategoriPerlengkapan]);
+  }, [statusFilter, produkFilter, kategoriPerlengkapan, onModeChange]);
 
   useEffect(() => {
     void loadData();
@@ -165,7 +193,7 @@ export default function DashboardPage() {
     for (const item of data.peringatan.stokMenipis) {
       const habis = item.status === 'Habis';
       rows.push({
-        id: `stok-low-${item.kode}`,
+        id: `stok-low-${item.jenis}-${item.kode}`,
         priority: habis ? 1 : 2,
         barang: item.nama,
         subLabel: habis ? 'Stok habis' : 'Stok menipis',
@@ -191,7 +219,12 @@ export default function DashboardPage() {
       Expired: 0,
       Habis: 0,
     };
-    if (data) {
+    if (data?.ringkasan.distribusiBatch) {
+      counts.Aman = data.ringkasan.distribusiBatch.aman;
+      counts.Mendekati = data.ringkasan.distribusiBatch.mendekatiExpired;
+      counts.Expired = data.ringkasan.distribusiBatch.expired;
+      counts.Habis = data.ringkasan.distribusiBatch.habis;
+    } else if (data) {
       for (const b of data.produkBatch) {
         if (b.status === 'Aman') counts.Aman += 1;
         else if (b.status === 'Mendekati expired') counts.Mendekati += 1;
@@ -406,6 +439,8 @@ export default function DashboardPage() {
     (tab: StockSectionTab, status = 'semua') => {
       setActiveTab(tab);
       setStatusFilter(status);
+      setProdukFilter('semua');
+      setKategoriPerlengkapan('semua');
       requestAnimationFrame(() => {
         document
           .getElementById('stok-utama')
@@ -477,8 +512,7 @@ export default function DashboardPage() {
     : [];
 
   return (
-    <AppShell modeBadge={data?.meta.mode}>
-      <div className="space-y-6">
+    <div className="space-y-6">
         {/* Header Dashboard */}
         <section className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
@@ -492,14 +526,16 @@ export default function DashboardPage() {
             </p>
           </div>
 
-          <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
-            <Link
-              href="/perlengkapan?aksi=masuk"
-              className="inline-flex min-h-[44px] items-center justify-center rounded-full border border-zinc-300 bg-white px-5 text-sm font-semibold text-zinc-900 transition hover:bg-zinc-50 sm:text-base"
-            >
-              Barang Masuk
-            </Link>
-          </div>
+          {canInputMasuk && (
+            <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
+              <Link
+                href="/perlengkapan?aksi=masuk"
+                className="inline-flex min-h-[44px] items-center justify-center rounded-full border border-zinc-300 bg-white px-5 text-sm font-semibold text-zinc-900 transition hover:bg-zinc-50 sm:text-base"
+              >
+                Barang Masuk
+              </Link>
+            </div>
+          )}
         </section>
 
         {/* Loading State */}
@@ -900,7 +936,7 @@ export default function DashboardPage() {
                                   {expiryInfo &&
                                     ` · Kedaluwarsa ${expiryInfo.dateLabel}`}
                                 </span>
-                                {expiryInfo && row.status === 'Stok menipis' ? (
+                                {expiryInfo && row.status !== 'Aman' ? (
                                   <div className="flex flex-wrap items-center gap-1.5">
                                     <StatusBadge status={expiryInfo.status} />
                                     <StatusBadge status={row.status} />
@@ -983,7 +1019,7 @@ export default function DashboardPage() {
                                   )}
                                   <td className="px-6 py-4">
                                     {expiryInfo &&
-                                    row.status === 'Stok menipis' ? (
+                                    row.status !== 'Aman' ? (
                                       <div className="flex flex-wrap items-center gap-1.5">
                                         <StatusBadge
                                           status={expiryInfo.status}
@@ -1333,7 +1369,6 @@ export default function DashboardPage() {
             </section>
           </>
         )}
-      </div>
-    </AppShell>
+    </div>
   );
 }
