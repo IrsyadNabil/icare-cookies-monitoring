@@ -25,6 +25,7 @@ import type {
   FefoLotAllocation,
   PenyesuaianBahanRecord,
   UpdateMasterBahanDto,
+  UserRole,
 } from './bahan-baku.dto';
 
 const DEFAULT_EXPIRY_WARNING_DAYS = 10;
@@ -416,6 +417,26 @@ export class BahanBakuService {
     return `BHN-${String(nomor).padStart(2, '0')}`;
   }
 
+  private async loadUserMap(
+    userIds: number[],
+  ): Promise<Map<number, { nama: string; peran: UserRole }>> {
+    const uniqueIds = Array.from(
+      new Set(userIds.filter((id) => Number.isInteger(id) && id > 0)),
+    );
+    if (uniqueIds.length === 0 || this.prisma.useDemoMode) {
+      return new Map();
+    }
+
+    const users = await this.prisma.pengguna.findMany({
+      where: { id: { in: uniqueIds } },
+      select: { id: true, nama: true, peran: true },
+    });
+
+    return new Map(
+      users.map((u) => [u.id, { nama: u.nama, peran: u.peran as UserRole }]),
+    );
+  }
+
   private recordDemoLog(
     pengguna: number,
     aksi: string,
@@ -520,9 +541,16 @@ export class BahanBakuService {
     const riwayatPemakaian = raw.pemakaianList
       .filter((p) => p.kode_material === kode)
       .sort((a, b) => b.tanggal_produksi.localeCompare(a.tanggal_produksi));
-    const riwayatPenyesuaian = raw.penyesuaianList
+    const rawPenyesuaian = raw.penyesuaianList
       .filter((s) => s.kode_item === kode)
       .sort((a, b) => b.tanggal.localeCompare(a.tanggal) || b.id - a.id);
+    const userMap = await this.loadUserMap(
+      rawPenyesuaian.map((s) => s.dicatat_oleh),
+    );
+    const riwayatPenyesuaian = rawPenyesuaian.map((s) => ({
+      ...s,
+      nama_pencatat: userMap.get(s.dicatat_oleh)?.nama,
+    }));
 
     return {
       mode: this.prisma.useDemoMode ? 'demo' : 'database',
@@ -1098,6 +1126,7 @@ export class BahanBakuService {
       this.prisma.masterBahan.findMany(),
     ]);
     const masterMap = new Map(masters.map((m) => [m.kode_bahan, m]));
+    const userMap = await this.loadUserMap(rows.map((r) => r.dicatat_oleh));
 
     return rows.map((r) => {
       const m = masterMap.get(r.kode_item);
@@ -1111,6 +1140,7 @@ export class BahanBakuService {
         selisih: Number(r.selisih),
         alasan: r.alasan,
         dicatat_oleh: r.dicatat_oleh,
+        nama_pencatat: userMap.get(r.dicatat_oleh)?.nama,
       };
     });
   }
@@ -1361,13 +1391,20 @@ export class BahanBakuService {
       take: 100,
     });
 
-    return rows.map((r) => ({
-      id: r.id,
-      waktu: r.waktu.toISOString(),
-      pengguna: r.pengguna,
-      aksi: r.aksi,
-      data_lama: (r.data_lama as Record<string, unknown> | null) ?? null,
-      data_baru: (r.data_baru as Record<string, unknown> | null) ?? null,
-    }));
+    const userMap = await this.loadUserMap(rows.map((r) => r.pengguna));
+
+    return rows.map((r) => {
+      const user = userMap.get(r.pengguna);
+      return {
+        id: r.id,
+        waktu: r.waktu.toISOString(),
+        pengguna: r.pengguna,
+        nama_pengguna: user?.nama,
+        peran_pengguna: user?.peran,
+        aksi: r.aksi,
+        data_lama: (r.data_lama as Record<string, unknown> | null) ?? null,
+        data_baru: (r.data_baru as Record<string, unknown> | null) ?? null,
+      };
+    });
   }
 }

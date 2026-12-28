@@ -128,9 +128,10 @@ export function BahanBakuWorkspace() {
             id: l.id,
             waktu: l.waktu,
             pengguna: l.pengguna,
-            nama_pengguna: resolveUserName(l.pengguna),
+            nama_pengguna: l.nama_pengguna ?? resolveUserName(l.pengguna),
             peran_pengguna:
-              sesi && sesi.id === l.pengguna ? sesi.peran : undefined,
+              l.peran_pengguna ??
+              (sesi && sesi.id === l.pengguna ? sesi.peran : undefined),
             aksi: l.aksi,
             keterangan: keteranganLog(l.data_baru),
             data_lama: l.data_lama,
@@ -223,7 +224,10 @@ export function BahanBakuWorkspace() {
   const detailPemakaian = activeDetail?.riwayat_pemakaian ?? [];
 
   const detailPenyesuaian = (activeDetail?.riwayat_penyesuaian ?? []).map(
-    (s) => ({ ...s, nama_pencatat: resolveUserName(s.dicatat_oleh) }),
+    (s) => ({
+      ...s,
+      nama_pencatat: s.nama_pencatat ?? resolveUserName(s.dicatat_oleh),
+    }),
   );
 
   const handleSaveStokMasuk = async (payload: {
@@ -241,7 +245,7 @@ export function BahanBakuWorkspace() {
     );
 
     try {
-      await createBahanMasukApi(payload, currentUser);
+      await createBahanMasukApi(payload);
       await refreshFromApi();
       setModal(null);
       setFeedback(
@@ -265,7 +269,7 @@ export function BahanBakuWorkspace() {
     );
 
     try {
-      await createPenyesuaianBahanApi(payload, currentUser);
+      await createPenyesuaianBahanApi(payload);
       await refreshFromApi();
       setModal(null);
       setFeedback(
@@ -284,18 +288,14 @@ export function BahanBakuWorkspace() {
   ): Promise<string | null> => {
     try {
       if (isEdit) {
-        await updateMasterBahanApi(
-          item.kode_bahan,
-          {
-            nama_bahan: item.nama_bahan,
-            satuan: item.satuan,
-            stok_minimum: item.stok_minimum,
-          },
-          currentUser,
-        );
+        await updateMasterBahanApi(item.kode_bahan, {
+          nama_bahan: item.nama_bahan,
+          satuan: item.satuan,
+          stok_minimum: item.stok_minimum,
+        });
         setFeedback(`Master bahan ${item.nama_bahan} berhasil diperbarui.`);
       } else {
-        await createMasterBahanApi(item, currentUser);
+        await createMasterBahanApi(item);
         setFeedback(`Master bahan ${item.nama_bahan} berhasil ditambahkan.`);
       }
       await refreshFromApi();
@@ -314,7 +314,7 @@ export function BahanBakuWorkspace() {
     // Server bisa mengganti kode kalau nomornya pernah dipakai bahan yang sudah dihapus
     let kodeTersimpan = item.kode_bahan;
     try {
-      kodeTersimpan = (await createMasterBahanApi(item, currentUser)).kode_bahan;
+      kodeTersimpan = (await createMasterBahanApi(item)).kode_bahan;
     } catch (err) {
       return err instanceof ApiHttpError ? err.message : 'Gagal terhubung ke server API.';
     }
@@ -322,16 +322,13 @@ export function BahanBakuWorkspace() {
     let pesan = `${item.nama_bahan} sudah ditambahkan.`;
     if (jumlahAwal > 0) {
       try {
-        await createBahanMasukApi(
-          {
-            tanggal: REFERENCE_DATE,
-            kode_bahan: kodeTersimpan,
-            jumlah: jumlahAwal,
-            sumber: 'Stok awal',
-            tgl_kedaluwarsa: kedaluwarsa || undefined,
-          },
-          currentUser,
-        );
+        await createBahanMasukApi({
+          tanggal: REFERENCE_DATE,
+          kode_bahan: kodeTersimpan,
+          jumlah: jumlahAwal,
+          sumber: 'Stok awal',
+          tgl_kedaluwarsa: kedaluwarsa || undefined,
+        });
       } catch {
         pesan = `${item.nama_bahan} sudah ditambahkan, tapi stok awal gagal. Catat lewat + Stok Masuk.`;
       }
@@ -346,7 +343,7 @@ export function BahanBakuWorkspace() {
     kodeBahan: string,
   ): Promise<string | null> => {
     try {
-      await deleteMasterBahanApi(kodeBahan, currentUser);
+      await deleteMasterBahanApi(kodeBahan);
       await refreshFromApi();
       setModal(null);
       setFeedback(`Master bahan ${kodeBahan} berhasil dihapus.`);
@@ -361,7 +358,7 @@ export function BahanBakuWorkspace() {
     id: number,
   ): Promise<string | null> => {
     try {
-      await deleteBahanMasukApi(id, currentUser);
+      await deleteBahanMasukApi(id);
       await refreshFromApi();
       setModal(null);
       setFeedback(`Catatan bahan masuk #${id} berhasil dihapus.`);
@@ -376,7 +373,7 @@ export function BahanBakuWorkspace() {
     id: number,
   ): Promise<string | null> => {
     try {
-      await deletePenyesuaianBahanApi(id, currentUser);
+      await deletePenyesuaianBahanApi(id);
       await refreshFromApi();
       setModal(null);
       setFeedback(`Penyesuaian stok #${id} berhasil dihapus.`);

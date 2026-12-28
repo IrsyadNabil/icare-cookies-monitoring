@@ -64,6 +64,7 @@ export interface PenyesuaianBahanRecord {
   selisih: number;
   alasan: string;
   dicatat_oleh: number;
+  nama_pencatat?: string;
 }
 
 export interface FefoLotAllocation {
@@ -111,6 +112,8 @@ export interface BahanLogRecord {
   id: number;
   waktu: string;
   pengguna: number;
+  nama_pengguna?: string;
+  peran_pengguna?: UserRole;
   aksi: string;
   data_lama: Record<string, unknown> | null;
   data_baru: Record<string, unknown> | null;

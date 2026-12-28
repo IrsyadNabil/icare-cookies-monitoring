@@ -1,8 +1,8 @@
-import {
-  BadRequestException,
-  ConflictException,
-  ForbiddenException,
-} from '@nestjs/common';
+import { BadRequestException, ConflictException } from '@nestjs/common';
+import type { AuthUser } from '@cookies/shared';
+import { ROLES_KEY } from '../auth/decorators/roles.decorator';
+import { AuthenticatedGuard } from '../auth/guards/authenticated.guard';
+import { RolesGuard } from '../auth/guards/roles.guard';
 import { DemoStore } from '../common/demo-store';
 import { PrismaService } from '../prisma/prisma.service';
 import { BahanBakuController } from './bahan-baku.controller';
@@ -194,39 +194,42 @@ describe('BahanBakuService & BahanBakuController (A-01 s.d. A-12)', () => {
     expect(detail.fefo_lots[1].tgl_kedaluwarsa).toBe('2027-01-15');
   });
 
-  it('E-01: controller enforces role permissions when x-user-role header is present', () => {
-    expect(() =>
-      controller.createMaster(
-        {
-          kode_bahan: 'BHN-99',
-          nama_bahan: 'Tes',
-          satuan: 'kg',
-          stok_minimum: 1,
-        },
-        'PENGURUS',
-      ),
-    ).toThrow(ForbiddenException);
+  it('E-01: controller uses session guards, role metadata, and ignores spoofed dicatat_oleh', async () => {
+    const classGuards = Reflect.getMetadata(
+      '__guards__',
+      BahanBakuController,
+    ) as unknown[];
+    expect(classGuards).toEqual([AuthenticatedGuard, RolesGuard]);
 
-    expect(() =>
-      controller.createPenyesuaian(
-        {
-          kode_bahan: 'TPG-01',
-          selisih: -1,
-          alasan: 'Opname tidak sah',
-        },
-        'OPERATOR',
+    expect(
+      Reflect.getMetadata(ROLES_KEY, BahanBakuController.prototype.createMaster),
+    ).toEqual(['ADMIN']);
+    expect(
+      Reflect.getMetadata(
+        ROLES_KEY,
+        BahanBakuController.prototype.createPenyesuaian,
       ),
-    ).toThrow(ForbiddenException);
+    ).toEqual(['ADMIN', 'PENGURUS']);
+    expect(
+      Reflect.getMetadata(ROLES_KEY, BahanBakuController.prototype.createMasuk),
+    ).toEqual(['ADMIN', 'OPERATOR', 'PENGURUS']);
 
-    expect(() =>
-      controller.createMasuk(
-        {
-          kode_bahan: 'TPG-01',
-          jumlah: 5,
-          sumber: 'Pembelian',
-        },
-        'PEMBINA',
-      ),
-    ).toThrow(ForbiddenException);
+    const operator: AuthUser = {
+      id: 22,
+      nama: 'Operator',
+      username: 'operator',
+      peran: 'OPERATOR',
+      status_aktif: true,
+    };
+    const created = await controller.createMasuk(
+      {
+        kode_bahan: 'TPG-01',
+        jumlah: 1,
+        sumber: 'Pembelian',
+        dicatat_oleh: 999,
+      },
+      operator,
+    );
+    expect(created.dicatat_oleh).toBe(22);
   });
 });

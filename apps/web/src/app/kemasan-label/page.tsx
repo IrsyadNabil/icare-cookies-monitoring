@@ -126,7 +126,7 @@ export default function KemasanLabelPage() {
   // Dipakai oleh ketiga form: kirim, tutup drawer, lalu muat ulang data
   async function simpan(path: string, data: object, pesanSukses: string) {
     try {
-      await kirimData(path, role, data);
+      await kirimData(path, data);
       setDrawer(null);
       setToast({ type: 'ok', text: pesanSukses });
       await muatData();
@@ -147,7 +147,7 @@ export default function KemasanLabelPage() {
         ? `/receipts/${riwayatItem.jenis}/${id}`
         : `/adjustments/${riwayatItem.jenis}/${id}`;
     try {
-      await hapusData(path, role);
+      await hapusData(path);
       setToast({
         type: 'ok',
         text: `${recordType === 'masuk' ? 'Catatan stok masuk' : 'Penyesuaian stok'} #${id} berhasil dihapus.`,
@@ -274,10 +274,10 @@ export default function KemasanLabelPage() {
       const baru = await kirimData<{
         kode_kemasan?: string;
         kode_label?: string;
-      }>(`/master/${masterJenis}`, role, data);
+      }>(`/master/${masterJenis}`, data);
       // 2. Kalau sudah punya stok, catat sebagai stok masuk pertama
       if (jumlahAwal > 0) {
-        await kirimData('/receipts', role, {
+        await kirimData('/receipts', {
           jenis: masterJenis,
           // Pakai kode dari server, bisa berbeda dari usulan di atas
           kode: baru.kode_kemasan ?? baru.kode_label,

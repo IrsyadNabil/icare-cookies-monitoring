@@ -6,8 +6,8 @@ import type {
   FefoLotAllocation,
   MasterBahan,
   PemakaianBahanBatch,
-  PenggunaDemo,
   PenyesuaianStok,
+  Peran,
 } from './types';
 
 export { ApiError as ApiHttpError };
@@ -35,99 +35,60 @@ export interface ApiLogRow {
   id: number;
   waktu: string;
   pengguna: number;
+  nama_pengguna?: string;
+  peran_pengguna?: Peran;
   aksi: string;
   data_lama: Record<string, unknown> | null;
   data_baru: Record<string, unknown> | null;
 }
 
-function apiRequest<T>(
-  path: string,
-  options?: RequestInit & { user?: PenggunaDemo },
-): Promise<T> {
-  const { user, headers: customHeaders, ...init } = options ?? {};
-  const headers: Record<string, string> = {};
-
-  // @deprecated Header sementara untuk kompatibilitas BahanBakuController
-  // sebelum otorisasi backend beralih penuh ke session (@CurrentUser).
-  if (user) {
-    headers['x-user-role'] = user.peran;
-    headers['x-user-id'] = String(user.id);
-  }
-
-  return apiFetch<T>(path, {
-    ...init,
-    headers: {
-      ...headers,
-      ...(customHeaders as Record<string, string> | undefined),
-    },
-  });
-}
-
 export function fetchBahanBakuMonitoring(): Promise<ApiBahanMonitoringResponse> {
-  return apiRequest<ApiBahanMonitoringResponse>('/bahan-baku?warningDays=30');
+  return apiFetch<ApiBahanMonitoringResponse>('/bahan-baku?warningDays=30');
 }
 
 export function fetchBahanBakuDetail(
   kodeBahan: string,
 ): Promise<ApiBahanDetailResponse> {
-  return apiRequest<ApiBahanDetailResponse>(
+  return apiFetch<ApiBahanDetailResponse>(
     `/bahan-baku/${encodeURIComponent(kodeBahan)}/detail?warningDays=30`,
   );
 }
 
 export function fetchBahanBakuLogs(): Promise<ApiLogRow[]> {
-  return apiRequest<ApiLogRow[]>('/bahan-baku/log-aktivitas');
+  return apiFetch<ApiLogRow[]>('/bahan-baku/log-aktivitas');
 }
 
-export function createBahanMasukApi(
-  payload: {
-    tanggal: string;
-    kode_bahan: string;
-    jumlah: number;
-    sumber: string;
-    no_lot?: string;
-    tgl_kedaluwarsa?: string;
-    tgl_sangrai?: string;
-    catatan?: string;
-  },
-  user: PenggunaDemo,
-) {
-  return apiRequest('/bahan-baku/masuk', {
+export function createBahanMasukApi(payload: {
+  tanggal: string;
+  kode_bahan: string;
+  jumlah: number;
+  sumber: string;
+  no_lot?: string;
+  tgl_kedaluwarsa?: string;
+  tgl_sangrai?: string;
+  catatan?: string;
+}) {
+  return apiFetch('/bahan-baku/masuk', {
     method: 'POST',
-    user,
-    body: JSON.stringify({
-      ...payload,
-      dicatat_oleh: user.id,
-    }),
+    body: JSON.stringify(payload),
   });
 }
 
-export function createPenyesuaianBahanApi(
-  payload: {
-    tanggal: string;
-    kode_bahan: string;
-    selisih: number;
-    alasan: string;
-  },
-  user: PenggunaDemo,
-) {
-  return apiRequest('/bahan-baku/penyesuaian', {
+export function createPenyesuaianBahanApi(payload: {
+  tanggal: string;
+  kode_bahan: string;
+  selisih: number;
+  alasan: string;
+}) {
+  return apiFetch('/bahan-baku/penyesuaian', {
     method: 'POST',
-    user,
-    body: JSON.stringify({
-      ...payload,
-      dicatat_oleh: user.id,
-    }),
+    body: JSON.stringify(payload),
   });
 }
 
-export function createMasterBahanApi(
-  payload: MasterBahan,
-  user: PenggunaDemo,
-) {
-  return apiRequest<MasterBahan>('/bahan-baku/master', {
+export function createMasterBahanApi(payload: MasterBahan) {
+  return apiFetch<MasterBahan>('/bahan-baku/master', {
     method: 'POST',
-    user,
     body: JSON.stringify(payload),
   });
 }
@@ -135,35 +96,33 @@ export function createMasterBahanApi(
 export function updateMasterBahanApi(
   kodeBahan: string,
   payload: Partial<Omit<MasterBahan, 'kode_bahan'>>,
-  user: PenggunaDemo,
 ) {
-  return apiRequest<MasterBahan>(
+  return apiFetch<MasterBahan>(
     `/bahan-baku/master/${encodeURIComponent(kodeBahan)}`,
     {
       method: 'PATCH',
-      user,
       body: JSON.stringify(payload),
     },
   );
 }
 
-export function deleteMasterBahanApi(kodeBahan: string, user: PenggunaDemo) {
-  return apiRequest(`/bahan-baku/master/${encodeURIComponent(kodeBahan)}`, {
+export function deleteMasterBahanApi(kodeBahan: string) {
+  return apiFetch(`/bahan-baku/master/${encodeURIComponent(kodeBahan)}`, {
     method: 'DELETE',
-    user,
+    allowEmpty: true,
   });
 }
 
-export function deleteBahanMasukApi(id: number, user: PenggunaDemo) {
-  return apiRequest(`/bahan-baku/masuk/${id}`, {
+export function deleteBahanMasukApi(id: number) {
+  return apiFetch(`/bahan-baku/masuk/${id}`, {
     method: 'DELETE',
-    user,
+    allowEmpty: true,
   });
 }
 
-export function deletePenyesuaianBahanApi(id: number, user: PenggunaDemo) {
-  return apiRequest(`/bahan-baku/penyesuaian/${id}`, {
+export function deletePenyesuaianBahanApi(id: number) {
+  return apiFetch(`/bahan-baku/penyesuaian/${id}`, {
     method: 'DELETE',
-    user,
+    allowEmpty: true,
   });
 }

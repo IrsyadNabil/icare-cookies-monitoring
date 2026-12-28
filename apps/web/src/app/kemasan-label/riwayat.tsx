@@ -94,7 +94,7 @@ export default function Riwayat({
     setProses(true);
     setPesanGagal('');
     try {
-      await kirimData(path, role, data, method);
+      await kirimData(path, data, method);
       onChanged(pesan);
     } catch (e) {
       setPesanGagal((e as Error).message);

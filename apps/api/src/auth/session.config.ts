@@ -25,8 +25,13 @@ export function configureSessionAndPassport(app: INestApplication): void {
     expressApp.set('trust proxy', 1);
   }
 
-  const secret =
-    process.env.SESSION_SECRET || 'icare-cookies-local-dev-secret-2026';
+  const configuredSecret = process.env.SESSION_SECRET?.trim();
+  if (isProduction && !configuredSecret) {
+    throw new Error(
+      'SESSION_SECRET wajib diatur pada environment production.',
+    );
+  }
+  const secret = configuredSecret || 'icare-cookies-local-dev-secret-2026';
 
   app.use(
     session({
