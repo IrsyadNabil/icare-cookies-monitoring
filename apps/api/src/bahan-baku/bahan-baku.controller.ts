@@ -2,57 +2,31 @@ import {
   Body,
   Controller,
   Delete,
-  ForbiddenException,
   Get,
-  Headers,
   Param,
   ParseIntPipe,
   Patch,
   Post,
   Query,
+  UseGuards,
 } from '@nestjs/common';
+import type { AuthUser } from '@cookies/shared';
+import { CurrentUser } from '../auth/decorators/current-user.decorator';
+import { Roles } from '../auth/decorators/roles.decorator';
+import { AuthenticatedGuard } from '../auth/guards/authenticated.guard';
+import { RolesGuard } from '../auth/guards/roles.guard';
 import type {
   CreateBahanMasukDto,
   CreateMasterBahanDto,
   CreatePenyesuaianBahanDto,
   UpdateMasterBahanDto,
-  UserRole,
 } from './bahan-baku.dto';
 import { BahanBakuService } from './bahan-baku.service';
 
 @Controller('bahan-baku')
+@UseGuards(AuthenticatedGuard, RolesGuard)
 export class BahanBakuController {
   constructor(private readonly bahanBakuService: BahanBakuService) {}
-
-  private parseRole(roleHeader?: string): UserRole | null {
-    if (!roleHeader) return null;
-    const upper = roleHeader.trim().toUpperCase();
-    if (
-      upper === 'ADMIN' ||
-      upper === 'OPERATOR' ||
-      upper === 'PENGURUS' ||
-      upper === 'PEMBINA'
-    ) {
-      return upper;
-    }
-    return null;
-  }
-
-  private parseUserId(userIdHeader?: string): number | undefined {
-    if (!userIdHeader) return undefined;
-    const parsed = Number(userIdHeader);
-    return Number.isInteger(parsed) && parsed > 0 ? parsed : undefined;
-  }
-
-  private assertRole(roleHeader: string | undefined, allowed: UserRole[]) {
-    const role = this.parseRole(roleHeader);
-    if (!role) return; // Kompatibel sebelum Passport auth guard aktif
-    if (!allowed.includes(role)) {
-      throw new ForbiddenException(
-        `Peran ${role} tidak memiliki hak akses untuk tindakan ini.`,
-      );
-    }
-  }
 
   @Get()
   getMonitoring(
@@ -75,44 +49,28 @@ export class BahanBakuController {
   }
 
   @Post('master')
+  @Roles('ADMIN')
   createMaster(
     @Body() dto: CreateMasterBahanDto,
-    @Headers('x-user-role') role?: string,
-    @Headers('x-user-id') userId?: string,
+    @CurrentUser() user: AuthUser,
   ) {
-    this.assertRole(role, ['ADMIN']);
-    return this.bahanBakuService.createMaster(
-      dto,
-      this.parseUserId(userId) ?? 1,
-    );
+    return this.bahanBakuService.createMaster(dto, user.id);
   }
 
   @Patch('master/:kode')
+  @Roles('ADMIN')
   updateMaster(
     @Param('kode') kode: string,
     @Body() dto: UpdateMasterBahanDto,
-    @Headers('x-user-role') role?: string,
-    @Headers('x-user-id') userId?: string,
+    @CurrentUser() user: AuthUser,
   ) {
-    this.assertRole(role, ['ADMIN']);
-    return this.bahanBakuService.updateMaster(
-      kode,
-      dto,
-      this.parseUserId(userId) ?? 1,
-    );
+    return this.bahanBakuService.updateMaster(kode, dto, user.id);
   }
 
   @Delete('master/:kode')
-  deleteMaster(
-    @Param('kode') kode: string,
-    @Headers('x-user-role') role?: string,
-    @Headers('x-user-id') userId?: string,
-  ) {
-    this.assertRole(role, ['ADMIN']);
-    return this.bahanBakuService.deleteMaster(
-      kode,
-      this.parseUserId(userId) ?? 1,
-    );
+  @Roles('ADMIN')
+  deleteMaster(@Param('kode') kode: string, @CurrentUser() user: AuthUser) {
+    return this.bahanBakuService.deleteMaster(kode, user.id);
   }
 
   @Get('masuk')
@@ -121,29 +79,24 @@ export class BahanBakuController {
   }
 
   @Post('masuk')
+  @Roles('ADMIN', 'OPERATOR', 'PENGURUS')
   createMasuk(
     @Body() dto: CreateBahanMasukDto,
-    @Headers('x-user-role') role?: string,
-    @Headers('x-user-id') userId?: string,
+    @CurrentUser() user: AuthUser,
   ) {
-    this.assertRole(role, ['ADMIN', 'OPERATOR', 'PENGURUS']);
     return this.bahanBakuService.createMasuk({
       ...dto,
-      dicatat_oleh: dto.dicatat_oleh ?? this.parseUserId(userId) ?? 2,
+      dicatat_oleh: user.id,
     });
   }
 
   @Delete('masuk/:id')
+  @Roles('ADMIN', 'PENGURUS')
   deleteMasuk(
     @Param('id', ParseIntPipe) id: number,
-    @Headers('x-user-role') role?: string,
-    @Headers('x-user-id') userId?: string,
+    @CurrentUser() user: AuthUser,
   ) {
-    this.assertRole(role, ['ADMIN', 'PENGURUS']);
-    return this.bahanBakuService.deleteMasuk(
-      id,
-      this.parseUserId(userId) ?? 1,
-    );
+    return this.bahanBakuService.deleteMasuk(id, user.id);
   }
 
   @Get('penyesuaian')
@@ -152,29 +105,24 @@ export class BahanBakuController {
   }
 
   @Post('penyesuaian')
+  @Roles('ADMIN', 'PENGURUS')
   createPenyesuaian(
     @Body() dto: CreatePenyesuaianBahanDto,
-    @Headers('x-user-role') role?: string,
-    @Headers('x-user-id') userId?: string,
+    @CurrentUser() user: AuthUser,
   ) {
-    this.assertRole(role, ['ADMIN', 'PENGURUS']);
     return this.bahanBakuService.createPenyesuaian({
       ...dto,
-      dicatat_oleh: dto.dicatat_oleh ?? this.parseUserId(userId) ?? 3,
+      dicatat_oleh: user.id,
     });
   }
 
   @Delete('penyesuaian/:id')
+  @Roles('ADMIN', 'PENGURUS')
   deletePenyesuaian(
     @Param('id', ParseIntPipe) id: number,
-    @Headers('x-user-role') role?: string,
-    @Headers('x-user-id') userId?: string,
+    @CurrentUser() user: AuthUser,
   ) {
-    this.assertRole(role, ['ADMIN', 'PENGURUS']);
-    return this.bahanBakuService.deletePenyesuaian(
-      id,
-      this.parseUserId(userId) ?? 1,
-    );
+    return this.bahanBakuService.deletePenyesuaian(id, user.id);
   }
 
   @Get('riwayat-pemakaian')

@@ -1,3 +1,5 @@
+import { apiFetch } from './api-client';
+
 export type StatusBatch = 'Aman' | 'Mendekati expired' | 'Expired' | 'Habis';
 export type JenisMaterial = 'bahan' | 'kemasan' | 'label' | 'perlengkapan';
 
@@ -5,6 +7,9 @@ export interface MasterProduk {
   kode_produk: string;
   nama_produk: string;
   masa_simpan_hari: number;
+  _count?: {
+    batch: number;
+  };
 }
 
 export interface PemakaianMaterialBatch {
@@ -63,58 +68,6 @@ export interface CreateBatchPayload {
   material?: CreateBatchMaterialPayload[];
 }
 
-export const API_URL =
-  process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001';
-
-// Pilihan produk awal (sementara API /products dikerjakan Albert)
-export const PRODUK_OPTIONS: MasterProduk[] = [
-  {
-    kode_produk: 'CKJ-250',
-    nama_produk: 'Cookies jagung 250 g',
-    masa_simpan_hari: 30,
-  },
-  {
-    kode_produk: 'CKJ-500',
-    nama_produk: 'Cookies jagung 500 g',
-    masa_simpan_hari: 30,
-  },
-];
-
-const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
-
-export async function fetchMasterProduk(): Promise<MasterProduk[]> {
-  try {
-    const res = await fetch(`${API_BASE}/products`, { credentials: 'include' });
-    if (!res.ok) return PRODUK_OPTIONS;
-    const data = await res.json();
-    return Array.isArray(data) && data.length > 0 ? data : PRODUK_OPTIONS;
-  } catch {
-    return PRODUK_OPTIONS;
-  }
-}
-
-export async function createMasterProduk(item: MasterProduk): Promise<MasterProduk> {
-  const res = await fetch(`${API_BASE}/products`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    credentials: 'include',
-    body: JSON.stringify(item),
-  });
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({}));
-    throw new Error(err.message || 'Gagal menyimpan master produk');
-  }
-  return res.json();
-}
-
-export function loadLocalProduk(): MasterProduk[] {
-  return PRODUK_OPTIONS;
-}
-
-export function saveLocalProduk(_items: MasterProduk[]): void {
-  // Penyimpanan sekarang melalui endpoint /products
-}
-
 export const JENIS_MATERIAL_OPTIONS: { value: JenisMaterial; label: string }[] =
   [
     { value: 'bahan', label: 'Bahan baku' },
@@ -141,18 +94,51 @@ export function addDaysIso(isoDate: string, days: number): string {
   return date.toISOString().slice(0, 10);
 }
 
-async function parseErrorMessage(res: Response): Promise<string> {
-  try {
-    const data = await res.json();
-    if (typeof data?.message === 'string') return data.message;
-    if (Array.isArray(data?.message)) return data.message.join(', ');
-  } catch {
-    // abaikan error parse JSON
-  }
-  return `Permintaan gagal (status ${res.status})`;
+export interface CreateProductPayload {
+  kode_produk: string;
+  nama_produk: string;
+  masa_simpan_hari: number;
 }
 
-export async function fetchBatches(params?: {
+export interface UpdateProductPayload {
+  nama_produk?: string;
+  masa_simpan_hari?: number;
+}
+
+export function fetchProducts(): Promise<MasterProduk[]> {
+  return apiFetch<MasterProduk[]>('/products');
+}
+
+export function createProduct(
+  payload: CreateProductPayload,
+): Promise<MasterProduk> {
+  return apiFetch<MasterProduk>('/products', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export function updateProduct(
+  kodeProduk: string,
+  payload: UpdateProductPayload,
+): Promise<MasterProduk> {
+  return apiFetch<MasterProduk>(
+    `/products/${encodeURIComponent(kodeProduk)}`,
+    {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    },
+  );
+}
+
+export async function deleteProduct(kodeProduk: string): Promise<void> {
+  await apiFetch<void>(`/products/${encodeURIComponent(kodeProduk)}`, {
+    method: 'DELETE',
+    allowEmpty: true,
+  });
+}
+
+export function fetchBatches(params?: {
   status?: string;
   kode_produk?: string;
 }): Promise<BatchProduksi[]> {
@@ -160,53 +146,32 @@ export async function fetchBatches(params?: {
   if (params?.status) query.set('status', params.status);
   if (params?.kode_produk) query.set('kode_produk', params.kode_produk);
   const qs = query.toString();
-  const res = await fetch(`${API_URL}/batches${qs ? `?${qs}` : ''}`, {
-    cache: 'no-store',
-  });
-  if (!res.ok) {
-    throw new Error(await parseErrorMessage(res));
-  }
-  return res.json();
+  return apiFetch<BatchProduksi[]>(`/batches${qs ? `?${qs}` : ''}`);
 }
 
-export async function fetchBatchDetail(
-  kodeBatch: string,
-): Promise<BatchProduksi> {
-  const res = await fetch(
-    `${API_URL}/batches/${encodeURIComponent(kodeBatch)}`,
-    { cache: 'no-store' },
+export function fetchBatchDetail(kodeBatch: string): Promise<BatchProduksi> {
+  return apiFetch<BatchProduksi>(
+    `/batches/${encodeURIComponent(kodeBatch)}`,
   );
-  if (!res.ok) {
-    throw new Error(await parseErrorMessage(res));
-  }
-  return res.json();
 }
 
-export async function createBatch(
+export function createBatch(
   payload: CreateBatchPayload,
 ): Promise<BatchProduksi> {
-  const res = await fetch(`${API_URL}/batches`, {
+  return apiFetch<BatchProduksi>('/batches', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
   });
-  if (!res.ok) {
-    throw new Error(await parseErrorMessage(res));
-  }
-  return res.json();
 }
 
 export async function deleteBatch(kodeBatch: string): Promise<void> {
-  const res = await fetch(
-    `${API_URL}/batches/${encodeURIComponent(kodeBatch)}`,
-    { method: 'DELETE' },
-  );
-  if (!res.ok) {
-    throw new Error(await parseErrorMessage(res));
-  }
+  await apiFetch<void>(`/batches/${encodeURIComponent(kodeBatch)}`, {
+    method: 'DELETE',
+    allowEmpty: true,
+  });
 }
 
-export async function updateBatchHasil(
+export function updateBatchHasil(
   kodeBatch: string,
   payload: {
     jumlah_diproduksi?: number;
@@ -214,16 +179,11 @@ export async function updateBatchHasil(
     catatan?: string | null;
   },
 ): Promise<BatchProduksi> {
-  const res = await fetch(
-    `${API_URL}/batches/${encodeURIComponent(kodeBatch)}/hasil`,
+  return apiFetch<BatchProduksi>(
+    `/batches/${encodeURIComponent(kodeBatch)}/hasil`,
     {
       method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
     },
   );
-  if (!res.ok) {
-    throw new Error(await parseErrorMessage(res));
-  }
-  return res.json();
 }

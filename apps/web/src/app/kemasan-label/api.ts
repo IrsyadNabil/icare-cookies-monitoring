@@ -1,44 +1,33 @@
+import { apiFetch } from '@/lib/api-client';
+
 // Semua komunikasi ke backend untuk halaman Kemasan & Label ada di sini.
 const BASE_URL = '/api/kemasan-label';
 
 // Ambil data
-export async function ambilData<T>(path: string): Promise<T> {
-  const res = await fetch(BASE_URL + path, { cache: 'no-store' });
-  if (!res.ok) throw new Error('Gagal mengambil data. Pastikan API sudah jalan.');
-  return res.json();
+export function ambilData<T>(path: string): Promise<T> {
+  return apiFetch<T>(path, { baseUrl: BASE_URL });
 }
 
-// Kirim data baru
-export async function kirimData(
+// Kirim data baru / ubah / hapus (identitas & peran dibaca backend dari session cookie)
+export function kirimData<T = unknown>(
   path: string,
-  role: string,
   data: object,
   method: 'POST' | 'PATCH' | 'DELETE' = 'POST',
-) {
-  const res = await fetch(BASE_URL + path, {
+): Promise<T> {
+  return apiFetch<T>(path, {
+    baseUrl: BASE_URL,
     method,
-    headers: { 'Content-Type': 'application/json', 'x-user-role': role },
     body: JSON.stringify(data),
+    allowEmpty: method === 'DELETE',
   });
-
-  if (!res.ok) {
-    const error = await res.json().catch(() => null);
-    throw new Error(error?.message ?? 'Gagal menyimpan data.');
-  }
-
-  return res.json();
 }
 
-export async function hapusData(path: string, role: string) {
-  const res = await fetch(BASE_URL + path, {
+export async function hapusData(path: string): Promise<void> {
+  await apiFetch<void>(path, {
+    baseUrl: BASE_URL,
     method: 'DELETE',
-    headers: { 'x-user-role': role },
+    allowEmpty: true,
   });
-
-  if (!res.ok) {
-    const error = await res.json().catch(() => null);
-    throw new Error(error?.message ?? 'Gagal menghapus data.');
-  }
 }
 
 export function hariIni() {

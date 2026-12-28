@@ -7,7 +7,11 @@ import {
   Patch,
   Post,
   Query,
+  UseGuards,
 } from '@nestjs/common';
+import { Roles } from '../auth/decorators/roles.decorator';
+import { AuthenticatedGuard } from '../auth/guards/authenticated.guard';
+import { RolesGuard } from '../auth/guards/roles.guard';
 import { PerlengkapanService } from './perlengkapan.service';
 import type {
   CreateMasterPerlengkapanDto,
@@ -17,6 +21,7 @@ import type {
 } from './perlengkapan.service';
 
 @Controller('perlengkapan')
+@UseGuards(AuthenticatedGuard, RolesGuard)
 export class PerlengkapanController {
   constructor(private readonly perlengkapanService: PerlengkapanService) {}
 
@@ -34,11 +39,13 @@ export class PerlengkapanController {
   }
 
   @Post('master')
+  @Roles('ADMIN')
   createMaster(@Body() dto: CreateMasterPerlengkapanDto) {
     return this.perlengkapanService.createMaster(dto);
   }
 
   @Patch('master/:kode')
+  @Roles('ADMIN')
   updateMaster(
     @Param('kode') kode: string,
     @Body() dto: UpdateMasterPerlengkapanDto,
@@ -47,6 +54,7 @@ export class PerlengkapanController {
   }
 
   @Delete('master/:kode')
+  @Roles('ADMIN')
   deleteMaster(@Param('kode') kode: string) {
     return this.perlengkapanService.deleteMaster(kode);
   }
@@ -57,11 +65,13 @@ export class PerlengkapanController {
   }
 
   @Post('masuk')
+  @Roles('ADMIN', 'OPERATOR', 'PENGURUS')
   createMasuk(@Body() dto: CreatePerlengkapanMasukDto) {
     return this.perlengkapanService.createMasuk(dto);
   }
 
   @Delete('masuk/:id')
+  @Roles('ADMIN', 'PENGURUS')
   deleteMasuk(@Param('id') id: string) {
     return this.perlengkapanService.deleteMasuk(Number(id));
   }
@@ -72,11 +82,13 @@ export class PerlengkapanController {
   }
 
   @Post('penyesuaian')
+  @Roles('ADMIN', 'PENGURUS')
   createPenyesuaian(@Body() dto: CreatePenyesuaianPerlengkapanDto) {
     return this.perlengkapanService.createPenyesuaian(dto);
   }
 
   @Delete('penyesuaian/:id')
+  @Roles('ADMIN', 'PENGURUS')
   deletePenyesuaian(@Param('id') id: string) {
     return this.perlengkapanService.deletePenyesuaian(Number(id));
   }

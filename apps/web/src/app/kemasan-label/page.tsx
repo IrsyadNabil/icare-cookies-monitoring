@@ -55,6 +55,8 @@ export default function KemasanLabelPage() {
   const role: UserRole = user?.peran ?? 'PEMBINA';
   const [items, setItems] = useState<StockItem[]>([]);
   const [batches, setBatches] = useState<BatchReconciliation[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<FilterType>('all');
   const [urutan, setUrutan] = useState<Urutan>('terbaru');
@@ -92,6 +94,8 @@ export default function KemasanLabelPage() {
 
   // Ambil data terbaru dari database
   async function muatData() {
+    setLoading(true);
+    setLoadError(null);
     try {
       const [stok, rekonsiliasi] = await Promise.all([
         ambilData<StockItem[]>('/stock'),
@@ -100,7 +104,13 @@ export default function KemasanLabelPage() {
       setItems(stok);
       setBatches(rekonsiliasi);
     } catch (error) {
-      tampilkanError(error);
+      setLoadError(
+        error instanceof Error
+          ? error.message
+          : 'Gagal mengambil data kemasan dan label dari server.',
+      );
+    } finally {
+      setLoading(false);
     }
   }
 
@@ -116,7 +126,7 @@ export default function KemasanLabelPage() {
   // Dipakai oleh ketiga form: kirim, tutup drawer, lalu muat ulang data
   async function simpan(path: string, data: object, pesanSukses: string) {
     try {
-      await kirimData(path, role, data);
+      await kirimData(path, data);
       setDrawer(null);
       setToast({ type: 'ok', text: pesanSukses });
       await muatData();
@@ -137,7 +147,7 @@ export default function KemasanLabelPage() {
         ? `/receipts/${riwayatItem.jenis}/${id}`
         : `/adjustments/${riwayatItem.jenis}/${id}`;
     try {
-      await hapusData(path, role);
+      await hapusData(path);
       setToast({
         type: 'ok',
         text: `${recordType === 'masuk' ? 'Catatan stok masuk' : 'Penyesuaian stok'} #${id} berhasil dihapus.`,
@@ -261,10 +271,13 @@ export default function KemasanLabelPage() {
 
     try {
       // 1. Daftarkan barangnya
-      const baru = await kirimData(`/master/${masterJenis}`, role, data);
+      const baru = await kirimData<{
+        kode_kemasan?: string;
+        kode_label?: string;
+      }>(`/master/${masterJenis}`, data);
       // 2. Kalau sudah punya stok, catat sebagai stok masuk pertama
       if (jumlahAwal > 0) {
-        await kirimData('/receipts', role, {
+        await kirimData('/receipts', {
           jenis: masterJenis,
           // Pakai kode dari server, bisa berbeda dari usulan di atas
           kode: baru.kode_kemasan ?? baru.kode_label,
@@ -291,6 +304,7 @@ export default function KemasanLabelPage() {
 
           {toast && (
             <div
+              role={toast.type === 'err' ? 'alert' : 'status'}
               className={`px-4 py-3 rounded-xl text-base font-medium flex items-center justify-between border ${
                 toast.type === 'ok'
                   ? 'bg-[#E8F5F0] text-[#075B46] border-[#07966D]/30'
@@ -300,6 +314,22 @@ export default function KemasanLabelPage() {
               <span>{toast.text}</span>
               <button onClick={() => setToast(null)} className="underline ml-4">
                 Tutup
+              </button>
+            </div>
+          )}
+
+          {loadError && items.length > 0 && (
+            <div
+              role="alert"
+              className="px-4 py-3 rounded-xl text-base flex flex-wrap items-center justify-between gap-3 border border-red-200 bg-red-50 text-red-800"
+            >
+              <span>Gagal memperbarui data: {loadError}</span>
+              <button
+                type="button"
+                onClick={() => void muatData()}
+                className="px-4 py-1.5 rounded-lg border border-red-300 bg-white font-semibold hover:bg-red-50"
+              >
+                Coba lagi
               </button>
             </div>
           )}
@@ -641,7 +671,25 @@ export default function KemasanLabelPage() {
                   </button>
                 </div>
               )}
-              {items.length === 0 && (
+              {loading && items.length === 0 ? (
+                <div className="py-12 px-6 text-center text-base text-[#556B65]">
+                  Memuat data kemasan &amp; label...
+                </div>
+              ) : loadError && items.length === 0 ? (
+                <div role="alert" className="py-10 px-6 text-center bg-red-50/70">
+                  <p className="text-lg font-semibold text-red-800">
+                    Gagal memuat data kemasan &amp; label
+                  </p>
+                  <p className="mt-1 text-base text-red-700">{loadError}</p>
+                  <button
+                    type="button"
+                    onClick={() => void muatData()}
+                    className="mt-4 px-5 py-2.5 rounded-xl border border-red-300 bg-white text-red-800 text-base font-semibold hover:bg-red-50"
+                  >
+                    Coba lagi
+                  </button>
+                </div>
+              ) : items.length === 0 ? (
                 <div className="py-12 px-6 text-center">
                   <p className="text-lg font-semibold">Belum ada barang</p>
                   {canManageMaster ? (
@@ -656,7 +704,7 @@ export default function KemasanLabelPage() {
                     <p className="mt-2 text-base text-[#556B65]">Minta Admin menambahkan barang.</p>
                   )}
                 </div>
-              )}
+              ) : null}
             </div>
           </section>
 

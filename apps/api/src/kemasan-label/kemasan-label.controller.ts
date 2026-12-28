@@ -1,41 +1,34 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   Delete,
   Get,
-  Headers,
   Param,
   ParseIntPipe,
   Patch,
   Post,
   UseGuards,
-  BadRequestException,
 } from '@nestjs/common';
 import type { AuthUser } from '@cookies/shared';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
+import { Roles } from '../auth/decorators/roles.decorator';
 import { AuthenticatedGuard } from '../auth/guards/authenticated.guard';
+import { RolesGuard } from '../auth/guards/roles.guard';
 import { KemasanLabelService } from './kemasan-label.service';
 import type {
   CreateAdjustmentDto,
-  UpdateMasterDto,
   CreateMasterKemasanDto,
   CreateMasterLabelDto,
   CreateReceiptDto,
   ItemType,
-  UserRole,
+  UpdateMasterDto,
 } from './kemasan-label.service';
 
 @Controller('kemasan-label')
+@UseGuards(AuthenticatedGuard, RolesGuard)
 export class KemasanLabelController {
   constructor(private readonly service: KemasanLabelService) {}
-
-  private parseRole(headerRole?: string): UserRole {
-    const upper = (headerRole || 'PENGURUS').toUpperCase();
-    if (upper === 'ADMIN' || upper === 'PENGURUS' || upper === 'OPERATOR' || upper === 'PEMBINA') {
-      return upper;
-    }
-    return 'PEMBINA';
-  }
 
   private parseJenis(jenis: string): ItemType {
     if (jenis === 'kemasan' || jenis === 'label') return jenis;
@@ -49,7 +42,7 @@ export class KemasanLabelController {
 
   @Get('history/:jenis/:kode')
   getHistory(@Param('jenis') jenis: string, @Param('kode') kode: string) {
-    return this.service.getHistory(jenis === 'label' ? 'label' : 'kemasan', kode);
+    return this.service.getHistory(this.parseJenis(jenis), kode);
   }
 
   @Get('reconciliation')
@@ -58,62 +51,62 @@ export class KemasanLabelController {
   }
 
   @Post('master/kemasan')
+  @Roles('ADMIN')
   createMasterKemasan(
-    @Headers('x-user-role') role: string | undefined,
     @Body() dto: CreateMasterKemasanDto,
+    @CurrentUser() user: AuthUser,
   ) {
-    return this.service.createMasterKemasan(this.parseRole(role), dto);
+    return this.service.createMasterKemasan(user.peran, dto);
   }
 
   @Post('master/label')
+  @Roles('ADMIN')
   createMasterLabel(
-    @Headers('x-user-role') role: string | undefined,
     @Body() dto: CreateMasterLabelDto,
+    @CurrentUser() user: AuthUser,
   ) {
-    return this.service.createMasterLabel(this.parseRole(role), dto);
+    return this.service.createMasterLabel(user.peran, dto);
   }
 
   @Patch('master/:jenis/:kode')
-  @UseGuards(AuthenticatedGuard)
+  @Roles('ADMIN')
   updateMaster(
-    @Param('jenis') jenis: 'kemasan' | 'label',
+    @Param('jenis') jenis: string,
     @Param('kode') kode: string,
     @Body() dto: UpdateMasterDto,
     @CurrentUser() user: AuthUser,
   ) {
-    return this.service.updateMaster(jenis, kode, dto, user);
+    return this.service.updateMaster(this.parseJenis(jenis), kode, dto, user);
   }
 
   @Delete('master/:jenis/:kode')
-  @UseGuards(AuthenticatedGuard)
+  @Roles('ADMIN')
   deleteMaster(
-    @Param('jenis') jenis: 'kemasan' | 'label',
+    @Param('jenis') jenis: string,
     @Param('kode') kode: string,
     @CurrentUser() user: AuthUser,
   ) {
-    return this.service.deleteMaster(jenis, kode, user);
+    return this.service.deleteMaster(this.parseJenis(jenis), kode, user);
   }
 
   @Post('receipts')
-  @UseGuards(AuthenticatedGuard)
+  @Roles('ADMIN', 'PENGURUS', 'OPERATOR')
   createReceipt(
-    @Headers('x-user-role') role: string | undefined,
     @Body() dto: CreateReceiptDto,
     @CurrentUser() user: AuthUser,
   ) {
-    return this.service.createReceipt(this.parseRole(role), dto, user);
+    return this.service.createReceipt(user.peran, dto, user);
   }
 
   @Delete('receipts/:jenis/:id')
-  @UseGuards(AuthenticatedGuard)
+  @Roles('ADMIN', 'PENGURUS')
   deleteReceipt(
     @Param('jenis') jenis: string,
     @Param('id', ParseIntPipe) id: number,
-    @Headers('x-user-role') role: string | undefined,
     @CurrentUser() user: AuthUser,
   ) {
     return this.service.deleteReceipt(
-      this.parseRole(role),
+      user.peran,
       this.parseJenis(jenis),
       id,
       user,
@@ -121,25 +114,23 @@ export class KemasanLabelController {
   }
 
   @Post('adjustments')
-  @UseGuards(AuthenticatedGuard)
+  @Roles('ADMIN', 'PENGURUS')
   createAdjustment(
-    @Headers('x-user-role') role: string | undefined,
     @Body() dto: CreateAdjustmentDto,
     @CurrentUser() user: AuthUser,
   ) {
-    return this.service.createAdjustment(this.parseRole(role), dto, user);
+    return this.service.createAdjustment(user.peran, dto, user);
   }
 
   @Delete('adjustments/:jenis/:id')
-  @UseGuards(AuthenticatedGuard)
+  @Roles('ADMIN', 'PENGURUS')
   deleteAdjustment(
     @Param('jenis') jenis: string,
     @Param('id', ParseIntPipe) id: number,
-    @Headers('x-user-role') role: string | undefined,
     @CurrentUser() user: AuthUser,
   ) {
     return this.service.deleteAdjustment(
-      this.parseRole(role),
+      user.peran,
       this.parseJenis(jenis),
       id,
       user,
