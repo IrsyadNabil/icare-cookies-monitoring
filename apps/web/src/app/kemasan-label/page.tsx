@@ -250,12 +250,14 @@ export default function KemasanLabelPage() {
         ? { kode_kemasan: kode, nama_ukuran: nama, stok_minimum }
         : { kode_label: kode, nama_varian: nama, ukuran: masterUkuran, stok_minimum };
 
+    let sudahTerdaftar = false;
     try {
       // 1. Daftarkan barangnya
       const baru = await kirimData<{
         kode_kemasan?: string;
         kode_label?: string;
       }>(`/master/${masterJenis}`, data);
+      sudahTerdaftar = true;
       // 2. Kalau sudah punya stok, catat sebagai stok masuk pertama
       if (jumlahAwal > 0) {
         await kirimData('/receipts', {
@@ -273,7 +275,19 @@ export default function KemasanLabelPage() {
       setMasterUkuran('');
       setMasterJumlah('');
     } catch (error) {
-      tampilkanError(error);
+      if (sudahTerdaftar) {
+        // Master sudah dibuat: tutup form agar tidak didaftarkan dua kali.
+        setDrawer(null);
+        setMasterNama('');
+        setMasterUkuran('');
+        setMasterJumlah('');
+        setToast({
+          type: 'err',
+          text: `${nama} sudah ditambahkan, tetapi stok awal gagal dicatat: ${(error as Error).message} Cek stoknya, lalu catat lewat stok masuk bila belum ada.`,
+        });
+      } else {
+        tampilkanError(error);
+      }
     }
     await muatData();
   }

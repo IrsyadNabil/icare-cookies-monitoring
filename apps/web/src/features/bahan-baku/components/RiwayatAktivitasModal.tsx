@@ -11,12 +11,14 @@ const PAGE_SIZE = 10;
 interface RiwayatAktivitasModalProps {
   open: boolean;
   logs: LogAktivitas[];
+  loadError: string | null;
   onClose: () => void;
 }
 
 export function RiwayatAktivitasModal({
   open,
   logs,
+  loadError,
   onClose,
 }: RiwayatAktivitasModalProps) {
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
@@ -76,7 +78,9 @@ export function RiwayatAktivitasModal({
         <div className="overflow-y-auto p-6">
           {logs.length === 0 ? (
             <p className="text-center text-sm text-zinc-500">
-              Belum ada aktivitas tercatat di sesi ini.
+              {loadError
+                ? `Riwayat gagal dimuat: ${loadError}`
+                : 'Belum ada aktivitas tercatat di sesi ini.'}
             </p>
           ) : (
             <>

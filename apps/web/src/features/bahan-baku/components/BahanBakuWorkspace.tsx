@@ -512,6 +512,8 @@ export function BahanBakuWorkspace() {
       <DetailBahanModal
         open={modal?.type === 'detail'}
         material={detailMaterial}
+        loading={!activeDetail && !detailError}
+        loadError={detailError}
         masukList={activeDetail?.riwayat_masuk ?? []}
         pemakaianList={detailPemakaian}
         penyesuaianList={detailPenyesuaian}
@@ -533,6 +535,7 @@ export function BahanBakuWorkspace() {
       <RiwayatAktivitasModal
         open={modal?.type === 'riwayat'}
         logs={logs}
+        loadError={logsError ?? apiError}
         onClose={() => setModal(null)}
       />
     </AppShell>

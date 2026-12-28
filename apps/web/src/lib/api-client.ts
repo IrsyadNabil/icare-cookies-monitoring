@@ -77,6 +77,18 @@ export interface ApiFetchOptions extends RequestInit {
   returnNullOnStatuses?: number[];
 }
 
+const REQUEST_TIMEOUT_MS = 30_000;
+
+const unauthorizedListeners = new Set<() => void>();
+
+/** Dipanggil saat request (selain login) ditolak karena sesi berakhir. */
+export function onUnauthorized(listener: () => void): () => void {
+  unauthorizedListeners.add(listener);
+  return () => {
+    unauthorizedListeners.delete(listener);
+  };
+}
+
 export async function apiFetch<T>(
   path: string,
   options: ApiFetchOptions = {},
@@ -100,39 +112,66 @@ export async function apiFetch<T>(
     headers.set('Content-Type', 'application/json');
   }
 
-  let res: Response;
+  // Batalkan request yang terlalu lama, tanpa mengabaikan signal dari pemanggil.
+  const controller = new AbortController();
+  let timedOut = false;
+  const timer = setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, REQUEST_TIMEOUT_MS);
+  const abortFromCaller = () => controller.abort();
+  if (init.signal?.aborted) abortFromCaller();
+  init.signal?.addEventListener('abort', abortFromCaller, { once: true });
+
   try {
-    res = await fetch(url, {
+    const res = await fetch(url, {
       ...init,
+      signal: controller.signal,
       credentials: 'include',
       cache: 'no-store',
       headers,
     });
+
+    if (returnNullOnStatuses?.includes(res.status)) {
+      return null as T;
+    }
+
+    if (!res.ok) {
+      if (res.status === 401 && normalizedPath !== '/auth/login') {
+        unauthorizedListeners.forEach((listener) => listener());
+      }
+      throw await parseErrorResponse(res);
+    }
+
+    if (allowEmpty || res.status === 204) {
+      const text = await res.text();
+      if (!text.trim()) {
+        return undefined as T;
+      }
+      return JSON.parse(text) as T;
+    }
+
+    return (await res.json()) as T;
   } catch (err) {
+    if (err instanceof ApiError) throw err;
+    if (timedOut) {
+      throw new ApiError(
+        'Server terlalu lama merespons. Periksa dulu apakah data sudah tersimpan sebelum mencoba lagi.',
+        { isNetworkError: true },
+      );
+    }
     if (err instanceof DOMException && err.name === 'AbortError') {
       throw err;
+    }
+    if (err instanceof SyntaxError) {
+      throw new ApiError('Respons server tidak dapat dibaca. Silakan coba lagi.');
     }
     throw new ApiError(
       'Tidak dapat terhubung ke server API. Periksa koneksi atau pastikan server sedang berjalan.',
       { isNetworkError: true },
     );
+  } finally {
+    clearTimeout(timer);
+    init.signal?.removeEventListener('abort', abortFromCaller);
   }
-
-  if (returnNullOnStatuses?.includes(res.status)) {
-    return null as T;
-  }
-
-  if (!res.ok) {
-    throw await parseErrorResponse(res);
-  }
-
-  if (allowEmpty || res.status === 204) {
-    const text = await res.text();
-    if (!text.trim()) {
-      return undefined as T;
-    }
-    return JSON.parse(text) as T;
-  }
-
-  return (await res.json()) as T;
 }

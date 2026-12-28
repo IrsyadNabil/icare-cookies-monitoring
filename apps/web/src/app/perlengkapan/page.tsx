@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Search, Trash2, X } from 'lucide-react';
 import { AppShell } from '@/components/AppShell';
 import { ConfirmDeleteDialog } from '@/components/ConfirmDeleteDialog';
@@ -199,6 +199,8 @@ export default function PerlengkapanPage() {
   >([]);
 
   const [loading, setLoading] = useState(true);
+  const [logsError, setLogsError] = useState<string | null>(null);
+  const requestRef = useRef(0);
   const [error, setError] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -234,30 +236,45 @@ export default function PerlengkapanPage() {
   const [masterMin, setMasterMin] = useState('20');
 
   const loadAll = useCallback(async () => {
+    // Hanya respons dari request terbaru yang boleh mengubah tampilan.
+    const requestId = ++requestRef.current;
     setLoading(true);
     setError(null);
-    try {
-      const [mon, masuk, pemakaian, penyesuaian, logs] = await Promise.all([
+    setLogsError(null);
+    const [utama, logs] = await Promise.allSettled([
+      Promise.all([
         fetchPerlengkapan({ kategori, search }),
         fetchPerlengkapanMasuk(),
         fetchPerlengkapanPemakaian(),
         fetchPerlengkapanPenyesuaian(),
-        fetchPerlengkapanLogs().catch(() => []),
-      ]);
+      ]),
+      fetchPerlengkapanLogs(),
+    ]);
+    if (requestId !== requestRef.current) return;
+
+    if (utama.status === 'fulfilled') {
+      const [mon, masuk, pemakaian, penyesuaian] = utama.value;
       setMonitoring(mon);
       setRiwayatMasuk(masuk);
       setRiwayatPemakaian(pemakaian);
       setRiwayatPenyesuaian(penyesuaian);
-      setRiwayatAktivitas(logs);
-    } catch (err) {
+    } else {
       setError(
-        err instanceof Error
-          ? err.message
+        utama.reason instanceof Error
+          ? utama.reason.message
           : 'Gagal memuat data perlengkapan dari server.',
       );
-    } finally {
-      setLoading(false);
     }
+    if (logs.status === 'fulfilled') {
+      setRiwayatAktivitas(logs.value);
+    } else {
+      setLogsError(
+        logs.reason instanceof Error
+          ? logs.reason.message
+          : 'Riwayat perubahan gagal dimuat.',
+      );
+    }
+    setLoading(false);
   }, [kategori, search]);
 
   useEffect(() => {
@@ -586,7 +603,7 @@ export default function PerlengkapanPage() {
               Total Jenis
             </span>
             <p className="mt-3 text-3xl font-bold tabular-nums sm:text-4xl">
-              {monitoring?.summary.totalJenis ?? 0}
+              {monitoring?.summary.totalJenis ?? '–'}
             </p>
           </div>
 
@@ -601,7 +618,7 @@ export default function PerlengkapanPage() {
                   : 'text-zinc-900'
               }`}
             >
-              {monitoring?.summary.stokMenipis ?? 0}
+              {monitoring?.summary.stokMenipis ?? '–'}
             </p>
           </div>
         </section>
@@ -676,6 +693,10 @@ export default function PerlengkapanPage() {
           {loading && !monitoring ? (
             <p className="p-8 text-center text-base text-zinc-500">
               Memuat stok perlengkapan...
+            </p>
+          ) : !monitoring ? (
+            <p className="p-8 text-center text-base text-zinc-500">
+              Data stok belum bisa dimuat.
             </p>
           ) : allItems.length === 0 ? (
             <p className="p-8 text-center text-base text-zinc-500">
@@ -944,6 +965,12 @@ export default function PerlengkapanPage() {
           </div>
 
           <div key={historyTab} className="animate-tab-enter min-h-[220px]">
+            {!monitoring ? (
+              <p className="p-8 text-center text-base text-zinc-500">
+                {loading ? 'Memuat riwayat...' : 'Riwayat belum bisa dimuat.'}
+              </p>
+            ) : (
+              <>
             {historyTab === 'masuk' &&
               (riwayatMasuk.length === 0 ? (
                 <p className="p-8 text-center text-base text-zinc-500">
@@ -1198,7 +1225,9 @@ export default function PerlengkapanPage() {
             {historyTab === 'aktivitas' &&
               (riwayatAktivitas.length === 0 ? (
                 <p className="p-8 text-center text-base text-zinc-500">
-                  Belum ada riwayat perubahan atau penghapusan.
+                  {logsError
+                    ? `Riwayat gagal dimuat: ${logsError}`
+                    : 'Belum ada riwayat perubahan atau penghapusan.'}
                 </p>
               ) : (
                 <>
@@ -1292,6 +1321,8 @@ export default function PerlengkapanPage() {
                   />
                 </>
               ))}
+              </>
+            )}
           </div>
         </section>
       </div>
