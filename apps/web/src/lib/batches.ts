@@ -192,7 +192,7 @@ export async function createBatch(
 export async function deleteBatch(kodeBatch: string): Promise<void> {
   const res = await fetch(
     `${API_URL}/batches/${encodeURIComponent(kodeBatch)}`,
-    { method: 'DELETE' },
+    { method: 'DELETE', credentials: 'include' },
   );
   if (!res.ok) {
     throw new Error(await parseErrorMessage(res));

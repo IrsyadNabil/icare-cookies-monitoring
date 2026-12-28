@@ -54,6 +54,7 @@ export class PerlengkapanController {
   }
 
   @Delete('master/:kode')
+  @Roles('ADMIN')
   deleteMaster(@Param('kode') kode: string) {
     return this.perlengkapanService.deleteMaster(kode);
   }
@@ -70,6 +71,7 @@ export class PerlengkapanController {
   }
 
   @Delete('masuk/:id')
+  @Roles('ADMIN', 'PENGURUS')
   deleteMasuk(@Param('id') id: string) {
     return this.perlengkapanService.deleteMasuk(Number(id));
   }
@@ -86,6 +88,7 @@ export class PerlengkapanController {
   }
 
   @Delete('penyesuaian/:id')
+  @Roles('ADMIN', 'PENGURUS')
   deletePenyesuaian(@Param('id') id: string) {
     return this.perlengkapanService.deletePenyesuaian(Number(id));
   }

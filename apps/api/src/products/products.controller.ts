@@ -41,6 +41,7 @@ export class ProductsController {
   }
 
   @Delete(':kode_produk')
+  @Roles('ADMIN')
   delete(@Param('kode_produk') kodeProduk: string) {
     return this.productsService.delete(kodeProduk);
   }

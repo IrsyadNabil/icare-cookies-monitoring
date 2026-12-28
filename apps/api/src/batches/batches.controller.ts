@@ -65,6 +65,7 @@ export class BatchesController {
   }
 
   @Delete(':kode_batch')
+  @Roles('ADMIN', 'PENGURUS')
   delete(@Param('kode_batch') kodeBatch: string) {
     return this.batchesService.delete(kodeBatch);
   }
