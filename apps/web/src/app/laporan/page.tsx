@@ -108,16 +108,32 @@ export default function LaporanPage() {
   const [jenis, setJenis] = useState<string>(LAPORAN[0].jenis);
   const [params, setParams] = useState<Record<string, string>>({});
   const [data, setData] = useState<ReportData | null>(null);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [retryCount, setRetryCount] = useState(0);
   const [items, setItems] = useState<Baris[]>([]);
+  const [itemsError, setItemsError] = useState<string | null>(null);
   const aktif = LAPORAN.find((l) => l.jenis === jenis)!;
 
   // Pilihan dropdown item diambil dari kartu stok tanpa filter (satu baris per item).
   useEffect(() => {
-    fetchReport('kartu-stok', {})
-      .then((r) => setItems([...new Map(r.baris.map((b) => [`${b.jenis}|${b.kode}`, b])).values()]))
-      .catch(() => setItems([])); // galat sudah ditampilkan oleh pemuatan laporan di bawah
-  }, []);
+    const controller = new AbortController();
+    setItemsError(null);
+    fetchReport('kartu-stok', {}, controller.signal)
+      .then((r) =>
+        setItems([
+          ...new Map(r.baris.map((b) => [`${b.jenis}|${b.kode}`, b])).values(),
+        ]),
+      )
+      .catch((err: unknown) => {
+        if (err instanceof DOMException && err.name === 'AbortError') return;
+        setItems([]);
+        setItemsError(
+          err instanceof Error ? err.message : 'Gagal memuat daftar item.',
+        );
+      });
+    return () => controller.abort();
+  }, [retryCount]);
 
   const kelompok = new Map<string, Baris[]>();
   if (data?.jenis === 'kartu-stok') {
@@ -128,14 +144,24 @@ export default function LaporanPage() {
   }
 
   useEffect(() => {
+    const controller = new AbortController();
+    setLoading(true);
     setError(null);
-    fetchReport(jenis, params)
-      .then(setData)
-      .catch((e: Error) => {
+    fetchReport(jenis, params, controller.signal)
+      .then((res) => {
+        setData(res);
+        setLoading(false);
+      })
+      .catch((err: unknown) => {
+        if (err instanceof DOMException && err.name === 'AbortError') return;
         setData(null);
-        setError(e.message);
+        setError(
+          err instanceof Error ? err.message : 'Gagal memuat data laporan.',
+        );
+        setLoading(false);
       });
-  }, [jenis, params]);
+    return () => controller.abort();
+  }, [jenis, params, retryCount]);
 
   const set = (k: string, v: string) => setParams((p) => ({ ...p, [k]: v }));
 
@@ -263,7 +289,13 @@ export default function LaporanPage() {
             ))}
           </div>
 
-          {data && (
+          {itemsError && (
+            <p className="text-sm text-rose-700">
+              Daftar pilihan item gagal dimuat: {itemsError}
+            </p>
+          )}
+
+          {data && !loading && (
             <div className="flex flex-wrap gap-2.5 border-t border-zinc-100 pt-4">
               <a
                 className="inline-flex min-h-[44px] items-center justify-center rounded-full bg-[#155E3E] px-5 text-base font-semibold text-white transition hover:bg-[#104A31]"
@@ -281,17 +313,31 @@ export default function LaporanPage() {
           )}
         </section>
 
-        {error && (
-          <p
+        {loading && (
+          <div className="rounded-3xl border border-zinc-200/80 bg-white p-10 text-center text-base text-zinc-500">
+            Memuat laporan...
+          </div>
+        )}
+
+        {error && !loading && (
+          <div
             role="alert"
-            className="rounded-2xl border border-rose-200 bg-rose-50 px-5 py-4 text-base font-medium text-rose-800"
+            className="rounded-2xl border border-rose-200 bg-rose-50 px-5 py-4 text-base text-rose-800"
           >
-            {error}
-          </p>
+            <p className="font-semibold">Gagal memuat laporan</p>
+            <p className="mt-1">{error}</p>
+            <button
+              type="button"
+              onClick={() => setRetryCount((c) => c + 1)}
+              className="mt-3 inline-flex min-h-[44px] items-center rounded-full border border-rose-300 bg-white px-5 text-sm font-semibold text-rose-800 hover:bg-rose-100"
+            >
+              Coba lagi
+            </button>
+          </div>
         )}
 
         {/* Tabel Hasil Laporan */}
-        {data && (
+        {data && !loading && !error && (
           <section className="overflow-hidden rounded-3xl border border-zinc-200/80 bg-white">
             <div className="border-b border-zinc-200/80 px-5 py-4 sm:px-6">
               <h2 className="text-lg font-bold text-zinc-900">{istilah(data.judul)}</h2>

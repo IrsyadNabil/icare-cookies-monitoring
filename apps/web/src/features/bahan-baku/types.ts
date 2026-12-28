@@ -62,7 +62,7 @@ export interface LogAktivitas {
   waktu: string; // ISO string
   pengguna: number;
   nama_pengguna: string;
-  peran_pengguna: Peran;
+  peran_pengguna?: Peran;
   aksi: string;
   keterangan: string;
   data_lama?: Record<string, unknown> | null;

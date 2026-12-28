@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { X } from 'lucide-react';
 import { formatNumberId } from '@/features/bahan-baku/rules';
 import { ambilData, kirimData } from './api';
@@ -57,14 +57,30 @@ export default function Riwayat({
   const path = `/master/${item.jenis}/${encodeURIComponent(item.kode)}`;
 
   const [daftar, setDaftar] = useState<Catatan[] | null>(null);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [saring, setSaring] = useState<Saring>('semua');
 
-  useEffect(() => {
-    ambilData<Catatan[]>(`/history/${item.jenis}/${encodeURIComponent(item.kode)}`)
-      .then(setDaftar)
-      .catch((e: Error) => setError(e.message));
+  const muatRiwayat = useCallback(async () => {
+    setLoading(true);
+    setError('');
+    try {
+      const rows = await ambilData<Catatan[]>(
+        `/history/${item.jenis}/${encodeURIComponent(item.kode)}`,
+      );
+      setDaftar(rows);
+    } catch (e) {
+      setError(
+        e instanceof Error ? e.message : 'Gagal memuat riwayat dari server.',
+      );
+    } finally {
+      setLoading(false);
+    }
   }, [item.jenis, item.kode]);
+
+  useEffect(() => {
+    void muatRiwayat();
+  }, [muatRiwayat]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -317,10 +333,24 @@ export default function Riwayat({
             ))}
           </div>
 
-          {error || !daftar || tersaring.length === 0 ? (
-            <p className="text-center text-base text-[#4F5B54]">
-              {error || (!daftar ? 'Memuat...' : 'Belum ada riwayat.')}
-            </p>
+          {loading ? (
+            <p className="text-center text-base text-[#4F5B54]">Memuat riwayat...</p>
+          ) : error ? (
+            <div
+              role="alert"
+              className="rounded-xl border border-red-300 bg-red-50 px-4 py-4 text-center text-base text-red-700"
+            >
+              <p>{error}</p>
+              <button
+                type="button"
+                onClick={() => void muatRiwayat()}
+                className="mt-3 inline-flex min-h-[40px] items-center rounded-lg border border-red-300 bg-white px-4 text-sm font-semibold text-red-800 hover:bg-red-50"
+              >
+                Coba lagi
+              </button>
+            </div>
+          ) : tersaring.length === 0 ? (
+            <p className="text-center text-base text-[#4F5B54]">Belum ada riwayat.</p>
           ) : (
             <ul className="max-h-[360px] space-y-3 overflow-y-auto rounded-xl bg-[#F5F7F5] p-3">
               {tersaring.map((c, index) => {

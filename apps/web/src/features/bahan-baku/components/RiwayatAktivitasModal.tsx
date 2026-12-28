@@ -86,7 +86,8 @@ export function RiwayatAktivitasModal({
                     {log.keterangan}
                   </p>
                   <p className="mt-1 text-[12px] text-[#4F5B54]">
-                    Dicatat oleh: <strong>{log.nama_pengguna}</strong> ({log.peran_pengguna})
+                    Dicatat oleh: <strong>{log.nama_pengguna}</strong>
+                    {log.peran_pengguna ? ` (${log.peran_pengguna})` : ''}
                   </p>
                 </li>
               ))}

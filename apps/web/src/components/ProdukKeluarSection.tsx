@@ -19,6 +19,9 @@ const field =
 export function ProdukKeluarSection() {
   const [batches, setBatches] = useState<BatchSisaRow[]>([]);
   const [riwayat, setRiwayat] = useState<ProdukKeluarRow[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
   const [kode, setKode] = useState('');
   const [jumlah, setJumlah] = useState('');
   const [tujuan, setTujuan] = useState<string>('penjualan');
@@ -28,19 +31,31 @@ export function ProdukKeluarSection() {
   const [ok, setOk] = useState<string | null>(null);
 
   const load = useCallback(async () => {
-    const [b, r] = await Promise.all([fetchBatchSisa(), fetchProdukKeluar()]);
-    setBatches(b);
-    setRiwayat(r);
-    setKode(
-      (cur) =>
-        cur ||
-        b.find((x) => x.sisa > 0 && x.status !== 'Expired')?.kode_batch ||
-        '',
-    );
+    setLoading(true);
+    setLoadError(null);
+    try {
+      const [b, r] = await Promise.all([fetchBatchSisa(), fetchProdukKeluar()]);
+      setBatches(b);
+      setRiwayat(r);
+      setKode(
+        (cur) =>
+          cur ||
+          b.find((x) => x.sisa > 0 && x.status !== 'Expired')?.kode_batch ||
+          '',
+      );
+    } catch (err) {
+      setLoadError(
+        err instanceof Error
+          ? err.message
+          : 'Gagal memuat data stok batch dan riwayat produk keluar.',
+      );
+    } finally {
+      setLoading(false);
+    }
   }, []);
 
   useEffect(() => {
-    load().catch((e: Error) => setError(e.message));
+    void load();
   }, [load]);
 
   const terpilih = batches.find((b) => b.kode_batch === kode);
@@ -49,6 +64,7 @@ export function ProdukKeluarSection() {
     e.preventDefault();
     setError(null);
     setOk(null);
+    setSubmitting(true);
     try {
       await createProdukKeluar({
         tanggal,
@@ -62,7 +78,11 @@ export function ProdukKeluarSection() {
       setKeterangan('');
       await load();
     } catch (err) {
-      setError((err as Error).message);
+      setError(
+        err instanceof Error ? err.message : 'Gagal menyimpan produk keluar.',
+      );
+    } finally {
+      setSubmitting(false);
     }
   }
 
@@ -177,11 +197,38 @@ export function ProdukKeluarSection() {
 
         <button
           type="submit"
-          className="inline-flex min-h-[48px] w-full items-center justify-center rounded-full bg-[#155E3E] px-6 text-base font-semibold text-white transition hover:bg-[#104A31] sm:w-auto"
+          disabled={submitting || loading || !kode}
+          className="inline-flex min-h-[48px] w-full items-center justify-center rounded-full bg-[#155E3E] px-6 text-base font-semibold text-white transition hover:bg-[#104A31] disabled:opacity-60 sm:w-auto"
         >
-          Simpan Produk Keluar
+          {submitting ? 'Menyimpan...' : 'Simpan Produk Keluar'}
         </button>
       </form>
+
+      {loadError && (
+        <div
+          role="alert"
+          className="rounded-3xl border border-rose-200 bg-rose-50 p-6 text-rose-900"
+        >
+          <p className="text-base font-semibold">
+            Gagal memuat data produk keluar
+          </p>
+          <p className="mt-1 text-sm text-rose-800">{loadError}</p>
+          <button
+            type="button"
+            onClick={() => void load()}
+            className="mt-4 inline-flex min-h-[44px] items-center rounded-full border border-rose-300 bg-white px-5 text-sm font-semibold text-rose-800 hover:bg-rose-100"
+          >
+            Coba lagi
+          </button>
+        </div>
+      )}
+
+      {loading && batches.length === 0 && riwayat.length === 0 ? (
+        <div className="rounded-3xl border border-zinc-200/80 bg-white p-10 text-center text-base text-zinc-500">
+          Memuat data stok batch dan riwayat produk keluar...
+        </div>
+      ) : !loadError ? (
+        <>
 
       {/* Tabel Stok Produk per Batch */}
       <section className="overflow-hidden rounded-3xl border border-zinc-200/80 bg-white">
@@ -330,6 +377,8 @@ export function ProdukKeluarSection() {
           </table>
         </div>
       </section>
+        </>
+      ) : null}
     </div>
   );
 }

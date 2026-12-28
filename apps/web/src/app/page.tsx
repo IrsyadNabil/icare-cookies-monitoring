@@ -95,7 +95,7 @@ export default function DashboardPage() {
       setError(
         err instanceof Error
           ? err.message
-          : 'Tidak dapat terhubung ke server API (port 3001).',
+          : 'Tidak dapat terhubung ke server API.',
       );
     } finally {
       setLoading(false);

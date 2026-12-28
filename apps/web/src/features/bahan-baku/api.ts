@@ -1,3 +1,4 @@
+import { ApiError, apiFetch } from '@/lib/api-client';
 import type {
   BahanMasuk,
   BahanNotification,
@@ -9,18 +10,7 @@ import type {
   PenyesuaianStok,
 } from './types';
 
-const API_BASE =
-  process.env.NEXT_PUBLIC_API_URL?.replace(/\/$/, '') || 'http://localhost:3001';
-
-export class ApiHttpError extends Error {
-  constructor(
-    message: string,
-    public readonly status: number,
-  ) {
-    super(message);
-    this.name = 'ApiHttpError';
-  }
-}
+export { ApiError as ApiHttpError };
 
 export interface ApiBahanMonitoringResponse {
   mode: 'demo' | 'database';
@@ -50,43 +40,27 @@ export interface ApiLogRow {
   data_baru: Record<string, unknown> | null;
 }
 
-async function apiRequest<T>(
+function apiRequest<T>(
   path: string,
   options?: RequestInit & { user?: PenggunaDemo },
 ): Promise<T> {
-  const headers: Record<string, string> = {
-    'Content-Type': 'application/json',
-  };
-  if (options?.user) {
-    headers['x-user-role'] = options.user.peran;
-    headers['x-user-id'] = String(options.user.id);
+  const { user, headers: customHeaders, ...init } = options ?? {};
+  const headers: Record<string, string> = {};
+
+  // @deprecated Header sementara untuk kompatibilitas BahanBakuController
+  // sebelum otorisasi backend beralih penuh ke session (@CurrentUser).
+  if (user) {
+    headers['x-user-role'] = user.peran;
+    headers['x-user-id'] = String(user.id);
   }
 
-  const res = await fetch(`${API_BASE}${path}`, {
-    ...options,
+  return apiFetch<T>(path, {
+    ...init,
     headers: {
       ...headers,
-      ...(options?.headers as Record<string, string> | undefined),
+      ...(customHeaders as Record<string, string> | undefined),
     },
-    cache: 'no-store',
   });
-
-  if (!res.ok) {
-    let message = `Permintaan gagal (${res.status})`;
-    try {
-      const body = await res.json();
-      if (typeof body?.message === 'string') {
-        message = body.message;
-      } else if (Array.isArray(body?.message)) {
-        message = body.message.join(', ');
-      }
-    } catch {
-      // ignore non-JSON body
-    }
-    throw new ApiHttpError(message, res.status);
-  }
-
-  return res.json() as Promise<T>;
 }
 
 export function fetchBahanBakuMonitoring(): Promise<ApiBahanMonitoringResponse> {

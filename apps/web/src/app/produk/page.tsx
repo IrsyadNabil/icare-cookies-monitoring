@@ -1,15 +1,15 @@
 'use client';
 
-import { FormEvent, Suspense, useEffect, useState } from 'react';
+import { FormEvent, Suspense, useCallback, useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { AppShell } from '@/components/AppShell';
 import { ProdukKeluarSection } from '@/components/ProdukKeluarSection';
-import { fetchBatches } from '@/lib/batches';
 import {
-  loadLocalProduk,
+  createProduct,
+  deleteProduct,
+  fetchProducts,
   type MasterProduk,
-  PRODUK_OPTIONS,
-  saveLocalProduk,
+  updateProduct,
 } from '@/lib/batches';
 
 type ProdukTab = 'varian' | 'keluar';
@@ -21,7 +21,11 @@ function ProdukPageContent() {
     searchParams.get('tab') === 'keluar' ? 'keluar' : 'varian';
 
   const [activeTab, setActiveTab] = useState<ProdukTab>(initialTab);
-  const [produkList, setProdukList] = useState<MasterProduk[]>(PRODUK_OPTIONS);
+  const [produkList, setProdukList] = useState<MasterProduk[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+  const [deletingKode, setDeletingKode] = useState<string | null>(null);
   const [editingKode, setEditingKode] = useState<string | null>(null);
 
   const [kodeProduk, setKodeProduk] = useState('');
@@ -30,9 +34,26 @@ function ProdukPageContent() {
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
 
-  useEffect(() => {
-    setProdukList(loadLocalProduk());
+  const loadProducts = useCallback(async () => {
+    setLoading(true);
+    setLoadError(null);
+    try {
+      const data = await fetchProducts();
+      setProdukList(data);
+    } catch (err) {
+      setLoadError(
+        err instanceof Error
+          ? err.message
+          : 'Gagal memuat daftar varian produk dari server.',
+      );
+    } finally {
+      setLoading(false);
+    }
   }, []);
+
+  useEffect(() => {
+    void loadProducts();
+  }, [loadProducts]);
 
   useEffect(() => {
     setActiveTab(searchParams.get('tab') === 'keluar' ? 'keluar' : 'varian');
@@ -62,7 +83,7 @@ function ProdukPageContent() {
     setMessage(null);
   }
 
-  function handleSubmit(e: FormEvent) {
+  async function handleSubmit(e: FormEvent) {
     e.preventDefault();
     setError(null);
     setMessage(null);
@@ -80,32 +101,33 @@ function ProdukPageContent() {
       return;
     }
 
-    if (editingKode) {
-      const updated = produkList.map((item) =>
-        item.kode_produk === editingKode
-          ? { kode_produk: editingKode, nama_produk: nama, masa_simpan_hari: hari }
-          : item,
-      );
-      setProdukList(updated);
-      saveLocalProduk(updated);
-      setMessage(`Produk ${editingKode} berhasil diperbarui.`);
+    setSubmitting(true);
+    try {
+      if (editingKode) {
+        await updateProduct(editingKode, {
+          nama_produk: nama,
+          masa_simpan_hari: hari,
+        });
+        setMessage(`Produk ${editingKode} berhasil diperbarui.`);
+      } else {
+        await createProduct({
+          kode_produk: kode,
+          nama_produk: nama,
+          masa_simpan_hari: hari,
+        });
+        setMessage(`Produk ${kode} berhasil ditambahkan.`);
+      }
       resetForm();
-      return;
+      await loadProducts();
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'Gagal menyimpan data produk ke server.',
+      );
+    } finally {
+      setSubmitting(false);
     }
-
-    if (produkList.some((p) => p.kode_produk === kode)) {
-      setError(`Kode produk ${kode} sudah ada.`);
-      return;
-    }
-
-    const updated = [
-      ...produkList,
-      { kode_produk: kode, nama_produk: nama, masa_simpan_hari: hari },
-    ];
-    setProdukList(updated);
-    saveLocalProduk(updated);
-    setMessage(`Produk ${kode} berhasil ditambahkan.`);
-    resetForm();
   }
 
   async function handleDelete(produk: MasterProduk) {
@@ -119,28 +141,20 @@ function ProdukPageContent() {
 
     setError(null);
     setMessage(null);
+    setDeletingKode(produk.kode_produk);
     try {
-      const batches = await fetchBatches({ kode_produk: produk.kode_produk });
-      if (batches.length > 0) {
-        setError(
-          `Produk ${produk.kode_produk} tidak dapat dihapus karena masih digunakan oleh ${batches.length} batch produksi.`,
-        );
-        return;
-      }
-
-      const updated = produkList.filter(
-        (item) => item.kode_produk !== produk.kode_produk,
-      );
-      setProdukList(updated);
-      saveLocalProduk(updated);
+      await deleteProduct(produk.kode_produk);
       if (editingKode === produk.kode_produk) resetForm();
       setMessage(`Produk ${produk.kode_produk} berhasil dihapus.`);
+      await loadProducts();
     } catch (err) {
       setError(
         err instanceof Error
           ? err.message
-          : 'Gagal memeriksa relasi batch sebelum menghapus produk.',
+          : 'Gagal menghapus produk dari server.',
       );
+    } finally {
+      setDeletingKode(null);
     }
   }
 
@@ -285,9 +299,14 @@ function ProdukPageContent() {
 
                 <button
                   type="submit"
-                  className="inline-flex min-h-[44px] w-full items-center justify-center rounded-full bg-[#155E3E] px-6 text-base font-semibold text-white transition hover:bg-[#104A31] sm:w-auto"
+                  disabled={submitting}
+                  className="inline-flex min-h-[44px] w-full items-center justify-center rounded-full bg-[#155E3E] px-6 text-base font-semibold text-white transition hover:bg-[#104A31] disabled:opacity-60 sm:w-auto"
                 >
-                  {editingKode ? 'Simpan Perubahan' : 'Tambah Produk'}
+                  {submitting
+                    ? 'Menyimpan...'
+                    : editingKode
+                      ? 'Simpan Perubahan'
+                      : 'Tambah Produk'}
                 </button>
               </div>
             </form>
@@ -301,46 +320,80 @@ function ProdukPageContent() {
               </h2>
             </div>
 
-            <ul className="divide-y divide-zinc-200/80">
-              {produkList.map((produk) => (
-                <li
-                  key={produk.kode_produk}
-                  className="flex flex-col gap-3 px-5 py-5 sm:flex-row sm:items-center sm:justify-between sm:px-8"
+            {loading && produkList.length === 0 ? (
+              <p className="px-5 py-10 text-center text-base text-zinc-500 sm:px-8">
+                Memuat daftar varian produk...
+              </p>
+            ) : loadError ? (
+              <div
+                role="alert"
+                className="space-y-3 bg-rose-50 px-5 py-6 text-rose-900 sm:px-8"
+              >
+                <p className="text-base font-semibold">
+                  Gagal memuat daftar varian produk
+                </p>
+                <p className="text-sm text-rose-800">{loadError}</p>
+                <button
+                  type="button"
+                  onClick={() => void loadProducts()}
+                  className="inline-flex min-h-[44px] items-center rounded-full border border-rose-300 bg-white px-5 text-sm font-semibold text-rose-800 hover:bg-rose-100"
                 >
-                  <div>
-                    <p className="font-mono text-base font-bold text-zinc-900">
-                      {produk.kode_produk}
-                    </p>
-                    <p className="text-base text-zinc-700">
-                      {produk.nama_produk}
-                    </p>
-                    <p className="mt-0.5 text-sm text-zinc-500">
-                      Masa simpan:{' '}
-                      <span className="font-medium tabular-nums text-zinc-900">
-                        {produk.masa_simpan_hari} hari
-                      </span>
-                    </p>
-                  </div>
+                  Coba lagi
+                </button>
+              </div>
+            ) : produkList.length === 0 ? (
+              <p className="px-5 py-10 text-center text-base text-zinc-500 sm:px-8">
+                Belum ada varian produk terdaftar. Tambahkan varian pertama
+                melalui formulir di atas.
+              </p>
+            ) : (
+              <ul className="divide-y divide-zinc-200/80">
+                {produkList.map((produk) => (
+                  <li
+                    key={produk.kode_produk}
+                    className="flex flex-col gap-3 px-5 py-5 sm:flex-row sm:items-center sm:justify-between sm:px-8"
+                  >
+                    <div>
+                      <p className="font-mono text-base font-bold text-zinc-900">
+                        {produk.kode_produk}
+                      </p>
+                      <p className="text-base text-zinc-700">
+                        {produk.nama_produk}
+                      </p>
+                      <p className="mt-0.5 text-sm text-zinc-500">
+                        Masa simpan:{' '}
+                        <span className="font-medium tabular-nums text-zinc-900">
+                          {produk.masa_simpan_hari} hari
+                        </span>
+                        {produk._count !== undefined
+                          ? ` · ${produk._count.batch} batch`
+                          : ''}
+                      </p>
+                    </div>
 
-                  <div className="flex gap-2">
-                    <button
-                      type="button"
-                      onClick={() => startEdit(produk)}
-                      className="inline-flex min-h-[44px] flex-1 items-center justify-center rounded-full border border-emerald-200 bg-white px-5 text-base font-medium text-[#155E3E] transition hover:bg-emerald-50 sm:flex-initial"
-                    >
-                      Ubah
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => void handleDelete(produk)}
-                      className="inline-flex min-h-[44px] flex-1 items-center justify-center rounded-full border border-red-200 bg-white px-5 text-base font-medium text-red-700 transition hover:bg-red-50 sm:flex-initial"
-                    >
-                      Hapus
-                    </button>
-                  </div>
-                </li>
-              ))}
-            </ul>
+                    <div className="flex gap-2">
+                      <button
+                        type="button"
+                        onClick={() => startEdit(produk)}
+                        className="inline-flex min-h-[44px] flex-1 items-center justify-center rounded-full border border-emerald-200 bg-white px-5 text-base font-medium text-[#155E3E] transition hover:bg-emerald-50 sm:flex-initial"
+                      >
+                        Ubah
+                      </button>
+                      <button
+                        type="button"
+                        disabled={deletingKode === produk.kode_produk}
+                        onClick={() => void handleDelete(produk)}
+                        className="inline-flex min-h-[44px] flex-1 items-center justify-center rounded-full border border-red-200 bg-white px-5 text-base font-medium text-red-700 transition hover:bg-red-50 disabled:opacity-60 sm:flex-initial"
+                      >
+                        {deletingKode === produk.kode_produk
+                          ? 'Menghapus...'
+                          : 'Hapus'}
+                      </button>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
           </section>
         </div>
       ) : (
