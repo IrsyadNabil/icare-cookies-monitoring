@@ -1,9 +1,12 @@
 'use client';
 
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { Clock, X } from 'lucide-react';
+import { ShowMoreControl } from '@/components/ShowMoreControl';
 import { formatDateTimeId } from '../rules';
 import type { LogAktivitas } from '../types';
+
+const PAGE_SIZE = 10;
 
 interface RiwayatAktivitasModalProps {
   open: boolean;
@@ -16,8 +19,11 @@ export function RiwayatAktivitasModal({
   logs,
   onClose,
 }: RiwayatAktivitasModalProps) {
+  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
+
   useEffect(() => {
     if (!open) return;
+    setVisibleCount(PAGE_SIZE);
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
     };
@@ -26,6 +32,8 @@ export function RiwayatAktivitasModal({
   }, [open, onClose]);
 
   if (!open) return null;
+
+  const visibleLogs = logs.slice(0, visibleCount);
 
   return (
     <div
@@ -71,26 +79,37 @@ export function RiwayatAktivitasModal({
               Belum ada aktivitas tercatat di sesi ini.
             </p>
           ) : (
-            <ul className="divide-y divide-[#E2E6E3] rounded-xl border border-[#E2E6E3]">
-              {logs.map((log) => (
-                <li key={log.id} className="p-4">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="rounded-full bg-[#D2E8DA] px-2.5 py-0.5 text-[11px] font-semibold text-[#003321]">
-                      {log.aksi}
-                    </span>
-                    <span className="text-[12px] tabular-nums text-[#4F5B54]">
-                      {formatDateTimeId(log.waktu)}
-                    </span>
-                  </div>
-                  <p className="mt-2 text-[14px] font-medium text-[#191C1A]">
-                    {log.keterangan}
-                  </p>
-                  <p className="mt-1 text-[12px] text-[#4F5B54]">
-                    Dicatat oleh: <strong>{log.nama_pengguna}</strong> ({log.peran_pengguna})
-                  </p>
-                </li>
-              ))}
-            </ul>
+            <>
+              <ul className="divide-y divide-[#E2E6E3] rounded-xl border border-[#E2E6E3]">
+                {visibleLogs.map((log) => (
+                  <li key={log.id} className="p-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="rounded-full bg-[#D2E8DA] px-2.5 py-0.5 text-[11px] font-semibold text-[#003321]">
+                        {log.aksi}
+                      </span>
+                      <span className="text-[12px] tabular-nums text-[#4F5B54]">
+                        {formatDateTimeId(log.waktu)}
+                      </span>
+                    </div>
+                    <p className="mt-2 text-[14px] font-medium text-[#191C1A]">
+                      {log.keterangan}
+                    </p>
+                    <p className="mt-1 text-[12px] text-[#4F5B54]">
+                      Dicatat oleh: <strong>{log.nama_pengguna}</strong> ({log.peran_pengguna})
+                    </p>
+                  </li>
+                ))}
+              </ul>
+              <ShowMoreControl
+                shownCount={visibleLogs.length}
+                totalCount={logs.length}
+                pageSize={PAGE_SIZE}
+                itemLabel="aktivitas"
+                bordered={false}
+                onShowMore={() => setVisibleCount((prev) => prev + PAGE_SIZE)}
+                onShowLess={() => setVisibleCount(PAGE_SIZE)}
+              />
+            </>
           )}
         </div>
 

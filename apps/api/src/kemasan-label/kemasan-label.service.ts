@@ -291,36 +291,48 @@ export class KemasanLabelService {
 
   async getReconciliation() {
     const batches = await this.prisma.batchProduksi.findMany({
+      where: { deleted_at: null },
       include: {
         produk: true,
         material: {
-          where: { jenis: { in: ['kemasan', 'label'] } },
+          where: { jenis: { in: ['kemasan', 'label'] }, deleted_at: null },
+        },
+        keluar: {
+          where: { deleted_at: null },
+          select: { jumlah: true },
         },
       },
       orderBy: { tanggal_produksi: 'desc' },
       take: 20,
     });
 
-    return batches.map((b) => {
-      const kemasanTerisi = b.material
-        .filter((m) => m.jenis === 'kemasan')
-        .reduce((sum, m) => sum + Number(m.jumlah_terpakai), 0);
-      const labelTerpakai = b.material
-        .filter((m) => m.jenis === 'label')
-        .reduce((sum, m) => sum + Number(m.jumlah_terpakai), 0);
-      const selisih = labelTerpakai - kemasanTerisi;
+    return batches
+      .filter((b) => {
+        const totalKeluar = b.keluar.reduce((sum, k) => sum + k.jumlah, 0);
+        return b.jumlah_diproduksi - totalKeluar > 0;
+      })
+      .map((b) => {
+        const kemasanTerisi = b.material
+          .filter((m) => m.jenis === 'kemasan')
+          .reduce((sum, m) => sum + Number(m.jumlah_terpakai), 0);
+        const labelTerpakai = b.material
+          .filter((m) => m.jenis === 'label')
+          .reduce((sum, m) => sum + Number(m.jumlah_terpakai), 0);
+        const selisih = labelTerpakai - kemasanTerisi;
 
-      return {
-        kode_batch: b.kode_batch,
-        tanggal_produksi: b.tanggal_produksi,
-        produk: b.produk.nama_produk,
-        kode_kemasan: b.material.find((m) => m.jenis === 'kemasan')?.kode_material ?? null,
-        kemasan_terisi: kemasanTerisi,
-        label_terpakai: labelTerpakai,
-        selisih,
-        status: selisih === 0 ? 'Sesuai' : 'Perlu dicek',
-      };
-    });
+        return {
+          kode_batch: b.kode_batch,
+          tanggal_produksi: b.tanggal_produksi,
+          produk: b.produk.nama_produk,
+          kode_kemasan:
+            b.material.find((m) => m.jenis === 'kemasan')?.kode_material ??
+            null,
+          kemasan_terisi: kemasanTerisi,
+          label_terpakai: labelTerpakai,
+          selisih,
+          status: selisih === 0 ? 'Sesuai' : 'Perlu dicek',
+        };
+      });
   }
 
   async createMasterKemasan(role: UserRole, dto: CreateMasterKemasanDto) {

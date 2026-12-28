@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
+import { ShowMoreControl } from '@/components/ShowMoreControl';
 import { StatusBadge } from '@/components/StatusBadge';
 import {
   TUJUAN_KELUAR,
@@ -12,6 +13,8 @@ import {
   type BatchSisaRow,
   type ProdukKeluarRow,
 } from '@/lib/api';
+
+const PAGE_SIZE = 10;
 
 const field =
   'min-h-[48px] w-full rounded-xl border border-zinc-300 bg-white px-4 text-base text-zinc-900 focus:border-emerald-600 focus:outline-none';
@@ -26,6 +29,8 @@ export function ProdukKeluarSection() {
   const [keterangan, setKeterangan] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [ok, setOk] = useState<string | null>(null);
+  const [batchVisible, setBatchVisible] = useState(PAGE_SIZE);
+  const [riwayatVisible, setRiwayatVisible] = useState(PAGE_SIZE);
 
   const load = useCallback(async () => {
     const [b, r] = await Promise.all([fetchBatchSisa(), fetchProdukKeluar()]);
@@ -193,7 +198,7 @@ export function ProdukKeluarSection() {
 
         {/* Mobile */}
         <ul className="divide-y divide-zinc-100 md:hidden">
-          {batches.map((b) => (
+          {batches.slice(0, batchVisible).map((b) => (
             <li key={b.kode_batch} className="space-y-2 p-5">
               <div className="flex items-start justify-between gap-2">
                 <div>
@@ -239,7 +244,7 @@ export function ProdukKeluarSection() {
               </tr>
             </thead>
             <tbody className="divide-y divide-zinc-100">
-              {batches.map((b) => (
+              {batches.slice(0, batchVisible).map((b) => (
                 <tr
                   key={b.kode_batch}
                   className="transition hover:bg-emerald-50/35"
@@ -275,6 +280,14 @@ export function ProdukKeluarSection() {
             </tbody>
           </table>
         </div>
+        <ShowMoreControl
+          shownCount={Math.min(batchVisible, batches.length)}
+          totalCount={batches.length}
+          pageSize={PAGE_SIZE}
+          itemLabel="batch"
+          onShowMore={() => setBatchVisible((prev) => prev + PAGE_SIZE)}
+          onShowLess={() => setBatchVisible(PAGE_SIZE)}
+        />
       </section>
 
       {/* Riwayat Produk Keluar */}
@@ -297,7 +310,7 @@ export function ProdukKeluarSection() {
               </tr>
             </thead>
             <tbody className="divide-y divide-zinc-100">
-              {riwayat.map((r) => (
+              {riwayat.slice(0, riwayatVisible).map((r) => (
                 <tr key={r.id} className="transition hover:bg-emerald-50/35">
                   <td className="px-6 py-4 text-base tabular-nums text-zinc-600">
                     {formatDateId(r.tanggal)}
@@ -329,6 +342,14 @@ export function ProdukKeluarSection() {
             </tbody>
           </table>
         </div>
+        <ShowMoreControl
+          shownCount={Math.min(riwayatVisible, riwayat.length)}
+          totalCount={riwayat.length}
+          pageSize={PAGE_SIZE}
+          itemLabel="riwayat produk keluar"
+          onShowMore={() => setRiwayatVisible((prev) => prev + PAGE_SIZE)}
+          onShowLess={() => setRiwayatVisible(PAGE_SIZE)}
+        />
       </section>
     </div>
   );

@@ -40,6 +40,21 @@ export const updateBatchResultSchema = z.object({
 
 export type UpdateBatchResultInput = z.infer<typeof updateBatchResultSchema>;
 
+export const addBatchMaterialSchema = z.object({
+  jenis: z.enum(['bahan', 'kemasan', 'label', 'perlengkapan']),
+  kode_material: z.string().trim().min(1, 'Kode material wajib dipilih'),
+  id_bahan_masuk: z.coerce.number().int().positive().optional().nullable(),
+  jumlah_terpakai: z.coerce
+    .number()
+    .positive('Jumlah terpakai harus lebih dari 0'),
+  jumlah_rusak: z.coerce
+    .number()
+    .nonnegative('Jumlah rusak tidak boleh negatif')
+    .default(0),
+});
+
+export type AddBatchMaterialInput = z.infer<typeof addBatchMaterialSchema>;
+
 interface ListBatchesQuery {
   status?: string;
   kode_produk?: string;
@@ -370,6 +385,87 @@ export class BatchesService {
       });
       return row;
     });
+
+    return this.enrichBatch(updated);
+  }
+
+  /**
+   * Lengkapi / tambah catatan pemakaian material pada batch produksi yang sudah ada.
+   */
+  async addMaterial(kodeBatch: string, rawBody: unknown, userId = 1) {
+    const parsed = addBatchMaterialSchema.safeParse(rawBody);
+    if (!parsed.success) {
+      throw new BadRequestException({
+        message: 'Validasi pemakaian material gagal',
+        errors: parsed.error.flatten().fieldErrors,
+      });
+    }
+
+    const input: AddBatchMaterialInput = parsed.data;
+    const kodeMaterial = input.kode_material.trim().toUpperCase();
+
+    const updated = await this.prisma.$transaction(
+      async (tx) => {
+        const batch = await tx.batchProduksi.findUnique({
+          where: { kode_batch: kodeBatch },
+        });
+        if (!batch || batch.deleted_at) {
+          throw new NotFoundException(`Batch ${kodeBatch} tidak ditemukan`);
+        }
+
+        await this.cekStokMaterial(tx, [
+          {
+            jenis: input.jenis,
+            kode_material: kodeMaterial,
+            id_bahan_masuk: input.id_bahan_masuk ?? null,
+            jumlah_terpakai: input.jumlah_terpakai,
+            jumlah_rusak: input.jumlah_rusak ?? 0,
+          },
+        ]);
+
+        const created = await tx.pemakaianMaterialBatch.create({
+          data: {
+            kode_batch: kodeBatch,
+            jenis: input.jenis,
+            kode_material: kodeMaterial,
+            id_bahan_masuk: input.id_bahan_masuk ?? null,
+            jumlah_terpakai: new Prisma.Decimal(input.jumlah_terpakai),
+            jumlah_rusak: new Prisma.Decimal(input.jumlah_rusak ?? 0),
+          },
+        });
+
+        await tx.logAktivitas.create({
+          data: {
+            pengguna: userId,
+            aksi: 'TAMBAH_MATERIAL_BATCH',
+            data_baru: {
+              id: created.id,
+              kode_batch: kodeBatch,
+              jenis: input.jenis,
+              kode_material: kodeMaterial,
+              jumlah_terpakai: input.jumlah_terpakai,
+              jumlah_rusak: input.jumlah_rusak ?? 0,
+            },
+          },
+        });
+
+        return tx.batchProduksi.findUniqueOrThrow({
+          where: { kode_batch: kodeBatch },
+          include: {
+            produk: true,
+            material: {
+              where: { deleted_at: null },
+              orderBy: { id: 'asc' },
+            },
+            keluar: {
+              where: { deleted_at: null },
+              orderBy: { tanggal: 'desc' },
+            },
+          },
+        });
+      },
+      { isolationLevel: 'Serializable' },
+    );
 
     return this.enrichBatch(updated);
   }

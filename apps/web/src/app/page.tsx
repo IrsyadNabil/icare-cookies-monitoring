@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { ArrowUpRight } from 'lucide-react';
 import { AppShell } from '@/components/AppShell';
+import { ShowMoreControl } from '@/components/ShowMoreControl';
 import { StatusBadge } from '@/components/StatusBadge';
 import {
   fetchDashboard,
@@ -71,6 +72,8 @@ interface ActionRow {
   tab?: StockSectionTab;
 }
 
+const DASHBOARD_PAGE_SIZE = 10;
+
 export default function DashboardPage() {
   const [data, setData] = useState<DashboardResponse | null>(null);
   const [loading, setLoading] = useState(true);
@@ -80,6 +83,11 @@ export default function DashboardPage() {
   const [produkFilter, setProdukFilter] = useState('semua');
   const [kategoriPerlengkapan, setKategoriPerlengkapan] = useState('semua');
   const [activeTab, setActiveTab] = useState<StockSectionTab>('bahan');
+  const [tabVisible, setTabVisible] = useState(DASHBOARD_PAGE_SIZE);
+
+  useEffect(() => {
+    setTabVisible(DASHBOARD_PAGE_SIZE);
+  }, [activeTab, statusFilter, produkFilter, kategoriPerlengkapan]);
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -870,7 +878,7 @@ export default function DashboardPage() {
                     <>
                       {/* Mobile */}
                       <ul className="divide-y divide-zinc-100 md:hidden">
-                        {activeSimpleMaterials.map((row) => {
+                        {activeSimpleMaterials.slice(0, tabVisible).map((row) => {
                           const expiryInfo =
                             activeTab === 'bahan'
                               ? bahanExpiryInfo.get(row.kode)
@@ -942,7 +950,7 @@ export default function DashboardPage() {
                             </tr>
                           </thead>
                           <tbody className="divide-y divide-zinc-100">
-                            {activeSimpleMaterials.map((row) => {
+                            {activeSimpleMaterials.slice(0, tabVisible).map((row) => {
                               const expiryInfo =
                                 activeTab === 'bahan'
                                   ? bahanExpiryInfo.get(row.kode)
@@ -998,6 +1006,19 @@ export default function DashboardPage() {
                           </tbody>
                         </table>
                       </div>
+                      <ShowMoreControl
+                        shownCount={Math.min(
+                          tabVisible,
+                          activeSimpleMaterials.length,
+                        )}
+                        totalCount={activeSimpleMaterials.length}
+                        pageSize={DASHBOARD_PAGE_SIZE}
+                        itemLabel="item"
+                        onShowMore={() =>
+                          setTabVisible((prev) => prev + DASHBOARD_PAGE_SIZE)
+                        }
+                        onShowLess={() => setTabVisible(DASHBOARD_PAGE_SIZE)}
+                      />
                     </>
                   )}
                 </>
@@ -1063,7 +1084,7 @@ export default function DashboardPage() {
                     <>
                       {/* Mobile */}
                       <ul className="divide-y divide-zinc-100 md:hidden">
-                        {data.produkBatch.map((b) => (
+                        {data.produkBatch.slice(0, tabVisible).map((b) => (
                           <li key={b.kode_batch} className="space-y-2 p-5">
                             <div className="flex items-start justify-between gap-2">
                               <div>
@@ -1121,7 +1142,7 @@ export default function DashboardPage() {
                             </tr>
                           </thead>
                           <tbody className="divide-y divide-zinc-100">
-                            {data.produkBatch.map((b) => (
+                            {data.produkBatch.slice(0, tabVisible).map((b) => (
                               <tr
                                 key={b.kode_batch}
                                 className="transition hover:bg-emerald-50/35"
@@ -1157,6 +1178,19 @@ export default function DashboardPage() {
                           </tbody>
                         </table>
                       </div>
+                      <ShowMoreControl
+                        shownCount={Math.min(
+                          tabVisible,
+                          data.produkBatch.length,
+                        )}
+                        totalCount={data.produkBatch.length}
+                        pageSize={DASHBOARD_PAGE_SIZE}
+                        itemLabel="batch"
+                        onShowMore={() =>
+                          setTabVisible((prev) => prev + DASHBOARD_PAGE_SIZE)
+                        }
+                        onShowLess={() => setTabVisible(DASHBOARD_PAGE_SIZE)}
+                      />
                     </>
                   )}
                 </div>
@@ -1195,7 +1229,7 @@ export default function DashboardPage() {
                     <>
                       {/* Mobile */}
                       <ul className="divide-y divide-zinc-100 md:hidden">
-                        {data.perlengkapan.map((item) => (
+                        {data.perlengkapan.slice(0, tabVisible).map((item) => (
                           <li
                             key={item.kode_perlengkapan}
                             className="space-y-2 p-5"
@@ -1245,7 +1279,7 @@ export default function DashboardPage() {
                             </tr>
                           </thead>
                           <tbody className="divide-y divide-zinc-100">
-                            {data.perlengkapan.map((item) => (
+                            {data.perlengkapan.slice(0, tabVisible).map((item) => (
                               <tr
                                 key={item.kode_perlengkapan}
                                 className="transition hover:bg-emerald-50/35"
@@ -1278,6 +1312,19 @@ export default function DashboardPage() {
                           </tbody>
                         </table>
                       </div>
+                      <ShowMoreControl
+                        shownCount={Math.min(
+                          tabVisible,
+                          data.perlengkapan.length,
+                        )}
+                        totalCount={data.perlengkapan.length}
+                        pageSize={DASHBOARD_PAGE_SIZE}
+                        itemLabel="perlengkapan"
+                        onShowMore={() =>
+                          setTabVisible((prev) => prev + DASHBOARD_PAGE_SIZE)
+                        }
+                        onShowLess={() => setTabVisible(DASHBOARD_PAGE_SIZE)}
+                      />
                     </>
                   )}
                 </div>

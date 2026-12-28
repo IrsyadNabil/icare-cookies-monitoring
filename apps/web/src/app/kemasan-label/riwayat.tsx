@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { X } from 'lucide-react';
+import { StatusBadge } from '@/components/StatusBadge';
 import { formatNumberId } from '@/features/bahan-baku/rules';
 import { ambilData, kirimData } from './api';
 
@@ -90,13 +91,12 @@ export default function Riwayat({
     }
   }
 
-  const status = item.sisa <= 0 ? 'Stok habis' : item.sisa < item.stok_minimum ? 'Stok menipis' : 'Aman';
-  const warnaStatus =
+  const status =
     item.sisa <= 0
-      ? 'bg-red-600 text-white'
-      : item.sisa < item.stok_minimum
-        ? 'bg-[#F5BD28] text-[#172B27]'
-        : 'bg-[#E8F5F0] text-[#075B46]';
+      ? ('Habis' as const)
+      : item.sisa <= item.stok_minimum + 10
+        ? ('Stok menipis' as const)
+        : ('Aman' as const);
   const tombol = 'inline-flex min-h-[44px] items-center justify-center rounded-xl border px-5 text-base font-semibold disabled:opacity-50';
   const tombolPutih = `${tombol} border-[#172B27]/25 bg-white text-[#172B27] hover:bg-[#F5F7F5]`;
   const tombolHijau = `${tombol} border-[#075B46] bg-[#075B46] text-white hover:bg-[#07966D]`;
@@ -190,7 +190,7 @@ export default function Riwayat({
             <p className="text-lg">
               Sisa <strong className="text-2xl tabular-nums">{formatNumberId(item.sisa)}</strong> {item.satuan}
             </p>
-            <span className={`rounded-full px-3 py-1 text-sm font-semibold ${warnaStatus}`}>{status}</span>
+            <StatusBadge status={status} />
           </div>
 
           {edit ? (

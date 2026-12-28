@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { AppShell } from '@/components/AppShell';
+import { ShowMoreControl } from '@/components/ShowMoreControl';
 import {
   fetchReport,
   formatDateId,
@@ -61,43 +62,63 @@ function isi(key: string, v: string | number) {
   return v;
 }
 
+const TABLE_PAGE_SIZE = 15;
+const GROUP_PAGE_SIZE = 5;
+
 function Tabel({ kolom, baris, sejajar }: { kolom: ReportData['kolom']; baris: Baris[]; sejajar?: boolean }) {
+  const [visibleCount, setVisibleCount] = useState(TABLE_PAGE_SIZE);
+
+  useEffect(() => {
+    setVisibleCount(TABLE_PAGE_SIZE);
+  }, [baris]);
+
+  const visibleRows = baris.slice(0, visibleCount);
   const rata = (key: string) => (KOLOM_ANGKA.includes(key) ? 'text-right tabular-nums' : 'text-left');
   return (
-    <div className="overflow-x-auto">
-      <table className={`w-full text-sm ${sejajar ? 'min-w-[760px] table-fixed' : 'min-w-[640px]'}`}>
-        <thead className="border-b border-zinc-200/80 bg-[#F7FAF8] text-xs uppercase tracking-wider text-zinc-500">
-          <tr>
-            {kolom.map((k) => (
-              <th key={k.key} className={`px-3 py-3 font-semibold ${rata(k.key)}`}>
-                {istilah(k.label)}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody className="divide-y divide-zinc-100">
-          {baris.map((b, i) => (
-            <tr key={i} className="transition hover:bg-emerald-50/35">
+    <>
+      <div className="overflow-x-auto">
+        <table className={`w-full text-sm ${sejajar ? 'min-w-[760px] table-fixed' : 'min-w-[640px]'}`}>
+          <thead className="border-b border-zinc-200/80 bg-[#F7FAF8] text-xs uppercase tracking-wider text-zinc-500">
+            <tr>
               {kolom.map((k) => (
-                <td
-                  key={k.key}
-                  className={`px-3 py-3 ${rata(k.key)} ${k.key === 'sisa' ? 'font-bold text-zinc-900' : 'text-zinc-700'} ${['nama', 'keterangan', 'material'].includes(k.key) ? '' : 'whitespace-nowrap'}`}
-                >
-                  {isi(k.key, b[k.key])}
-                </td>
+                <th key={k.key} className={`px-3 py-3 font-semibold ${rata(k.key)}`}>
+                  {istilah(k.label)}
+                </th>
               ))}
             </tr>
-          ))}
-          {baris.length === 0 && (
-            <tr>
-              <td className="px-6 py-8 text-center text-zinc-500" colSpan={kolom.length}>
-                Tidak ada data untuk filter ini.
-              </td>
-            </tr>
-          )}
-        </tbody>
-      </table>
-    </div>
+          </thead>
+          <tbody className="divide-y divide-zinc-100">
+            {visibleRows.map((b, i) => (
+              <tr key={i} className="transition hover:bg-emerald-50/35">
+                {kolom.map((k) => (
+                  <td
+                    key={k.key}
+                    className={`px-3 py-3 ${rata(k.key)} ${k.key === 'sisa' ? 'font-bold text-zinc-900' : 'text-zinc-700'} ${['nama', 'keterangan', 'material'].includes(k.key) ? '' : 'whitespace-nowrap'}`}
+                  >
+                    {isi(k.key, b[k.key])}
+                  </td>
+                ))}
+              </tr>
+            ))}
+            {baris.length === 0 && (
+              <tr>
+                <td className="px-6 py-8 text-center text-zinc-500" colSpan={kolom.length}>
+                  Tidak ada data untuk filter ini.
+                </td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+      </div>
+      <ShowMoreControl
+        shownCount={visibleRows.length}
+        totalCount={baris.length}
+        pageSize={TABLE_PAGE_SIZE}
+        itemLabel="baris"
+        onShowMore={() => setVisibleCount((prev) => prev + TABLE_PAGE_SIZE)}
+        onShowLess={() => setVisibleCount(TABLE_PAGE_SIZE)}
+      />
+    </>
   );
 }
 
@@ -110,6 +131,7 @@ export default function LaporanPage() {
   const [data, setData] = useState<ReportData | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [items, setItems] = useState<Baris[]>([]);
+  const [groupVisible, setGroupVisible] = useState(GROUP_PAGE_SIZE);
   const aktif = LAPORAN.find((l) => l.jenis === jenis)!;
 
   // Pilihan dropdown item diambil dari kartu stok tanpa filter (satu baris per item).
@@ -129,6 +151,7 @@ export default function LaporanPage() {
 
   useEffect(() => {
     setError(null);
+    setGroupVisible(GROUP_PAGE_SIZE);
     fetchReport(jenis, params)
       .then(setData)
       .catch((e: Error) => {
@@ -298,25 +321,35 @@ export default function LaporanPage() {
             </div>
 
             {kelompok.size > 0 ? (
-              [...kelompok].map(([key, rows]) => (
-                <div key={key} className="border-b border-zinc-200/80 last:border-b-0">
-                  <h3 className="flex flex-wrap items-baseline justify-between gap-2 px-3 py-3 text-base">
-                    <span className="font-bold text-zinc-900">
-                      {rows[0].nama}{' '}
-                      <span className="font-normal text-zinc-500">
-                        {rows[0].kode} · {rows[0].jenis}
+              <>
+                {[...kelompok].slice(0, groupVisible).map(([key, rows]) => (
+                  <div key={key} className="border-b border-zinc-200/80 last:border-b-0">
+                    <h3 className="flex flex-wrap items-baseline justify-between gap-2 px-3 py-3 text-base">
+                      <span className="font-bold text-zinc-900">
+                        {rows[0].nama}{' '}
+                        <span className="font-normal text-zinc-500">
+                          {rows[0].kode} · {rows[0].jenis}
+                        </span>
                       </span>
-                    </span>
-                    <span className="text-zinc-700">
-                      Sisa{params.to ? ' akhir periode' : ''}{' '}
-                      <strong className="text-zinc-900">
-                        {rows[rows.length - 1].sisa} {rows[0].satuan}
-                      </strong>
-                    </span>
-                  </h3>
-                  <Tabel kolom={data.kolom.filter((k) => !KOLOM_ITEM.includes(k.key))} baris={rows} sejajar />
-                </div>
-              ))
+                      <span className="text-zinc-700">
+                        Sisa{params.to ? ' akhir periode' : ''}{' '}
+                        <strong className="text-zinc-900">
+                          {rows[rows.length - 1].sisa} {rows[0].satuan}
+                        </strong>
+                      </span>
+                    </h3>
+                    <Tabel kolom={data.kolom.filter((k) => !KOLOM_ITEM.includes(k.key))} baris={rows} sejajar />
+                  </div>
+                ))}
+                <ShowMoreControl
+                  shownCount={Math.min(groupVisible, kelompok.size)}
+                  totalCount={kelompok.size}
+                  pageSize={GROUP_PAGE_SIZE}
+                  itemLabel="item"
+                  onShowMore={() => setGroupVisible((prev) => prev + GROUP_PAGE_SIZE)}
+                  onShowLess={() => setGroupVisible(GROUP_PAGE_SIZE)}
+                />
+              </>
             ) : (
               <Tabel kolom={data.kolom} baris={data.baris} />
             )}

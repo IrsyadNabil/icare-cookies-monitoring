@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Search, Trash2, X } from 'lucide-react';
 import { AppShell } from '@/components/AppShell';
 import { ConfirmDeleteDialog } from '@/components/ConfirmDeleteDialog';
+import { ShowMoreControl } from '@/components/ShowMoreControl';
 import { StatusBadge } from '@/components/StatusBadge';
 import {
   createMasterPerlengkapan,
@@ -33,6 +34,7 @@ type ActiveModal =
   | { type: 'master'; editItem?: PerlengkapanMonitoringItem };
 
 type HistoryTab = 'masuk' | 'pemakaian' | 'penyesuaian' | 'aktivitas';
+const PAGE_SIZE = 10;
 
 function labelAksiPerlengkapan(aksi: string): string {
   const map: Record<string, string> = {
@@ -194,6 +196,8 @@ export default function PerlengkapanPage() {
   const [kategori, setKategori] = useState('semua');
   const [search, setSearch] = useState('');
   const [historyTab, setHistoryTab] = useState<HistoryTab>('masuk');
+  const [stokVisible, setStokVisible] = useState(PAGE_SIZE);
+  const [historyVisible, setHistoryVisible] = useState(PAGE_SIZE);
   const [modal, setModal] = useState<ActiveModal>(null);
   const [deleteTarget, setDeleteTarget] =
     useState<PerlengkapanMonitoringItem | null>(null);
@@ -249,6 +253,14 @@ export default function PerlengkapanPage() {
   useEffect(() => {
     void loadAll();
   }, [loadAll]);
+
+  useEffect(() => {
+    setStokVisible(PAGE_SIZE);
+  }, [kategori, search]);
+
+  useEffect(() => {
+    setHistoryVisible(PAGE_SIZE);
+  }, [historyTab]);
 
   useEffect(() => {
     if (typeof window === 'undefined' || !monitoring) return;
@@ -658,7 +670,7 @@ export default function PerlengkapanPage() {
             <>
               {/* Mobile list */}
               <ul className="divide-y divide-zinc-100 md:hidden">
-                {allItems.map((item) => (
+                {allItems.slice(0, stokVisible).map((item) => (
                   <li key={item.kode_perlengkapan} className="space-y-3 p-5">
                     <div className="flex items-center justify-between gap-2">
                       <p className="min-w-0 truncate text-base font-semibold text-zinc-900">
@@ -743,7 +755,7 @@ export default function PerlengkapanPage() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-zinc-100">
-                    {allItems.map((item) => (
+                    {allItems.slice(0, stokVisible).map((item) => (
                       <tr
                         key={item.kode_perlengkapan}
                         className="align-middle transition hover:bg-emerald-50/35"
@@ -809,6 +821,14 @@ export default function PerlengkapanPage() {
                   </tbody>
                 </table>
               </div>
+              <ShowMoreControl
+                shownCount={Math.min(stokVisible, allItems.length)}
+                totalCount={allItems.length}
+                pageSize={PAGE_SIZE}
+                itemLabel="perlengkapan"
+                onShowMore={() => setStokVisible((prev) => prev + PAGE_SIZE)}
+                onShowLess={() => setStokVisible(PAGE_SIZE)}
+              />
             </>
           )}
         </section>
@@ -897,7 +917,7 @@ export default function PerlengkapanPage() {
               ) : (
                 <>
                   <ul className="divide-y divide-zinc-100 md:hidden">
-                    {riwayatMasuk.map((row) => (
+                    {riwayatMasuk.slice(0, historyVisible).map((row) => (
                       <li key={row.id} className="p-5">
                         <div className="flex items-center justify-between gap-2">
                           <p className="min-w-0 truncate text-base font-semibold text-zinc-900">
@@ -932,7 +952,7 @@ export default function PerlengkapanPage() {
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-zinc-100">
-                        {riwayatMasuk.map((row) => (
+                        {riwayatMasuk.slice(0, historyVisible).map((row) => (
                           <tr
                             key={row.id}
                             className="transition hover:bg-emerald-50/35"
@@ -954,6 +974,16 @@ export default function PerlengkapanPage() {
                       </tbody>
                     </table>
                   </div>
+                  <ShowMoreControl
+                    shownCount={Math.min(historyVisible, riwayatMasuk.length)}
+                    totalCount={riwayatMasuk.length}
+                    pageSize={PAGE_SIZE}
+                    itemLabel="catatan barang masuk"
+                    onShowMore={() =>
+                      setHistoryVisible((prev) => prev + PAGE_SIZE)
+                    }
+                    onShowLess={() => setHistoryVisible(PAGE_SIZE)}
+                  />
                 </>
               ))}
 
@@ -965,7 +995,7 @@ export default function PerlengkapanPage() {
               ) : (
                 <>
                   <ul className="divide-y divide-zinc-100 md:hidden">
-                    {riwayatPemakaian.map((row) => (
+                    {riwayatPemakaian.slice(0, historyVisible).map((row) => (
                       <li key={row.id} className="p-5">
                         <div className="flex items-center justify-between gap-2">
                           <p className="min-w-0 truncate text-base font-semibold text-zinc-900">
@@ -1007,7 +1037,7 @@ export default function PerlengkapanPage() {
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-zinc-100">
-                        {riwayatPemakaian.map((row) => (
+                        {riwayatPemakaian.slice(0, historyVisible).map((row) => (
                           <tr
                             key={row.id}
                             className="transition hover:bg-emerald-50/35"
@@ -1032,6 +1062,19 @@ export default function PerlengkapanPage() {
                       </tbody>
                     </table>
                   </div>
+                  <ShowMoreControl
+                    shownCount={Math.min(
+                      historyVisible,
+                      riwayatPemakaian.length,
+                    )}
+                    totalCount={riwayatPemakaian.length}
+                    pageSize={PAGE_SIZE}
+                    itemLabel="catatan pemakaian"
+                    onShowMore={() =>
+                      setHistoryVisible((prev) => prev + PAGE_SIZE)
+                    }
+                    onShowLess={() => setHistoryVisible(PAGE_SIZE)}
+                  />
                 </>
               ))}
 
@@ -1043,7 +1086,7 @@ export default function PerlengkapanPage() {
               ) : (
                 <>
                   <ul className="divide-y divide-zinc-100 md:hidden">
-                    {riwayatPenyesuaian.map((row) => (
+                    {riwayatPenyesuaian.slice(0, historyVisible).map((row) => (
                       <li key={row.id} className="p-5">
                         <div className="flex items-center justify-between gap-2">
                           <p className="min-w-0 truncate text-base font-semibold text-zinc-900">
@@ -1078,7 +1121,7 @@ export default function PerlengkapanPage() {
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-zinc-100">
-                        {riwayatPenyesuaian.map((row) => (
+                        {riwayatPenyesuaian.slice(0, historyVisible).map((row) => (
                           <tr
                             key={row.id}
                             className="transition hover:bg-emerald-50/35"
@@ -1101,6 +1144,19 @@ export default function PerlengkapanPage() {
                       </tbody>
                     </table>
                   </div>
+                  <ShowMoreControl
+                    shownCount={Math.min(
+                      historyVisible,
+                      riwayatPenyesuaian.length,
+                    )}
+                    totalCount={riwayatPenyesuaian.length}
+                    pageSize={PAGE_SIZE}
+                    itemLabel="catatan edit stok"
+                    onShowMore={() =>
+                      setHistoryVisible((prev) => prev + PAGE_SIZE)
+                    }
+                    onShowLess={() => setHistoryVisible(PAGE_SIZE)}
+                  />
                 </>
               ))}
 
@@ -1112,7 +1168,7 @@ export default function PerlengkapanPage() {
               ) : (
                 <>
                   <ul className="divide-y divide-zinc-100 md:hidden">
-                    {riwayatAktivitas.map((row) => (
+                    {riwayatAktivitas.slice(0, historyVisible).map((row) => (
                       <li key={row.id} className="p-5">
                         <div className="flex items-center justify-between gap-2">
                           <span
@@ -1156,7 +1212,7 @@ export default function PerlengkapanPage() {
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-zinc-100">
-                        {riwayatAktivitas.map((row) => (
+                        {riwayatAktivitas.slice(0, historyVisible).map((row) => (
                           <tr
                             key={row.id}
                             className="transition hover:bg-emerald-50/35"
@@ -1186,6 +1242,19 @@ export default function PerlengkapanPage() {
                       </tbody>
                     </table>
                   </div>
+                  <ShowMoreControl
+                    shownCount={Math.min(
+                      historyVisible,
+                      riwayatAktivitas.length,
+                    )}
+                    totalCount={riwayatAktivitas.length}
+                    pageSize={PAGE_SIZE}
+                    itemLabel="riwayat perubahan"
+                    onShowMore={() =>
+                      setHistoryVisible((prev) => prev + PAGE_SIZE)
+                    }
+                    onShowLess={() => setHistoryVisible(PAGE_SIZE)}
+                  />
                 </>
               ))}
           </div>

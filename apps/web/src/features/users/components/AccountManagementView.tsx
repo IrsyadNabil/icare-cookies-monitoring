@@ -20,6 +20,7 @@ import {
   UserPlus,
   X,
 } from 'lucide-react';
+import { ShowMoreControl } from '@/components/ShowMoreControl';
 import { useSessionQuery } from '@/features/auth';
 import {
   createUserApi,
@@ -119,6 +120,8 @@ function ringkasanLogUser(log: UserActivityLog): string {
   return prefix || 'Perubahan akun tercatat';
 }
 
+const PAGE_SIZE = 10;
+
 export function AccountManagementView() {
   const queryClient = useQueryClient();
   const { data: currentUser } = useSessionQuery();
@@ -131,6 +134,8 @@ export function AccountManagementView() {
 
   const [search, setSearch] = useState('');
   const [peranFilter, setPeranFilter] = useState<'SEMUA' | PeranType>('SEMUA');
+  const [usersVisible, setUsersVisible] = useState(PAGE_SIZE);
+  const [logsVisible, setLogsVisible] = useState(PAGE_SIZE);
 
   const [formModal, setFormModal] = useState<FormModalState>(null);
   const [deleteTarget, setDeleteTarget] = useState<ManagedUser | null>(null);
@@ -181,6 +186,10 @@ export function AccountManagementView() {
     document.addEventListener('keydown', onKeyDown);
     return () => document.removeEventListener('keydown', onKeyDown);
   }, [formModal, deleteTarget]);
+
+  useEffect(() => {
+    setUsersVisible(PAGE_SIZE);
+  }, [search, peranFilter]);
 
   const filteredUsers = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -496,7 +505,7 @@ export function AccountManagementView() {
           <>
             {/* Mobile Cards */}
             <ul className="divide-y divide-zinc-100 md:hidden">
-              {filteredUsers.map((u) => {
+              {filteredUsers.slice(0, usersVisible).map((u) => {
                 const isSelf = currentUser?.id === u.id;
                 return (
                   <li key={u.id} className="p-5">
@@ -583,7 +592,7 @@ export function AccountManagementView() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-zinc-100">
-                  {filteredUsers.map((u) => {
+                  {filteredUsers.slice(0, usersVisible).map((u) => {
                     const isSelf = currentUser?.id === u.id;
                     return (
                       <tr
@@ -664,6 +673,14 @@ export function AccountManagementView() {
                 </tbody>
               </table>
             </div>
+            <ShowMoreControl
+              shownCount={Math.min(usersVisible, filteredUsers.length)}
+              totalCount={filteredUsers.length}
+              pageSize={PAGE_SIZE}
+              itemLabel="akun"
+              onShowMore={() => setUsersVisible((prev) => prev + PAGE_SIZE)}
+              onShowLess={() => setUsersVisible(PAGE_SIZE)}
+            />
           </>
         )}
       </section>
@@ -690,7 +707,7 @@ export function AccountManagementView() {
         ) : (
           <>
             <ul className="divide-y divide-zinc-100 md:hidden">
-              {logs.map((row) => (
+              {logs.slice(0, logsVisible).map((row) => (
                 <li key={row.id} className="p-5">
                   <div className="flex items-center justify-between gap-2">
                     <span
@@ -733,7 +750,7 @@ export function AccountManagementView() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-zinc-100">
-                  {logs.map((row) => (
+                  {logs.slice(0, logsVisible).map((row) => (
                     <tr
                       key={row.id}
                       className="transition hover:bg-emerald-50/35"
@@ -763,6 +780,14 @@ export function AccountManagementView() {
                 </tbody>
               </table>
             </div>
+            <ShowMoreControl
+              shownCount={Math.min(logsVisible, logs.length)}
+              totalCount={logs.length}
+              pageSize={PAGE_SIZE}
+              itemLabel="riwayat perubahan akun"
+              onShowMore={() => setLogsVisible((prev) => prev + PAGE_SIZE)}
+              onShowLess={() => setLogsVisible(PAGE_SIZE)}
+            />
           </>
         )}
       </section>

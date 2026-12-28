@@ -3,6 +3,8 @@
 import React, { useEffect, useState } from 'react';
 import { X } from 'lucide-react';
 import { AppShell } from '@/components/AppShell';
+import { ShowMoreControl } from '@/components/ShowMoreControl';
+import { StatusBadge } from '@/components/StatusBadge';
 import { useSessionQuery } from '@/features/auth';
 import { ambilData, kirimData, hariIni } from './api';
 import Riwayat from './riwayat';
@@ -37,8 +39,8 @@ interface BatchReconciliation {
   selisih: number;
 }
 
-// Jumlah baris sebelum tombol "Tampilkan semua" ditekan
-const BARIS_AWAL = 20;
+// Jumlah baris awal sebelum tombol "Tampilkan lebih banyak" ditekan
+const BARIS_AWAL = 10;
 
 type Urutan = 'terbaru' | 'terlama' | 'nama' | 'nama-za' | 'sedikit';
 
@@ -60,7 +62,7 @@ export default function KemasanLabelPage() {
   const [urutan, setUrutan] = useState<Urutan>('terbaru');
   const [rentang, setRentang] = useState('semua'); // 'semua' atau jumlah hari
   const [filterTerbuka, setFilterTerbuka] = useState(false);
-  const [tampilSemua, setTampilSemua] = useState(false);
+  const [visibleCount, setVisibleCount] = useState(BARIS_AWAL);
   const [riwayatItem, setRiwayatItem] = useState<StockItem | null>(null);
   const [drawer, setDrawer] = useState<DrawerMode>(null);
 
@@ -163,7 +165,11 @@ export default function KemasanLabelPage() {
     return waktuUbah(b) - waktuUbah(a);
   });
 
-  const itemsTampil = tampilSemua ? urutanItems : urutanItems.slice(0, BARIS_AWAL);
+  useEffect(() => {
+    setVisibleCount(BARIS_AWAL);
+  }, [search, filter, urutan, rentang]);
+
+  const itemsTampil = urutanItems.slice(0, visibleCount);
 
   function openDrawer(mode: DrawerMode, kode?: string) {
     setSelectedKode(kode ?? items[0]?.kode ?? '');
@@ -480,7 +486,7 @@ export default function KemasanLabelPage() {
             <div
               className={`bg-white rounded-2xl border border-[#E1E8E4] ${CARD_SHADOW} overflow-hidden`}
             >
-              <div className={`overflow-auto ${tampilSemua ? 'max-h-[70vh]' : ''}`}>
+              <div className="overflow-auto">
                 <table className="w-full min-w-[1000px] border-collapse">
                   <thead className="sticky top-0 z-10">
                     <tr className="border-b border-[#E1E8E4] text-sm font-bold uppercase tracking-wider text-[#556B65] bg-[#F5F7F5]">
@@ -540,19 +546,15 @@ export default function KemasanLabelPage() {
                             {item.stok_minimum} {item.satuan}
                           </td>
                           <td className="py-5 px-2 xl:px-4 text-center whitespace-nowrap">
-                            {isHabis ? (
-                              <span className="inline-flex items-center px-3 py-1 rounded-full bg-red-600 text-white text-sm font-semibold whitespace-nowrap">
-                                Habis
-                              </span>
-                            ) : isLow ? (
-                              <span className="inline-flex items-center px-3 py-1 rounded-full bg-[#F5BD28] text-[#172B27] text-sm font-semibold whitespace-nowrap">
-                                Stok menipis
-                              </span>
-                            ) : (
-                              <span className="inline-flex items-center px-3 py-1 rounded-full bg-[#E8F5F0] text-[#075B46] text-sm font-semibold whitespace-nowrap">
-                                Aman
-                              </span>
-                            )}
+                            <StatusBadge
+                              status={
+                                isHabis
+                                  ? 'Habis'
+                                  : isLow
+                                    ? 'Stok menipis'
+                                    : 'Aman'
+                              }
+                            />
                           </td>
                           <td className="py-5 px-2 text-center">
                             <div className="flex items-center justify-center gap-2">
@@ -605,20 +607,14 @@ export default function KemasanLabelPage() {
                   </button>
                 </div>
               )}
-              {filteredItems.length > BARIS_AWAL && (
-                <div className="border-t border-[#E1E8E4] p-3 flex flex-wrap items-center justify-center gap-3">
-                  <span className="text-base text-[#556B65]">
-                    Menampilkan {itemsTampil.length} dari {filteredItems.length} barang
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setTampilSemua(!tampilSemua)}
-                    className="px-4 py-2 rounded-xl border border-[#075B46] text-[#075B46] text-base font-semibold"
-                  >
-                    {tampilSemua ? 'Tampilkan sedikit' : 'Tampilkan lebih banyak'}
-                  </button>
-                </div>
-              )}
+              <ShowMoreControl
+                shownCount={itemsTampil.length}
+                totalCount={filteredItems.length}
+                pageSize={BARIS_AWAL}
+                itemLabel="barang"
+                onShowMore={() => setVisibleCount((prev) => prev + BARIS_AWAL)}
+                onShowLess={() => setVisibleCount(BARIS_AWAL)}
+              />
               {items.length === 0 && (
                 <div className="py-12 px-6 text-center">
                   <p className="text-lg font-semibold">Belum ada barang</p>

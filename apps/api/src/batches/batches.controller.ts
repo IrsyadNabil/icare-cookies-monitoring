@@ -70,6 +70,16 @@ export class BatchesController {
     return this.batchesService.updateHasil(kodeBatch, body, user.id);
   }
 
+  @Post(':kode_batch/material')
+  @Roles('ADMIN', 'OPERATOR', 'PENGURUS')
+  addMaterial(
+    @Param('kode_batch') kodeBatch: string,
+    @Body() body: unknown,
+    @CurrentUser() user: AuthUser,
+  ) {
+    return this.batchesService.addMaterial(kodeBatch, body, user.id);
+  }
+
   @Delete(':kode_batch')
   @Roles('ADMIN', 'PENGURUS')
   delete(@Param('kode_batch') kodeBatch: string, @CurrentUser() user: AuthUser) {

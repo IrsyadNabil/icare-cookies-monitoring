@@ -221,3 +221,22 @@ export async function updateBatchHasil(
   }
   return res.json();
 }
+
+export async function addBatchMaterial(
+  kodeBatch: string,
+  payload: CreateBatchMaterialPayload,
+): Promise<BatchProduksi> {
+  const res = await fetch(
+    `${API_URL}/batches/${encodeURIComponent(kodeBatch)}/material`,
+    {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    },
+  );
+  if (!res.ok) {
+    throw new Error(await parseErrorMessage(res));
+  }
+  return res.json();
+}

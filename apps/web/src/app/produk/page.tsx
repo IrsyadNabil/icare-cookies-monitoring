@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { AppShell } from '@/components/AppShell';
 import { ConfirmDeleteDialog } from '@/components/ConfirmDeleteDialog';
 import { ProdukKeluarSection } from '@/components/ProdukKeluarSection';
+import { ShowMoreControl } from '@/components/ShowMoreControl';
 import { fetchBatches } from '@/lib/batches';
 import {
   loadLocalProduk,
@@ -14,6 +15,7 @@ import {
 } from '@/lib/batches';
 
 type ProdukTab = 'varian' | 'keluar';
+const PAGE_SIZE = 10;
 
 function ProdukPageContent() {
   const router = useRouter();
@@ -33,6 +35,7 @@ function ProdukPageContent() {
   const [deleteTarget, setDeleteTarget] = useState<MasterProduk | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
 
   useEffect(() => {
     setProdukList(loadLocalProduk());
@@ -312,7 +315,7 @@ function ProdukPageContent() {
             </div>
 
             <ul className="divide-y divide-zinc-200/80">
-              {produkList.map((produk) => (
+              {produkList.slice(0, visibleCount).map((produk) => (
                 <li
                   key={produk.kode_produk}
                   className="flex flex-col gap-3 px-5 py-5 sm:flex-row sm:items-center sm:justify-between sm:px-8"
@@ -351,6 +354,14 @@ function ProdukPageContent() {
                 </li>
               ))}
             </ul>
+            <ShowMoreControl
+              shownCount={Math.min(visibleCount, produkList.length)}
+              totalCount={produkList.length}
+              pageSize={PAGE_SIZE}
+              itemLabel="varian produk"
+              onShowMore={() => setVisibleCount((prev) => prev + PAGE_SIZE)}
+              onShowLess={() => setVisibleCount(PAGE_SIZE)}
+            />
           </section>
         </div>
       ) : (
