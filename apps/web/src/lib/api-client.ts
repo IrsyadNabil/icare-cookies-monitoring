@@ -71,8 +71,6 @@ async function parseErrorResponse(res: Response): Promise<ApiError> {
 }
 
 export interface ApiFetchOptions extends RequestInit {
-  /** Base URL kustom (mis. proxy same-origin `/api/kemasan-label`). */
-  baseUrl?: string;
   /** Izinkan 204 No Content / response kosong mengembalikan `undefined`. */
   allowEmpty?: boolean;
   /** Kembalikan `null` untuk status tertentu (mis. 401 pada `/auth/me`). */
@@ -84,16 +82,14 @@ export async function apiFetch<T>(
   options: ApiFetchOptions = {},
 ): Promise<T> {
   const {
-    baseUrl,
     allowEmpty = false,
     returnNullOnStatuses,
     headers: customHeaders,
     ...init
   } = options;
 
-  const resolvedBase = (baseUrl ?? getApiBaseUrl()).replace(/\/+$/, '');
   const normalizedPath = path.startsWith('/') ? path : `/${path}`;
-  const url = `${resolvedBase}${normalizedPath}`;
+  const url = `${getApiBaseUrl()}${normalizedPath}`;
 
   const headers = new Headers(customHeaders);
   if (
