@@ -15,6 +15,7 @@ import {
   deleteMasterPerlengkapan,
   fetchPerlengkapan,
   fetchPerlengkapanLogs,
+  fetchPerlengkapanMaster,
   fetchPerlengkapanMasuk,
   fetchPerlengkapanPemakaian,
   fetchPerlengkapanPenyesuaian,
@@ -23,6 +24,7 @@ import {
   updateMasterPerlengkapan,
   type PenyesuaianPerlengkapanRow,
   type PerlengkapanLogRow,
+  type PerlengkapanMasterRow,
   type PerlengkapanMasukRow,
   type PerlengkapanMonitoringItem,
   type PerlengkapanMonitoringResponse,
@@ -178,6 +180,21 @@ function formatKategoriLabel(kategori: string): string {
 }
 
 export default function PerlengkapanPage() {
+  const [modeBadge, setModeBadge] = useState<'demo' | 'database' | undefined>(
+    undefined,
+  );
+  return (
+    <AppShell modeBadge={modeBadge}>
+      <PerlengkapanContent onModeChange={setModeBadge} />
+    </AppShell>
+  );
+}
+
+function PerlengkapanContent({
+  onModeChange,
+}: {
+  onModeChange: (mode: 'demo' | 'database') => void;
+}) {
   const { data: user } = useSessionQuery();
   const role = user?.peran ?? 'PEMBINA';
   const canInputMasuk =
@@ -188,6 +205,8 @@ export default function PerlengkapanPage() {
 
   const [monitoring, setMonitoring] =
     useState<PerlengkapanMonitoringResponse | null>(null);
+  const [masterItems, setMasterItems] = useState<PerlengkapanMasterRow[]>([]);
+  const [secondaryLoaded, setSecondaryLoaded] = useState(false);
   const [riwayatMasuk, setRiwayatMasuk] = useState<PerlengkapanMasukRow[]>([]);
   const [riwayatPemakaian, setRiwayatPemakaian] = useState<
     RiwayatPemakaianRow[]
@@ -201,13 +220,15 @@ export default function PerlengkapanPage() {
 
   const [loading, setLoading] = useState(true);
   const [logsError, setLogsError] = useState<string | null>(null);
-  const requestRef = useRef(0);
+  const monitoringRequestRef = useRef(0);
+  const secondaryRequestRef = useRef(0);
   const [error, setError] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
 
   const [kategori, setKategori] = useState('semua');
   const [search, setSearch] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [historyTab, setHistoryTab] = useState<HistoryTab>('masuk');
   const [stokVisible, setStokVisible] = useState(PAGE_SIZE);
   const [historyVisible, setHistoryVisible] = useState(PAGE_SIZE);
@@ -237,35 +258,57 @@ export default function PerlengkapanPage() {
   const [masterSatuan, setMasterSatuan] = useState('pcs');
   const [masterMin, setMasterMin] = useState('20');
 
-  const loadAll = useCallback(async () => {
-    // Hanya respons dari request terbaru yang boleh mengubah tampilan.
-    const requestId = ++requestRef.current;
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setDebouncedSearch(search);
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [search]);
+
+  const loadMonitoring = useCallback(async () => {
+    const requestId = ++monitoringRequestRef.current;
     setLoading(true);
     setError(null);
+    try {
+      const mon = await fetchPerlengkapan({
+        kategori,
+        search: debouncedSearch,
+      });
+      if (requestId !== monitoringRequestRef.current) return;
+      setMonitoring(mon);
+      onModeChange(mon.mode);
+    } catch (err) {
+      if (requestId !== monitoringRequestRef.current) return;
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'Gagal memuat data perlengkapan dari server.',
+      );
+    } finally {
+      if (requestId === monitoringRequestRef.current) setLoading(false);
+    }
+  }, [kategori, debouncedSearch, onModeChange]);
+
+  const loadSecondary = useCallback(async () => {
+    const requestId = ++secondaryRequestRef.current;
     setLogsError(null);
     const [utama, logs] = await Promise.allSettled([
       Promise.all([
-        fetchPerlengkapan({ kategori, search }),
+        fetchPerlengkapanMaster(),
         fetchPerlengkapanMasuk(),
         fetchPerlengkapanPemakaian(),
         fetchPerlengkapanPenyesuaian(),
       ]),
       fetchPerlengkapanLogs(),
     ]);
-    if (requestId !== requestRef.current) return;
+    if (requestId !== secondaryRequestRef.current) return;
 
     if (utama.status === 'fulfilled') {
-      const [mon, masuk, pemakaian, penyesuaian] = utama.value;
-      setMonitoring(mon);
+      const [masters, masuk, pemakaian, penyesuaian] = utama.value;
+      setMasterItems(masters);
       setRiwayatMasuk(masuk);
       setRiwayatPemakaian(pemakaian);
       setRiwayatPenyesuaian(penyesuaian);
-    } else {
-      setError(
-        utama.reason instanceof Error
-          ? utama.reason.message
-          : 'Gagal memuat data perlengkapan dari server.',
-      );
     }
     if (logs.status === 'fulfilled') {
       setRiwayatAktivitas(logs.value);
@@ -276,44 +319,57 @@ export default function PerlengkapanPage() {
           : 'Riwayat perubahan gagal dimuat.',
       );
     }
-    setLoading(false);
-  }, [kategori, search]);
+    setSecondaryLoaded(true);
+  }, []);
+
+  const loadAll = useCallback(async () => {
+    await Promise.all([loadMonitoring(), loadSecondary()]);
+  }, [loadMonitoring, loadSecondary]);
 
   useEffect(() => {
-    void loadAll();
-  }, [loadAll]);
+    void loadMonitoring();
+  }, [loadMonitoring]);
+
+  useEffect(() => {
+    void loadSecondary();
+  }, [loadSecondary]);
 
   useEffect(() => {
     setStokVisible(PAGE_SIZE);
-  }, [kategori, search]);
+  }, [kategori, debouncedSearch]);
 
   useEffect(() => {
     setHistoryVisible(PAGE_SIZE);
   }, [historyTab]);
 
   useEffect(() => {
-    if (typeof window === 'undefined' || !monitoring || !canInputMasuk) return;
+    if (typeof window === 'undefined') return;
     const params = new URLSearchParams(window.location.search);
-    if (params.get('aksi') === 'masuk') {
-      const defaultKode = monitoring.items[0]?.kode_perlengkapan || 'MSK-01';
-      setMasukKode(defaultKode);
-      setModal({ type: 'masuk', kode: defaultKode });
+    if (params.get('aksi') !== 'masuk') return;
+
+    if (!canInputMasuk) {
       window.history.replaceState({}, '', '/perlengkapan');
+      return;
     }
-  }, [monitoring, canInputMasuk]);
+    if (!secondaryLoaded) return;
+
+    const defaultKode = masterItems[0]?.kode_perlengkapan || '';
+    setMasukKode(defaultKode);
+    setModal({ type: 'masuk', kode: defaultKode });
+    window.history.replaceState({}, '', '/perlengkapan');
+  }, [secondaryLoaded, masterItems, canInputMasuk]);
 
   useEffect(() => {
     if (!modal) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setModal(null);
+      if (e.key === 'Escape' && !submitting) setModal(null);
     };
     document.addEventListener('keydown', onKeyDown);
     return () => document.removeEventListener('keydown', onKeyDown);
-  }, [modal]);
+  }, [modal, submitting]);
 
   const openMasukModal = (kode?: string) => {
-    const defaultKode =
-      kode || monitoring?.items[0]?.kode_perlengkapan || 'MSK-01';
+    const defaultKode = kode || masterItems[0]?.kode_perlengkapan || '';
     setMasukKode(defaultKode);
     setMasukTanggal(todayIso);
     setMasukJumlah('');
@@ -351,10 +407,14 @@ export default function PerlengkapanPage() {
   const handleMasukSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setFormError(null);
+    if (!masukKode) {
+      setFormError('Pilih jenis perlengkapan terlebih dahulu.');
+      return;
+    }
     const jumlahNum = Number(masukJumlah);
-    const selectedItem = allItems.find(
-      (i) => i.kode_perlengkapan === masukKode,
-    );
+    const selectedItem =
+      masterItems.find((i) => i.kode_perlengkapan === masukKode) ??
+      allItems.find((i) => i.kode_perlengkapan === masukKode);
     const satuan = selectedItem?.satuan ?? 'pcs';
 
     if (!Number.isFinite(jumlahNum) || jumlahNum <= 0) {
@@ -413,6 +473,12 @@ export default function PerlengkapanPage() {
     if (!allowsDecimalForUnit(satuan) && !Number.isInteger(selisihNum)) {
       setFormError(
         `Selisih stok untuk satuan ${satuan} harus berupa bilangan bulat (tidak boleh desimal).`,
+      );
+      return;
+    }
+    if (Math.round((targetItem.sisa + selisihNum) * 100) / 100 < 0) {
+      setFormError(
+        `Stok tidak mencukupi. Sisa saat ini ${formatNumberId(targetItem.sisa)} ${satuan}.`,
       );
       return;
     }
@@ -480,7 +546,7 @@ export default function PerlengkapanPage() {
           satuan: satuanTrimmed,
           stok_minimum: minNum,
         });
-        setFeedback(`Info ${modal.editItem.nama_perlengkapan} berhasil diperbarui.`);
+        setFeedback(`Info ${masterNama.trim()} berhasil diperbarui.`);
       } else {
         await createMasterPerlengkapan({
           kode_perlengkapan: masterKode.trim().toUpperCase(),
@@ -528,8 +594,14 @@ export default function PerlengkapanPage() {
   };
 
   const allItems = monitoring?.items ?? [];
+  const lowOrEmptyCount = monitoring
+    ? monitoring.summary.stokMenipis + monitoring.summary.stokHabis
+    : null;
   const selectedMasukSatuan =
-    allItems.find((i) => i.kode_perlengkapan === masukKode)?.satuan ?? 'pcs';
+    (
+      masterItems.find((i) => i.kode_perlengkapan === masukKode) ??
+      allItems.find((i) => i.kode_perlengkapan === masukKode)
+    )?.satuan ?? 'pcs';
   const masukAllowDecimal = allowsDecimalForUnit(selectedMasukSatuan);
 
   const opnameTargetItem = modal?.type === 'penyesuaian' ? modal.item : null;
@@ -552,7 +624,7 @@ export default function PerlengkapanPage() {
     !KNOWN_UNIT_OPTIONS.has(masterSatuanTrimmed.toLowerCase());
 
   return (
-    <AppShell modeBadge={monitoring?.mode}>
+    <>
       <div className="space-y-6">
         {/* Header & tombol aksi utama (rata dan sejajar di HP maupun desktop) */}
         <section className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
@@ -635,12 +707,12 @@ export default function PerlengkapanPage() {
             </span>
             <p
               className={`mt-3 text-3xl font-bold tabular-nums sm:text-4xl ${
-                (monitoring?.summary.stokMenipis ?? 0) > 0
+                (lowOrEmptyCount ?? 0) > 0
                   ? 'text-yellow-800'
                   : 'text-zinc-900'
               }`}
             >
-              {monitoring?.summary.stokMenipis ?? '–'}
+              {lowOrEmptyCount ?? '–'}
             </p>
           </div>
         </section>
@@ -1356,7 +1428,7 @@ export default function PerlengkapanPage() {
           role="dialog"
           aria-modal="true"
           onClick={(e) => {
-            if (e.target === e.currentTarget) setModal(null);
+            if (e.target === e.currentTarget && !submitting) setModal(null);
           }}
         >
           <div className="w-full max-w-lg rounded-3xl border border-zinc-200/80 bg-white p-6 shadow-xl">
@@ -1372,9 +1444,12 @@ export default function PerlengkapanPage() {
               </h2>
               <button
                 type="button"
-                onClick={() => setModal(null)}
+                disabled={submitting}
+                onClick={() => {
+                  if (!submitting) setModal(null);
+                }}
                 aria-label="Tutup form"
-                className="inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full text-zinc-500 hover:bg-zinc-100"
+                className="inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full text-zinc-500 hover:bg-zinc-100 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 <X className="h-5 w-5" aria-hidden="true" />
               </button>
@@ -1402,16 +1477,23 @@ export default function PerlengkapanPage() {
                     id="masuk-kode"
                     value={masukKode}
                     onChange={(e) => setMasukKode(e.target.value)}
-                    className="min-h-[44px] w-full rounded-2xl border border-zinc-200 bg-white px-4 text-sm text-zinc-900 focus:border-emerald-600 focus:outline-none sm:text-base"
+                    disabled={masterItems.length === 0}
+                    className="min-h-[44px] w-full rounded-2xl border border-zinc-200 bg-white px-4 text-sm text-zinc-900 focus:border-emerald-600 focus:outline-none disabled:bg-zinc-100 sm:text-base"
                   >
-                    {allItems.map((item) => (
-                      <option
-                        key={item.kode_perlengkapan}
-                        value={item.kode_perlengkapan}
-                      >
-                        {item.nama_perlengkapan} ({item.satuan})
+                    {masterItems.length === 0 ? (
+                      <option value="" disabled>
+                        Belum ada jenis perlengkapan
                       </option>
-                    ))}
+                    ) : (
+                      masterItems.map((item) => (
+                        <option
+                          key={item.kode_perlengkapan}
+                          value={item.kode_perlengkapan}
+                        >
+                          {item.nama_perlengkapan} ({item.satuan})
+                        </option>
+                      ))
+                    )}
                   </select>
                 </div>
 
@@ -1481,15 +1563,18 @@ export default function PerlengkapanPage() {
                 <div className="grid grid-cols-2 gap-2 pt-2 sm:flex sm:justify-end">
                   <button
                     type="button"
-                    onClick={() => setModal(null)}
-                    className="min-h-[44px] cursor-pointer rounded-full border border-zinc-200 bg-white px-5 text-sm font-semibold text-zinc-700 transition hover:bg-zinc-50"
+                    disabled={submitting}
+                    onClick={() => {
+                      if (!submitting) setModal(null);
+                    }}
+                    className="min-h-[44px] cursor-pointer rounded-full border border-zinc-200 bg-white px-5 text-sm font-semibold text-zinc-700 transition hover:bg-zinc-50 disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     Batal
                   </button>
                   <button
                     type="submit"
-                    disabled={submitting}
-                    className="min-h-[44px] cursor-pointer rounded-full bg-[#155E3E] px-6 text-sm font-semibold text-white transition hover:bg-[#104A31] disabled:opacity-50"
+                    disabled={submitting || !masukKode}
+                    className="min-h-[44px] cursor-pointer rounded-full bg-[#155E3E] px-6 text-sm font-semibold text-white transition hover:bg-[#104A31] disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     {submitting ? 'Menyimpan...' : 'Simpan'}
                   </button>
@@ -1593,15 +1678,21 @@ export default function PerlengkapanPage() {
                 <div className="grid grid-cols-2 gap-2 pt-2 sm:flex sm:justify-end">
                   <button
                     type="button"
-                    onClick={() => setModal(null)}
-                    className="min-h-[44px] cursor-pointer rounded-full border border-zinc-200 bg-white px-5 text-sm font-semibold text-zinc-700 transition hover:bg-zinc-50"
+                    disabled={submitting}
+                    onClick={() => {
+                      if (!submitting) setModal(null);
+                    }}
+                    className="min-h-[44px] cursor-pointer rounded-full border border-zinc-200 bg-white px-5 text-sm font-semibold text-zinc-700 transition hover:bg-zinc-50 disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     Batal
                   </button>
                   <button
                     type="submit"
-                    disabled={submitting}
-                    className="min-h-[44px] cursor-pointer rounded-full bg-[#155E3E] px-6 text-sm font-semibold text-white transition hover:bg-[#104A31] disabled:opacity-50"
+                    disabled={
+                      submitting ||
+                      (opnamePreviewNext !== null && opnamePreviewNext < 0)
+                    }
+                    className="min-h-[44px] cursor-pointer rounded-full bg-[#155E3E] px-6 text-sm font-semibold text-white transition hover:bg-[#104A31] disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     {submitting ? 'Menyimpan...' : 'Simpan'}
                   </button>
@@ -1731,15 +1822,18 @@ export default function PerlengkapanPage() {
                 <div className="grid grid-cols-2 gap-2 pt-2 sm:flex sm:justify-end">
                   <button
                     type="button"
-                    onClick={() => setModal(null)}
-                    className="min-h-[44px] cursor-pointer rounded-full border border-zinc-200 bg-white px-5 text-sm font-semibold text-zinc-700 transition hover:bg-zinc-50"
+                    disabled={submitting}
+                    onClick={() => {
+                      if (!submitting) setModal(null);
+                    }}
+                    className="min-h-[44px] cursor-pointer rounded-full border border-zinc-200 bg-white px-5 text-sm font-semibold text-zinc-700 transition hover:bg-zinc-50 disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     Batal
                   </button>
                   <button
                     type="submit"
                     disabled={submitting}
-                    className="min-h-[44px] cursor-pointer rounded-full bg-[#155E3E] px-6 text-sm font-semibold text-white transition hover:bg-[#104A31] disabled:opacity-50"
+                    className="min-h-[44px] cursor-pointer rounded-full bg-[#155E3E] px-6 text-sm font-semibold text-white transition hover:bg-[#104A31] disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     {submitting ? 'Menyimpan...' : 'Simpan'}
                   </button>
@@ -1772,6 +1866,6 @@ export default function PerlengkapanPage() {
         }}
         onConfirm={() => void confirmDeleteMaster()}
       />
-    </AppShell>
+    </>
   );
 }

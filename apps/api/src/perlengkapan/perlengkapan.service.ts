@@ -49,6 +49,44 @@ function assertValidQuantityForUnit(
   }
 }
 
+function getTodayJakartaIso(now = new Date()): string {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Jakarta',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(now);
+}
+
+function parseIsoDateOrThrow(raw: unknown, fallbackIso: string): string {
+  if (raw === undefined || raw === null || raw === '') {
+    return fallbackIso;
+  }
+  if (typeof raw !== 'string') {
+    throw new BadRequestException(
+      'Format tanggal tidak valid (gunakan YYYY-MM-DD).',
+    );
+  }
+  const trimmed = raw.trim();
+  if (!trimmed) return fallbackIso;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
+    throw new BadRequestException(
+      'Format tanggal tidak valid (gunakan YYYY-MM-DD).',
+    );
+  }
+  const [year, month, day] = trimmed.split('-').map(Number);
+  const parsed = new Date(Date.UTC(year, month - 1, day));
+  if (
+    Number.isNaN(parsed.getTime()) ||
+    parsed.getUTCFullYear() !== year ||
+    parsed.getUTCMonth() !== month - 1 ||
+    parsed.getUTCDate() !== day
+  ) {
+    throw new BadRequestException('Tanggal tidak valid.');
+  }
+  return trimmed;
+}
+
 export interface CreateMasterPerlengkapanDto {
   kode_perlengkapan: string;
   nama_perlengkapan: string;
@@ -578,11 +616,15 @@ export class PerlengkapanService {
    * F-02: Catat perlengkapan masuk + log aktivitas (R-10)
    */
   async createMasuk(dto: CreatePerlengkapanMasukDto) {
-    const kode = dto.kode_perlengkapan?.trim().toUpperCase();
-    const jumlah = Number(dto.jumlah);
-    const tanggalStr =
-      dto.tanggal?.trim() || new Date().toISOString().slice(0, 10);
-    const dicatatOleh = dto.dicatat_oleh ?? 2;
+    const kode =
+      typeof dto?.kode_perlengkapan === 'string'
+        ? dto.kode_perlengkapan.trim().toUpperCase()
+        : '';
+    const jumlah = Number(dto?.jumlah);
+    const tanggalStr = parseIsoDateOrThrow(dto?.tanggal, getTodayJakartaIso());
+    const catatan =
+      typeof dto?.catatan === 'string' ? dto.catatan.trim() || null : null;
+    const dicatatOleh = dto?.dicatat_oleh ?? 2;
 
     if (!kode) {
       throw new BadRequestException('Kode perlengkapan wajib dipilih.');
@@ -604,7 +646,7 @@ export class PerlengkapanService {
         tanggal: tanggalStr,
         kode_perlengkapan: kode,
         jumlah,
-        catatan: dto.catatan?.trim() || null,
+        catatan,
         dicatat_oleh: dicatatOleh,
       };
       this.demo.perlengkapanMasuk.push(created);
@@ -633,7 +675,7 @@ export class PerlengkapanService {
           tanggal: new Date(tanggalStr),
           kode_perlengkapan: kode,
           jumlah,
-          catatan: dto.catatan?.trim() || null,
+          catatan,
           dicatat_oleh: dicatatOleh,
         },
       });
@@ -822,12 +864,14 @@ export class PerlengkapanService {
    * Penyesuaian stok (opname) perlengkapan: alasan wajib, menolak stok negatif (R-02 & R-10).
    */
   async createPenyesuaian(dto: CreatePenyesuaianPerlengkapanDto) {
-    const kode = dto.kode_perlengkapan?.trim().toUpperCase();
-    const selisih = Number(dto.selisih);
-    const alasan = dto.alasan?.trim();
-    const tanggalStr =
-      dto.tanggal?.trim() || new Date().toISOString().slice(0, 10);
-    const dicatatOleh = dto.dicatat_oleh ?? 3; // default Pengurus
+    const kode =
+      typeof dto?.kode_perlengkapan === 'string'
+        ? dto.kode_perlengkapan.trim().toUpperCase()
+        : '';
+    const selisih = Number(dto?.selisih);
+    const alasan = typeof dto?.alasan === 'string' ? dto.alasan.trim() : '';
+    const tanggalStr = parseIsoDateOrThrow(dto?.tanggal, getTodayJakartaIso());
+    const dicatatOleh = dto?.dicatat_oleh ?? 3; // default Pengurus
 
     if (!kode) {
       throw new BadRequestException('Kode perlengkapan wajib dipilih.');
