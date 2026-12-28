@@ -1,5 +1,5 @@
-const API_BASE =
-  process.env.NEXT_PUBLIC_API_URL?.replace(/\/$/, '') || 'http://localhost:3001';
+import { apiFetch } from './api-client';
+import { getApiBaseUrl } from './env';
 
 export type StockStatus = 'Aman' | 'Stok menipis' | 'Habis';
 export type BatchStatus = 'Habis' | 'Expired' | 'Mendekati expired' | 'Aman';
@@ -163,33 +163,8 @@ export interface PerlengkapanLogRow {
   data_baru: Record<string, unknown> | null;
 }
 
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(`${API_BASE}${path}`, {
-    ...init,
-    credentials: 'include',
-    headers: {
-      'Content-Type': 'application/json',
-      ...(init?.headers ?? {}),
-    },
-    cache: 'no-store',
-  });
-
-  if (!res.ok) {
-    let message = `Permintaan gagal (${res.status})`;
-    try {
-      const body = await res.json();
-      if (typeof body?.message === 'string') {
-        message = body.message;
-      } else if (Array.isArray(body?.message)) {
-        message = body.message.join(', ');
-      }
-    } catch {
-      // ignore non-JSON error body
-    }
-    throw new Error(message);
-  }
-
-  return res.json() as Promise<T>;
+function request<T>(path: string, init?: RequestInit): Promise<T> {
+  return apiFetch<T>(path, init);
 }
 
 export function fetchDashboard(params?: {
@@ -361,37 +336,38 @@ export interface JejakData {
   keluar: { tanggal: string; tujuan: string; jumlah: number; keterangan: string | null }[];
 }
 
-async function getJson<T>(path: string): Promise<T> {
-  const res = await fetch(`${API_BASE}${path}`, { credentials: 'include', cache: 'no-store' });
-  const body = await res.json().catch(() => null);
-  if (!res.ok) throw new Error(body?.message ?? 'Terjadi kesalahan. Coba lagi.');
-  return body as T;
-}
-
-export const fetchBatchSisa = () => getJson<BatchSisaRow[]>('/outflows/batches');
-export const fetchProdukKeluar = () => getJson<ProdukKeluarRow[]>('/outflows');
-export const fetchJejak = (kode: string) => getJson<JejakData>(`/reports/jejak/${encodeURIComponent(kode)}`);
+export const fetchBatchSisa = () =>
+  apiFetch<BatchSisaRow[]>('/outflows/batches');
+export const fetchProdukKeluar = () => apiFetch<ProdukKeluarRow[]>('/outflows');
+export const fetchJejak = (kode: string) =>
+  apiFetch<JejakData>(`/reports/jejak/${encodeURIComponent(kode)}`);
 export const reportQuery = (params: Record<string, string>) =>
   new URLSearchParams(Object.entries(params).filter(([, v]) => v)).toString();
-export const fetchReport = (jenis: string, params: Record<string, string>) =>
-  getJson<ReportData>(`/reports/${jenis}?${reportQuery(params)}`);
-export const reportDownloadUrl = (jenis: string, params: Record<string, string>, format: 'xlsx' | 'pdf') =>
-  `${API_BASE}/reports/${jenis}?${reportQuery({ ...params, format })}`;
+export const fetchReport = (
+  jenis: string,
+  params: Record<string, string>,
+  signal?: AbortSignal,
+) => {
+  const query = reportQuery(params);
+  return apiFetch<ReportData>(`/reports/${jenis}${query ? `?${query}` : ''}`, {
+    signal,
+  });
+};
+export const reportDownloadUrl = (
+  jenis: string,
+  params: Record<string, string>,
+  format: 'xlsx' | 'pdf',
+) => `${getApiBaseUrl()}/reports/${jenis}?${reportQuery({ ...params, format })}`;
 
-export async function createProdukKeluar(dto: {
+export function createProdukKeluar(dto: {
   tanggal: string;
   kode_batch: string;
   jumlah: number;
   tujuan: string;
   keterangan?: string;
 }): Promise<ProdukKeluarRow> {
-  const res = await fetch(`${API_BASE}/outflows`, {
+  return apiFetch<ProdukKeluarRow>('/outflows', {
     method: 'POST',
-    credentials: 'include',
-    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(dto),
   });
-  const body = await res.json().catch(() => null);
-  if (!res.ok) throw new Error(body?.message ?? 'Gagal menyimpan produk keluar.');
-  return body as ProdukKeluarRow;
 }

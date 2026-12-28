@@ -62,7 +62,7 @@ export interface LogAktivitas {
   waktu: string; // ISO string
   pengguna: number;
   nama_pengguna: string;
-  peran_pengguna: Peran;
+  peran_pengguna?: Peran;
   aksi: string;
   keterangan: string;
   data_lama?: Record<string, unknown> | null;
@@ -99,14 +99,4 @@ export interface BahanSummaryRow {
   last_masuk: BahanMasuk | null;
   last_penyesuaian: PenyesuaianStok | null;
   fefo_lots: FefoLotAllocation[];
-}
-
-export interface BahanNotification {
-  id: string;
-  kode_bahan: string;
-  nama_bahan: string;
-  level: 'kritis' | 'peringatan';
-  kategori: 'habis' | 'stok_menipis' | 'bahan_kedaluwarsa';
-  judul: string;
-  pesan: string;
 }

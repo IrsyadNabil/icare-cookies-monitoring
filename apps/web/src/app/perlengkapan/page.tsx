@@ -6,6 +6,7 @@ import { AppShell } from '@/components/AppShell';
 import { ConfirmDeleteDialog } from '@/components/ConfirmDeleteDialog';
 import { ShowMoreControl } from '@/components/ShowMoreControl';
 import { StatusBadge } from '@/components/StatusBadge';
+import { useSessionQuery } from '@/features/auth';
 import {
   createMasterPerlengkapan,
   createPerlengkapanMasuk,
@@ -26,6 +27,7 @@ import {
   type PerlengkapanMonitoringResponse,
   type RiwayatPemakaianRow,
 } from '@/lib/api';
+import { getTodayJakartaIso } from '@/lib/utils';
 
 type ActiveModal =
   | null
@@ -175,6 +177,14 @@ function formatKategoriLabel(kategori: string): string {
 }
 
 export default function PerlengkapanPage() {
+  const { data: user } = useSessionQuery();
+  const role = user?.peran ?? 'PEMBINA';
+  const canInputMasuk =
+    role === 'ADMIN' || role === 'OPERATOR' || role === 'PENGURUS';
+  const canAdjust = role === 'ADMIN' || role === 'PENGURUS';
+  const canManageMaster = role === 'ADMIN';
+  const hasItemActions = canAdjust || canManageMaster;
+
   const [monitoring, setMonitoring] =
     useState<PerlengkapanMonitoringResponse | null>(null);
   const [riwayatMasuk, setRiwayatMasuk] = useState<PerlengkapanMasukRow[]>([]);
@@ -204,7 +214,7 @@ export default function PerlengkapanPage() {
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
 
-  const todayIso = new Date().toISOString().slice(0, 10);
+  const todayIso = getTodayJakartaIso();
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
 
@@ -263,7 +273,7 @@ export default function PerlengkapanPage() {
   }, [historyTab]);
 
   useEffect(() => {
-    if (typeof window === 'undefined' || !monitoring) return;
+    if (typeof window === 'undefined' || !monitoring || !canInputMasuk) return;
     const params = new URLSearchParams(window.location.search);
     if (params.get('aksi') === 'masuk') {
       const defaultKode = monitoring.items[0]?.kode_perlengkapan || 'MSK-01';
@@ -271,7 +281,7 @@ export default function PerlengkapanPage() {
       setModal({ type: 'masuk', kode: defaultKode });
       window.history.replaceState({}, '', '/perlengkapan');
     }
-  }, [monitoring]);
+  }, [monitoring, canInputMasuk]);
 
   useEffect(() => {
     if (!modal) return;
@@ -516,23 +526,29 @@ export default function PerlengkapanPage() {
             </p>
           </div>
 
-          <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
-            <button
-              type="button"
-              onClick={() => openMasukModal()}
-              className="inline-flex min-h-[44px] cursor-pointer items-center justify-center rounded-2xl bg-[#155E3E] px-4 text-sm font-semibold text-white transition hover:bg-[#104A31] active:bg-[#0D3C27] sm:rounded-full sm:px-5 sm:text-base"
-            >
-              <span className="sm:hidden">Catat Barang Masuk</span>
-              <span className="hidden sm:inline">Catat Barang Masuk</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => openMasterModal()}
-              className="inline-flex min-h-[44px] cursor-pointer items-center justify-center rounded-2xl border border-zinc-200 bg-white px-4 text-sm font-semibold text-zinc-900 transition hover:bg-zinc-50 active:bg-zinc-100 sm:rounded-full sm:px-5 sm:text-base"
-            >
-              Tambah Jenis
-            </button>
-          </div>
+          {(canInputMasuk || canManageMaster) && (
+            <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
+              {canInputMasuk && (
+                <button
+                  type="button"
+                  onClick={() => openMasukModal()}
+                  className="inline-flex min-h-[44px] cursor-pointer items-center justify-center rounded-2xl bg-[#155E3E] px-4 text-sm font-semibold text-white transition hover:bg-[#104A31] active:bg-[#0D3C27] sm:rounded-full sm:px-5 sm:text-base"
+                >
+                  <span className="sm:hidden">Catat Barang Masuk</span>
+                  <span className="hidden sm:inline">Catat Barang Masuk</span>
+                </button>
+              )}
+              {canManageMaster && (
+                <button
+                  type="button"
+                  onClick={() => openMasterModal()}
+                  className="inline-flex min-h-[44px] cursor-pointer items-center justify-center rounded-2xl border border-zinc-200 bg-white px-4 text-sm font-semibold text-zinc-900 transition hover:bg-zinc-50 active:bg-zinc-100 sm:rounded-full sm:px-5 sm:text-base"
+                >
+                  Tambah Jenis
+                </button>
+              )}
+            </div>
+          )}
         </section>
 
         {feedback && (
@@ -695,29 +711,37 @@ export default function PerlengkapanPage() {
                       {formatNumberId(item.total_rusak)}
                     </p>
 
-                    <div className="grid grid-cols-2 gap-2">
-                      <button
-                        type="button"
-                        onClick={() => openPenyesuaianModal(item)}
-                        className="min-h-[44px] cursor-pointer rounded-xl border border-zinc-200 bg-white px-3 text-sm font-semibold text-zinc-900 transition hover:bg-zinc-50 active:bg-zinc-100"
-                      >
-                        Edit Stok
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => openMasterModal(item)}
-                        className="min-h-[44px] cursor-pointer rounded-xl border border-zinc-200 bg-white px-3 text-sm font-medium text-zinc-600 transition hover:bg-zinc-50 active:bg-zinc-100"
-                      >
-                        Edit Info
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => void handleDeleteMaster(item)}
-                        className="min-h-[44px] rounded-lg border border-red-200 bg-white px-4 text-[14px] font-medium text-red-700 hover:bg-red-50"
-                      >
-                        Hapus
-                      </button>
-                    </div>
+                    {hasItemActions && (
+                      <div className="grid grid-cols-2 gap-2">
+                        {canAdjust && (
+                          <button
+                            type="button"
+                            onClick={() => openPenyesuaianModal(item)}
+                            className="min-h-[44px] cursor-pointer rounded-xl border border-zinc-200 bg-white px-3 text-sm font-semibold text-zinc-900 transition hover:bg-zinc-50 active:bg-zinc-100"
+                          >
+                            Edit Stok
+                          </button>
+                        )}
+                        {canManageMaster && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => openMasterModal(item)}
+                              className="min-h-[44px] cursor-pointer rounded-xl border border-zinc-200 bg-white px-3 text-sm font-medium text-zinc-600 transition hover:bg-zinc-50 active:bg-zinc-100"
+                            >
+                              Edit Info
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => void handleDeleteMaster(item)}
+                              className="min-h-[44px] rounded-lg border border-red-200 bg-white px-4 text-[14px] font-medium text-red-700 hover:bg-red-50"
+                            >
+                              Hapus
+                            </button>
+                          </>
+                        )}
+                      </div>
+                    )}
                   </li>
                 ))}
               </ul>
@@ -749,9 +773,11 @@ export default function PerlengkapanPage() {
                       <th className="px-4 py-4 font-semibold whitespace-nowrap">
                         Status
                       </th>
-                      <th className="px-6 py-4 text-right font-semibold whitespace-nowrap">
-                        Tindakan
-                      </th>
+                      {hasItemActions && (
+                        <th className="px-6 py-4 text-right font-semibold whitespace-nowrap">
+                          Tindakan
+                        </th>
+                      )}
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-zinc-100">
@@ -789,33 +815,41 @@ export default function PerlengkapanPage() {
                         <td className="px-4 py-4 whitespace-nowrap">
                           <StatusBadge status={item.status} />
                         </td>
-                        <td className="px-6 py-4 text-right whitespace-nowrap">
-                          <div className="inline-flex items-center gap-1.5">
-                            <button
-                              type="button"
-                              onClick={() => openPenyesuaianModal(item)}
-                              className="min-h-[40px] cursor-pointer rounded-full border border-zinc-200 bg-white px-3.5 text-sm font-semibold text-zinc-900 transition hover:bg-zinc-50"
-                            >
-                              Edit Stok
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => openMasterModal(item)}
-                              className="min-h-[40px] cursor-pointer rounded-full px-3 text-sm font-medium text-zinc-500 transition hover:bg-zinc-100 hover:text-zinc-900"
-                            >
-                              Edit Info
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => void handleDeleteMaster(item)}
-                              aria-label={`Hapus master ${item.kode_perlengkapan}`}
-                              className="inline-flex min-h-[44px] items-center gap-1 rounded-lg border border-red-200 bg-white px-3 text-[14px] font-medium text-red-700 hover:bg-red-50"
-                            >
-                              <Trash2 className="h-4 w-4" aria-hidden="true" />
-                              Hapus
-                            </button>
-                          </div>
-                        </td>
+                        {hasItemActions && (
+                          <td className="px-6 py-4 text-right whitespace-nowrap">
+                            <div className="inline-flex items-center gap-1.5">
+                              {canAdjust && (
+                                <button
+                                  type="button"
+                                  onClick={() => openPenyesuaianModal(item)}
+                                  className="min-h-[40px] cursor-pointer rounded-full border border-zinc-200 bg-white px-3.5 text-sm font-semibold text-zinc-900 transition hover:bg-zinc-50"
+                                >
+                                  Edit Stok
+                                </button>
+                              )}
+                              {canManageMaster && (
+                                <>
+                                  <button
+                                    type="button"
+                                    onClick={() => openMasterModal(item)}
+                                    className="min-h-[40px] cursor-pointer rounded-full px-3 text-sm font-medium text-zinc-500 transition hover:bg-zinc-100 hover:text-zinc-900"
+                                  >
+                                    Edit Info
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => void handleDeleteMaster(item)}
+                                    aria-label={`Hapus master ${item.kode_perlengkapan}`}
+                                    className="inline-flex min-h-[44px] items-center gap-1 rounded-lg border border-red-200 bg-white px-3 text-[14px] font-medium text-red-700 hover:bg-red-50"
+                                  >
+                                    <Trash2 className="h-4 w-4" aria-hidden="true" />
+                                    Hapus
+                                  </button>
+                                </>
+                              )}
+                            </div>
+                          </td>
+                        )}
                       </tr>
                     ))}
                   </tbody>

@@ -100,13 +100,13 @@ export function BahanBakuTable({
   return (
     <div className="flex flex-col gap-4">
       {/* Filter, pencarian, dan aksi */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div role="group" aria-label="Filter status stok" className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+        <div role="group" aria-label="Filter status stok" className="grid grid-cols-3 gap-2 sm:flex sm:flex-wrap sm:items-center">
           {(
             [
-              { key: 'semua', label: 'Semua', count: counts.semua },
-              { key: 'menipis', label: 'Stok Menipis', count: counts.menipis },
-              { key: 'habis', label: 'Habis', count: counts.habis },
+              { key: 'semua', label: 'Semua', mobileLabel: 'Semua', count: counts.semua },
+              { key: 'menipis', label: 'Stok Menipis', mobileLabel: 'Menipis', count: counts.menipis },
+              { key: 'habis', label: 'Habis', mobileLabel: 'Habis', count: counts.habis },
             ] as const
           ).map((tab) => (
             <button
@@ -114,39 +114,40 @@ export function BahanBakuTable({
               type="button"
               aria-pressed={activeFilter === tab.key}
               onClick={() => setActiveFilter(tab.key)}
-              className={`px-4 py-2 rounded-xl text-base border shadow-sm transition-colors ${
+              className={`min-h-[44px] inline-flex items-center justify-center whitespace-nowrap px-2.5 sm:px-4 py-2 rounded-xl text-sm sm:text-base border shadow-sm transition-colors ${
                 activeFilter === tab.key
                   ? 'font-semibold bg-[#075B46] border-[#075B46] text-white'
                   : 'font-medium bg-white border-[#E1E8E4] text-[#556B65] hover:text-[#172B27] hover:bg-[#F5F7F5]'
               }`}
             >
-              {tab.label}
+              <span className="sm:hidden">{tab.mobileLabel}</span>
+              <span className="hidden sm:inline">{tab.label}</span>
               {tab.key !== 'semua' && tab.count > 0 && ` (${tab.count})`}
             </button>
           ))}
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
-          <div className="relative w-full sm:w-64">
+        <div className="flex w-full items-center gap-2 lg:w-auto">
+          <div className="relative flex-1 min-w-0 lg:w-64 lg:flex-none">
             <Search className="pointer-events-none absolute left-3.5 top-1/2 h-5 w-5 -translate-y-1/2 text-[#556B65]" aria-hidden="true" />
             <input
               type="search"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              aria-label="Cari material"
-              placeholder="Cari material..."
-              className="w-full pl-11 pr-4 py-2 text-base rounded-xl border border-[#E1E8E4] bg-white text-[#172B27] placeholder:text-[#556B65] shadow-sm focus:outline-none focus:ring-2 focus:ring-[#07966D]"
+              aria-label="Cari bahan baku"
+              placeholder="Cari bahan baku..."
+              className="w-full min-h-[44px] pl-11 pr-4 py-2 text-base rounded-xl border border-[#E1E8E4] bg-white text-[#172B27] placeholder:text-[#556B65] shadow-sm focus:outline-none focus:ring-2 focus:ring-[#07966D]"
             />
           </div>
 
-          <div className="relative">
+          <div className="relative shrink-0">
             <button
               type="button"
               aria-label="Filter dan urutan"
               title="Filter dan urutan"
               aria-expanded={filterTerbuka}
               onClick={() => setFilterTerbuka(!filterTerbuka)}
-              className={`h-11 px-4 flex items-center justify-center gap-2 text-base font-semibold rounded-xl border shadow-sm ${
+              className={`h-11 min-h-[44px] px-3.5 sm:px-4 flex items-center justify-center gap-2 text-base font-semibold rounded-xl border shadow-sm ${
                 filterAktif ? 'bg-[#075B46] border-[#075B46] text-white' : 'bg-white border-[#E1E8E4] text-[#172B27]'
               }`}
             >
@@ -154,7 +155,7 @@ export function BahanBakuTable({
               Filter
             </button>
 
-                        {filterTerbuka && (
+            {filterTerbuka && (
               <>
                 {/* Klik di luar kotak untuk menutup */}
                 <div
@@ -162,7 +163,7 @@ export function BahanBakuTable({
                   onClick={() => setFilterTerbuka(false)}
                   aria-hidden="true"
                 />
-                <div className={`absolute left-0 sm:left-auto sm:right-0 mt-2 z-50 w-72 space-y-4 rounded-xl border border-[#E1E8E4] bg-white p-4 ${bayangan}`}>
+                <div className={`absolute right-0 mt-2 z-50 w-[min(18rem,calc(100vw-2rem))] space-y-4 rounded-xl border border-[#E1E8E4] bg-white p-4 ${bayangan}`}>
                   <label className="block text-base font-semibold">
                     Urutan
                     <select value={urutan} onChange={(e) => setUrutan(e.target.value as Urutan)} className="mt-1 w-full px-3 py-2 font-normal rounded-lg border border-[#E1E8E4] bg-white">
@@ -218,7 +219,85 @@ export function BahanBakuTable({
 
       {/* Tabel Bahan Baku */}
       <div className={`overflow-hidden rounded-2xl border border-[#E1E8E4] bg-white ${bayangan}`}>
-        <div className="overflow-auto">
+        {/* Mobile card list to avoid horizontal clipping on narrow screens */}
+        <div className="divide-y divide-[#E1E8E4] md:hidden">
+          {rowsTampil.length === 0 ? (
+            <p className="px-6 py-10 text-center text-base text-[#556B65]">
+              Tidak ada bahan baku yang cocok.
+            </p>
+          ) : (
+            rowsTampil.map((row) => (
+              <article key={row.kode_bahan} className="flex flex-col gap-3 p-4">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <div className="text-lg font-semibold text-[#172B27] break-words">
+                      {row.nama_bahan}
+                    </div>
+                    <span className="text-sm font-semibold text-[#556B65]">
+                      {row.kode_bahan}
+                    </span>
+                  </div>
+                  <div className="shrink-0 text-right">
+                    <div className="text-xl font-bold tabular-nums text-[#172B27] whitespace-nowrap">
+                      {formatNumberId(row.sisa)} {row.satuan}
+                    </div>
+                    <div className="mt-1">
+                      <StatusBadge status={row.status} />
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl bg-[#F5F7F5] px-3 py-2 text-sm tabular-nums text-[#556B65]">
+                  <span>
+                    Masuk{' '}
+                    <strong className="font-semibold text-[#172B27]">
+                      {formatNumberId(row.total_masuk)} {row.satuan}
+                    </strong>
+                  </span>
+                  <span aria-hidden="true">·</span>
+                  <span>
+                    Rusak{' '}
+                    <strong className="font-semibold text-[#172B27]">
+                      {formatNumberId(row.total_rusak)} {row.satuan}
+                    </strong>
+                  </span>
+                </div>
+
+                <div className="flex flex-col gap-2 pt-0.5">
+                  {canAddStock && (
+                    <button
+                      type="button"
+                      onClick={() => onOpenStokMasuk(row.kode_bahan)}
+                      className="min-h-[44px] w-full rounded-xl bg-[#075B46] px-4 py-2 text-base font-semibold text-white transition-colors hover:bg-[#07966D]"
+                    >
+                      + Stok Masuk
+                    </button>
+                  )}
+                  <div className={canAdjust ? 'grid grid-cols-2 gap-2' : 'flex'}>
+                    {canAdjust && (
+                      <button
+                        type="button"
+                        onClick={() => onOpenHitungUlang(row.kode_bahan)}
+                        className="min-h-[44px] w-full rounded-xl border border-[#172B27]/25 bg-white px-3 py-2 text-sm font-semibold text-[#172B27] transition-colors hover:bg-[#F5F7F5]"
+                      >
+                        Hitung Ulang
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => onOpenDetail(row.kode_bahan)}
+                      className="min-h-[44px] w-full rounded-xl border border-[#075B46]/30 bg-[#F5F7F5] px-3 py-2 text-sm font-semibold text-[#075B46] transition-colors hover:bg-white"
+                    >
+                      Riwayat
+                    </button>
+                  </div>
+                </div>
+              </article>
+            ))
+          )}
+        </div>
+
+        <div className="hidden overflow-auto md:block">
           <table className="w-full min-w-[850px] border-collapse">
             <thead className="sticky top-0 z-10">
               <tr className="border-b border-[#E1E8E4] bg-[#F5F7F5] text-sm font-bold uppercase tracking-wider text-[#556B65]">

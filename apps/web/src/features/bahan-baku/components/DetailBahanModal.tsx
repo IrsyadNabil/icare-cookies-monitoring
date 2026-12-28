@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import { StatusBadge } from '@/components/StatusBadge';
 import { formatDateId, formatNumberId, parseLocaleNumber } from '../rules';
@@ -61,6 +61,8 @@ export function DetailBahanModal({
   const [satuanBaru, setSatuanBaru] = useState('');
   const [yakinHapus, setYakinHapus] = useState(false);
   const [error, setError] = useState('');
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
 
   useEffect(() => {
     if (!open) return;
@@ -69,11 +71,11 @@ export function DetailBahanModal({
     setYakinHapus(false);
     setError('');
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape') onCloseRef.current();
     };
     document.addEventListener('keydown', onKeyDown);
     return () => document.removeEventListener('keydown', onKeyDown);
-  }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [open]);
 
   if (!open || !material) return null;
   const { kode_bahan: kode, satuan } = material;

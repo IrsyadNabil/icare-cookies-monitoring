@@ -1,8 +1,5 @@
-import {
-  BadRequestException,
-  ConflictException,
-  ForbiddenException,
-} from '@nestjs/common';
+import { BadRequestException, ConflictException } from '@nestjs/common';
+import { ROLES_KEY } from '../auth/decorators/roles.decorator';
 import { DemoStore } from '../common/demo-store';
 import { PrismaService } from '../prisma/prisma.service';
 import { BahanBakuController } from './bahan-baku.controller';
@@ -10,13 +7,11 @@ import { BahanBakuService } from './bahan-baku.service';
 
 describe('BahanBakuService & BahanBakuController (A-01 s.d. A-12)', () => {
   let service: BahanBakuService;
-  let controller: BahanBakuController;
 
   beforeEach(() => {
     const prismaMock = { useDemoMode: true } as unknown as PrismaService;
     const demoStore = new DemoStore();
     service = new BahanBakuService(prismaMock, demoStore);
-    controller = new BahanBakuController(service);
   });
 
   it('A-10: returns monitoring balances matching Contoh Data', async () => {
@@ -194,39 +189,18 @@ describe('BahanBakuService & BahanBakuController (A-01 s.d. A-12)', () => {
     expect(detail.fefo_lots[1].tgl_kedaluwarsa).toBe('2027-01-15');
   });
 
-  it('E-01: controller enforces role permissions when x-user-role header is present', () => {
-    expect(() =>
-      controller.createMaster(
-        {
-          kode_bahan: 'BHN-99',
-          nama_bahan: 'Tes',
-          satuan: 'kg',
-          stok_minimum: 1,
-        },
-        'PENGURUS',
+  it('E-01: controller defines RBAC role metadata for write endpoints', () => {
+    expect(
+      Reflect.getMetadata(ROLES_KEY, BahanBakuController.prototype.createMaster),
+    ).toEqual(['ADMIN']);
+    expect(
+      Reflect.getMetadata(
+        ROLES_KEY,
+        BahanBakuController.prototype.createPenyesuaian,
       ),
-    ).toThrow(ForbiddenException);
-
-    expect(() =>
-      controller.createPenyesuaian(
-        {
-          kode_bahan: 'BHN-01',
-          selisih: -1,
-          alasan: 'Opname tidak sah',
-        },
-        'OPERATOR',
-      ),
-    ).toThrow(ForbiddenException);
-
-    expect(() =>
-      controller.createMasuk(
-        {
-          kode_bahan: 'BHN-01',
-          jumlah: 5,
-          sumber: 'Pembelian',
-        },
-        'PEMBINA',
-      ),
-    ).toThrow(ForbiddenException);
+    ).toEqual(['ADMIN', 'PENGURUS']);
+    expect(
+      Reflect.getMetadata(ROLES_KEY, BahanBakuController.prototype.createMasuk),
+    ).toEqual(['ADMIN', 'OPERATOR', 'PENGURUS']);
   });
 });

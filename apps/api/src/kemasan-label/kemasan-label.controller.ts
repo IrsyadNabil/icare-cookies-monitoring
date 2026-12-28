@@ -42,10 +42,7 @@ export class KemasanLabelController {
 
   @Get('history/:jenis/:kode')
   getHistory(@Param('jenis') jenis: string, @Param('kode') kode: string) {
-    return this.service.getHistory(
-      jenis === 'label' ? 'label' : 'kemasan',
-      kode,
-    );
+    return this.service.getHistory(this.parseJenis(jenis), kode);
   }
 
   @Get('reconciliation')
@@ -56,8 +53,8 @@ export class KemasanLabelController {
   @Post('master/kemasan')
   @Roles('ADMIN')
   createMasterKemasan(
-    @CurrentUser() user: AuthUser,
     @Body() dto: CreateMasterKemasanDto,
+    @CurrentUser() user: AuthUser,
   ) {
     return this.service.createMasterKemasan(user.peran, dto);
   }
@@ -65,8 +62,8 @@ export class KemasanLabelController {
   @Post('master/label')
   @Roles('ADMIN')
   createMasterLabel(
-    @CurrentUser() user: AuthUser,
     @Body() dto: CreateMasterLabelDto,
+    @CurrentUser() user: AuthUser,
   ) {
     return this.service.createMasterLabel(user.peran, dto);
   }
@@ -74,22 +71,22 @@ export class KemasanLabelController {
   @Patch('master/:jenis/:kode')
   @Roles('ADMIN')
   updateMaster(
-    @Param('jenis') jenis: 'kemasan' | 'label',
+    @Param('jenis') jenis: string,
     @Param('kode') kode: string,
     @Body() dto: UpdateMasterDto,
     @CurrentUser() user: AuthUser,
   ) {
-    return this.service.updateMaster(jenis, kode, dto, user);
+    return this.service.updateMaster(this.parseJenis(jenis), kode, dto, user);
   }
 
   @Delete('master/:jenis/:kode')
   @Roles('ADMIN')
   deleteMaster(
-    @Param('jenis') jenis: 'kemasan' | 'label',
+    @Param('jenis') jenis: string,
     @Param('kode') kode: string,
     @CurrentUser() user: AuthUser,
   ) {
-    return this.service.deleteMaster(jenis, kode, user);
+    return this.service.deleteMaster(this.parseJenis(jenis), kode, user);
   }
 
   @Post('receipts')

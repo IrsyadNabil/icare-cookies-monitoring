@@ -7,6 +7,7 @@ import {
 } from '@nestjs/common';
 import { JenisMaterial, Prisma } from '@prisma/client';
 import type { AuthUser } from '@cookies/shared';
+import { ulangiJikaBentrok } from '../common/ulangi-jika-bentrok';
 import { PrismaService } from '../prisma/prisma.service';
 import { getStockStatus } from '../common/stock-rules';
 
@@ -61,24 +62,24 @@ export class KemasanLabelService {
     }
   }
 
-  async getStockSummary() {
+  async getStockSummary(db: Prisma.TransactionClient = this.prisma) {
     const [kemasanList, labelList, pemakaianList, penyesuaianList, logs] = await Promise.all([
-      this.prisma.masterKemasan.findMany({
+      db.masterKemasan.findMany({
         where: { deleted_at: null },
         include: { masuk: { where: { deleted_at: null } } },
       }),
-      this.prisma.masterLabel.findMany({
+      db.masterLabel.findMany({
         where: { deleted_at: null },
         include: { masuk: { where: { deleted_at: null } } },
       }),
-      this.prisma.pemakaianMaterialBatch.findMany({
+      db.pemakaianMaterialBatch.findMany({
         where: { jenis: { in: ['kemasan', 'label'] }, deleted_at: null },
         include: { batch: true },
       }),
-      this.prisma.penyesuaianStok.findMany({
+      db.penyesuaianStok.findMany({
         where: { jenis_item: { in: ['kemasan', 'label'] }, deleted_at: null },
       }),
-      this.prisma.logAktivitas.findMany(),
+      db.logAktivitas.findMany(),
     ]);
 
     // Kapan stok satu barang terakhir berubah (null kalau belum pernah)
@@ -493,20 +494,23 @@ export class KemasanLabelService {
       throw new BadRequestException('Alasan penyesuaian wajib diisi (Aturan R-10).');
     }
 
-    const summary = await this.getStockSummary();
-    const current = summary.find((item) => item.jenis === dto.jenis && item.kode === dto.kode);
-    if (!current) {
-      throw new NotFoundException(`Item ${dto.jenis} ${dto.kode} tidak ditemukan.`);
-    }
-    if (current.sisa + selisih < 0) {
-      throw new BadRequestException('Ditolak (R-02): Sisa stok tidak boleh negatif.');
-    }
-
     const tanggal = dto.tanggal ? new Date(dto.tanggal) : new Date();
     const dicatatOleh = user.id;
 
-    return this.prisma.$transaction(async (tx) => {
-      const adj = await tx.penyesuaianStok.create({
+    return ulangiJikaBentrok(() => this.prisma.$transaction(
+      async (tx) => {
+        const summary = await this.getStockSummary(tx);
+        const current = summary.find(
+          (item) => item.jenis === dto.jenis && item.kode === dto.kode,
+        );
+        if (!current) {
+          throw new NotFoundException(`Item ${dto.jenis} ${dto.kode} tidak ditemukan.`);
+        }
+        if (current.sisa + selisih < 0) {
+          throw new BadRequestException('Ditolak (R-02): Sisa stok tidak boleh negatif.');
+        }
+
+        const adj = await tx.penyesuaianStok.create({
         data: {
           tanggal,
           jenis_item: dto.jenis,
@@ -534,7 +538,9 @@ export class KemasanLabelService {
       });
 
       return adj;
-    });
+    },
+    { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+    ));
   }
 
   async deleteReceipt(

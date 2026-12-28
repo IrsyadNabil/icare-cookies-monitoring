@@ -9,10 +9,9 @@ import { Plus } from 'lucide-react';
 import {
   type BatchProduksi,
   fetchBatches,
+  fetchProducts,
   formatTanggalID,
-  loadLocalProduk,
   type MasterProduk,
-  PRODUK_OPTIONS,
   type StatusBatch,
 } from '@/lib/batches';
 
@@ -30,8 +29,8 @@ const STATUS_TABS: { value: StatusTabValue; label: string }[] = [
 
 export default function BatchesPage() {
   const [batches, setBatches] = useState<BatchProduksi[]>([]);
-  const [produkOptions, setProdukOptions] =
-    useState<MasterProduk[]>(PRODUK_OPTIONS);
+  const [produkOptions, setProdukOptions] = useState<MasterProduk[]>([]);
+  const [produkError, setProdukError] = useState<string | null>(null);
   const [statusFilter, setStatusFilter] = useState<StatusTabValue>('aktif');
   const [produkFilter, setProdukFilter] = useState('');
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
@@ -41,9 +40,29 @@ export default function BatchesPage() {
   const loadData = useCallback(async () => {
     setLoading(true);
     setError(null);
+    setProdukError(null);
     try {
-      const data = await fetchBatches();
-      setBatches(data);
+      const [batchResult, productResult] = await Promise.allSettled([
+        fetchBatches(),
+        fetchProducts(),
+      ]);
+
+      if (batchResult.status === 'fulfilled') {
+        setBatches(batchResult.value);
+      } else {
+        throw batchResult.reason;
+      }
+
+      if (productResult.status === 'fulfilled') {
+        setProdukOptions(productResult.value);
+      } else {
+        setProdukOptions([]);
+        setProdukError(
+          productResult.reason instanceof Error
+            ? productResult.reason.message
+            : 'Daftar varian produk gagal dimuat.',
+        );
+      }
     } catch (err) {
       setError(
         err instanceof Error
@@ -56,7 +75,6 @@ export default function BatchesPage() {
   }, []);
 
   useEffect(() => {
-    setProdukOptions(loadLocalProduk());
     void loadData();
   }, [loadData]);
 
@@ -214,6 +232,9 @@ export default function BatchesPage() {
                 </option>
               ))}
             </select>
+            {produkError && (
+              <p className="mt-1 text-xs text-rose-700">{produkError}</p>
+            )}
           </div>
         </section>
 
@@ -223,16 +244,19 @@ export default function BatchesPage() {
             Memuat data batch...
           </div>
         ) : error ? (
-          <div className="rounded-3xl border border-rose-200 bg-rose-50 p-6 text-base text-rose-900">
+          <div
+            role="alert"
+            className="rounded-3xl border border-rose-200 bg-rose-50 p-6 text-base text-rose-900"
+          >
             <p className="font-semibold">Gagal memuat daftar batch</p>
             <p className="mt-1">{error}</p>
-            <p className="mt-2 text-sm text-rose-800">
-              Pastikan server API berjalan di{' '}
-              <code className="rounded bg-rose-100 px-1.5 py-0.5">
-                http://localhost:3001
-              </code>
-              .
-            </p>
+            <button
+              type="button"
+              onClick={() => void loadData()}
+              className="mt-4 inline-flex min-h-[44px] items-center rounded-full border border-rose-300 bg-white px-5 text-sm font-semibold text-rose-800 hover:bg-rose-100"
+            >
+              Coba lagi
+            </button>
           </div>
         ) : filteredBatches.length === 0 ? (
           <div className="rounded-3xl border border-zinc-200/80 bg-white p-10 text-center">

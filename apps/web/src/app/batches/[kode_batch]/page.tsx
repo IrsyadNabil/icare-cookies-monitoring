@@ -264,8 +264,19 @@ export default function BatchDetailPage() {
             Memuat detail batch...
           </div>
         ) : error || !batch ? (
-          <div className="rounded-3xl border border-rose-200 bg-rose-50 p-6 text-base text-rose-900">
-            {error ?? 'Batch tidak ditemukan.'}
+          <div
+            role="alert"
+            className="rounded-3xl border border-rose-200 bg-rose-50 p-6 text-base text-rose-900"
+          >
+            <p className="font-semibold">Gagal memuat detail batch</p>
+            <p className="mt-1">{error ?? 'Batch tidak ditemukan.'}</p>
+            <button
+              type="button"
+              onClick={() => void loadDetail()}
+              className="mt-4 inline-flex min-h-[44px] items-center rounded-full border border-rose-300 bg-white px-5 text-sm font-semibold text-rose-800 hover:bg-rose-100"
+            >
+              Coba lagi
+            </button>
           </div>
         ) : (
           <>
@@ -614,11 +625,6 @@ export default function BatchDetailPage() {
                 {saveMessage && (
                   <p className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-base text-emerald-900">
                     {saveMessage}
-                  </p>
-                )}
-                {saveError && (
-                  <p className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-base text-rose-900">
-                    {saveError}
                   </p>
                 )}
 

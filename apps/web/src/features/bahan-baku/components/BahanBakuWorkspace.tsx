@@ -24,9 +24,7 @@ import {
   formatSignedNumberId,
   REFERENCE_DATE,
 } from '../rules';
-import { DEMO_USERS } from '../seed-data';
 import type {
-  BahanNotification,
   BahanSummaryRow,
   LogAktivitas,
   MasterBahan,
@@ -38,10 +36,6 @@ import { MasterBahanModal } from './MasterBahanModal';
 import { PenyesuaianStokModal } from './PenyesuaianStokModal';
 import { RiwayatAktivitasModal } from './RiwayatAktivitasModal';
 import { StokMasukModal } from './StokMasukModal';
-
-function namaPengguna(id: number): string {
-  return DEMO_USERS.find((u) => u.id === id)?.nama ?? `Pengguna #${id}`;
-}
 
 function keteranganLog(
   aksi: string,
@@ -106,9 +100,11 @@ export function BahanBakuWorkspace() {
 
   // State sinkronisasi API backend
   const [apiMode, setApiMode] = useState<'demo' | 'database' | null>(null);
+  const [loading, setLoading] = useState(true);
   const [apiError, setApiError] = useState<string | null>(null);
+  const [logsError, setLogsError] = useState<string | null>(null);
+  const [detailError, setDetailError] = useState<string | null>(null);
   const [summaryRows, setSummaryRows] = useState<BahanSummaryRow[]>([]);
-  const [notifications, setNotifications] = useState<BahanNotification[]>([]);
   const [logs, setLogs] = useState<LogAktivitas[]>([]);
   const [apiDetail, setApiDetail] = useState<ApiBahanDetailResponse | null>(
     null,
@@ -117,38 +113,68 @@ export function BahanBakuWorkspace() {
   const [modal, setModal] = useState<ActiveModal>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
 
+  const resolveUserName = useCallback(
+    (id: number) => {
+      if (sesi && sesi.id === id) return sesi.nama;
+      return `Pengguna #${id}`;
+    },
+    [sesi],
+  );
+
   const refreshFromApi = useCallback(async () => {
+    setLoading(true);
+    setApiError(null);
+    setLogsError(null);
     try {
-      const [mon, apiLogs] = await Promise.all([
+      const [monResult, logsResult] = await Promise.allSettled([
         fetchBahanBakuMonitoring(),
-        fetchBahanBakuLogs().catch(() => []),
+        fetchBahanBakuLogs(),
       ]);
+
+      if (monResult.status === 'rejected') {
+        throw monResult.reason;
+      }
+
+      const mon = monResult.value;
       setApiMode(mon.mode);
-      setApiError(null);
       setSummaryRows(mon.items.map((item) => ({ ...item, fefo_lots: [] })));
-      setNotifications(mon.notifications);
-      setLogs(
-        apiLogs.map((l) => ({
-          id: l.id,
-          waktu: l.waktu,
-          pengguna: l.pengguna,
-          nama_pengguna: namaPengguna(l.pengguna),
-          peran_pengguna:
-            DEMO_USERS.find((u) => u.id === l.pengguna)?.peran ?? 'OPERATOR',
-          aksi: l.aksi,
-          keterangan: keteranganLog(l.aksi, l.data_baru, l.data_lama),
-          data_lama: l.data_lama,
-          data_baru: l.data_baru,
-        })),
-      );
-    } catch {
+      if (logsResult.status === 'fulfilled') {
+        setLogs(
+          logsResult.value.map((l) => ({
+            id: l.id,
+            waktu: l.waktu,
+            pengguna: l.pengguna,
+            nama_pengguna: l.nama_pengguna ?? resolveUserName(l.pengguna),
+            peran_pengguna:
+              l.peran_pengguna ??
+              (sesi && sesi.id === l.pengguna ? sesi.peran : undefined),
+            aksi: l.aksi,
+            keterangan: keteranganLog(l.aksi, l.data_baru, l.data_lama),
+            data_lama: l.data_lama,
+            data_baru: l.data_baru,
+          })),
+        );
+      } else {
+        setLogs([]);
+        setLogsError(
+          logsResult.reason instanceof Error
+            ? logsResult.reason.message
+            : 'Riwayat aktivitas gagal dimuat.',
+        );
+      }
+    } catch (err) {
       setApiMode(null);
-      setApiError('Tidak bisa mengambil data dari server API.');
+      setApiError(
+        err instanceof Error
+          ? err.message
+          : 'Tidak dapat mengambil data bahan baku dari server API.',
+      );
       setSummaryRows([]);
-      setNotifications([]);
       setLogs([]);
+    } finally {
+      setLoading(false);
     }
-  }, []);
+  }, [resolveUserName, sesi]);
 
   useEffect(() => {
     void refreshFromApi();
@@ -173,15 +199,24 @@ export function BahanBakuWorkspace() {
   useEffect(() => {
     if (modal?.type !== 'detail' || !apiMode) {
       setApiDetail(null);
+      setDetailError(null);
       return;
     }
     let cancelled = false;
+    setDetailError(null);
     fetchBahanBakuDetail(modal.kodeBahan)
       .then((detail) => {
         if (!cancelled) setApiDetail(detail);
       })
-      .catch(() => {
-        if (!cancelled) setApiDetail(null);
+      .catch((err: unknown) => {
+        if (!cancelled) {
+          setApiDetail(null);
+          setDetailError(
+            err instanceof Error
+              ? err.message
+              : 'Detail bahan baku gagal dimuat dari server.',
+          );
+        }
       });
     return () => {
       cancelled = true;
@@ -204,7 +239,10 @@ export function BahanBakuWorkspace() {
   const detailPemakaian = activeDetail?.riwayat_pemakaian ?? [];
 
   const detailPenyesuaian = (activeDetail?.riwayat_penyesuaian ?? []).map(
-    (s) => ({ ...s, nama_pencatat: namaPengguna(s.dicatat_oleh) }),
+    (s) => ({
+      ...s,
+      nama_pencatat: s.nama_pencatat ?? resolveUserName(s.dicatat_oleh),
+    }),
   );
 
   const handleSaveStokMasuk = async (payload: {
@@ -222,7 +260,7 @@ export function BahanBakuWorkspace() {
     );
 
     try {
-      await createBahanMasukApi(payload, currentUser);
+      await createBahanMasukApi(payload);
       await refreshFromApi();
       setModal(null);
       setFeedback(
@@ -246,7 +284,7 @@ export function BahanBakuWorkspace() {
     );
 
     try {
-      await createPenyesuaianBahanApi(payload, currentUser);
+      await createPenyesuaianBahanApi(payload);
       await refreshFromApi();
       setModal(null);
       setFeedback(
@@ -265,18 +303,14 @@ export function BahanBakuWorkspace() {
   ): Promise<string | null> => {
     try {
       if (isEdit) {
-        await updateMasterBahanApi(
-          item.kode_bahan,
-          {
-            nama_bahan: item.nama_bahan,
-            satuan: item.satuan,
-            stok_minimum: item.stok_minimum,
-          },
-          currentUser,
-        );
+        await updateMasterBahanApi(item.kode_bahan, {
+          nama_bahan: item.nama_bahan,
+          satuan: item.satuan,
+          stok_minimum: item.stok_minimum,
+        });
         setFeedback(`Master bahan ${item.nama_bahan} berhasil diperbarui.`);
       } else {
-        await createMasterBahanApi(item, currentUser);
+        await createMasterBahanApi(item);
         setFeedback(`Master bahan ${item.nama_bahan} berhasil ditambahkan.`);
       }
       await refreshFromApi();
@@ -295,7 +329,7 @@ export function BahanBakuWorkspace() {
     // Server bisa mengganti kode kalau nomornya pernah dipakai bahan yang sudah dihapus
     let kodeTersimpan = item.kode_bahan;
     try {
-      kodeTersimpan = (await createMasterBahanApi(item, currentUser)).kode_bahan;
+      kodeTersimpan = (await createMasterBahanApi(item)).kode_bahan;
     } catch (err) {
       return err instanceof ApiHttpError ? err.message : 'Gagal terhubung ke server API.';
     }
@@ -303,16 +337,13 @@ export function BahanBakuWorkspace() {
     let pesan = `${item.nama_bahan} sudah ditambahkan.`;
     if (jumlahAwal > 0) {
       try {
-        await createBahanMasukApi(
-          {
-            tanggal: REFERENCE_DATE,
-            kode_bahan: kodeTersimpan,
-            jumlah: jumlahAwal,
-            sumber: 'Stok awal',
-            tgl_kedaluwarsa: kedaluwarsa || undefined,
-          },
-          currentUser,
-        );
+        await createBahanMasukApi({
+          tanggal: REFERENCE_DATE,
+          kode_bahan: kodeTersimpan,
+          jumlah: jumlahAwal,
+          sumber: 'Stok awal',
+          tgl_kedaluwarsa: kedaluwarsa || undefined,
+        });
       } catch {
         pesan = `${item.nama_bahan} sudah ditambahkan, tapi stok awal gagal. Catat lewat + Stok Masuk.`;
       }
@@ -327,7 +358,7 @@ export function BahanBakuWorkspace() {
     kodeBahan: string,
   ): Promise<string | null> => {
     try {
-      await deleteMasterBahanApi(kodeBahan, currentUser);
+      await deleteMasterBahanApi(kodeBahan);
       await refreshFromApi();
       setModal(null);
       setFeedback(`Master bahan ${kodeBahan} berhasil dihapus.`);
@@ -339,23 +370,75 @@ export function BahanBakuWorkspace() {
   };
 
   const tombolPutih =
-    'px-4 py-2 rounded-xl text-base font-semibold shadow-sm transition-colors bg-white border border-[#E1E8E4] text-[#172B27] hover:bg-[#F5F7F5]';
+    'min-h-[44px] inline-flex items-center justify-center whitespace-nowrap px-4 py-2 rounded-xl text-base font-semibold shadow-sm transition-colors bg-white border border-[#E1E8E4] text-[#172B27] hover:bg-[#F5F7F5]';
   const tombolHijau =
-    'px-4 py-2 rounded-xl text-base font-semibold shadow-sm transition-colors bg-[#075B46] text-white hover:bg-[#07966D]';
+    'min-h-[44px] inline-flex items-center justify-center whitespace-nowrap px-4 py-2 rounded-xl text-base font-semibold shadow-sm transition-colors bg-[#075B46] text-white hover:bg-[#07966D]';
 
   return (
     <AppShell modeBadge={apiMode ?? undefined}>
       <div className="flex flex-col gap-6">
-        <h1 className="text-3xl font-bold tracking-tight text-[#172B27]">
-          Bahan Baku
-        </h1>
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <h1 className="text-3xl font-bold tracking-tight text-[#172B27]">
+            Bahan Baku
+          </h1>
+          <div
+            className={
+              allowManageMaster
+                ? 'grid grid-cols-2 gap-2 sm:flex sm:items-center'
+                : 'flex items-center'
+            }
+          >
+            <button
+              type="button"
+              onClick={() => setModal({ type: 'riwayat' })}
+              className={`${tombolPutih} w-full sm:w-auto`}
+            >
+              Riwayat
+            </button>
+            {allowManageMaster && (
+              <button
+                type="button"
+                onClick={() => setModal({ type: 'master' })}
+                className={`${tombolHijau} w-full sm:w-auto`}
+              >
+                + Bahan Baru
+              </button>
+            )}
+          </div>
+        </div>
 
         {apiError && (
           <div
             role="alert"
-            className="rounded-xl border border-[#BA1A1A]/30 bg-[#FFDAD6] px-4 py-3 text-base text-[#93000A]"
+            className="rounded-xl border border-[#BA1A1A]/30 bg-[#FFDAD6] px-4 py-4 text-base text-[#93000A]"
           >
-            {apiError}
+            <p className="font-semibold">Gagal memuat data bahan baku</p>
+            <p className="mt-1 text-sm">{apiError}</p>
+            <button
+              type="button"
+              onClick={() => void refreshFromApi()}
+              className="mt-3 inline-flex min-h-[40px] items-center rounded-xl border border-[#BA1A1A]/40 bg-white px-4 text-sm font-semibold text-[#93000A] hover:bg-red-50"
+            >
+              Coba lagi
+            </button>
+          </div>
+        )}
+
+        {logsError && !apiError && (
+          <div
+            role="alert"
+            className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900"
+          >
+            Riwayat aktivitas gagal dimuat: {logsError}
+          </div>
+        )}
+
+        {detailError && !apiError && (
+          <div
+            role="alert"
+            className="rounded-xl border border-[#BA1A1A]/30 bg-[#FFDAD6] px-4 py-3 text-sm text-[#93000A]"
+          >
+            {detailError}
           </div>
         )}
 
@@ -379,40 +462,26 @@ export function BahanBakuWorkspace() {
           </div>
         )}
 
-        <BahanBakuTable
-          rows={summaryRows}
-          canAddStock={allowAddStock}
-          canAdjust={allowAdjust}
-          actions={
-            <>
-              <button
-                type="button"
-                onClick={() => setModal({ type: 'riwayat' })}
-                className={tombolPutih}
-              >
-                Riwayat
-              </button>
-               {allowManageMaster && (
-                <button
-                  type="button"
-                  onClick={() => setModal({ type: 'master' })}
-                  className={tombolHijau}
-                >
-                  + Bahan Baru
-                </button>
-              )}
-            </>
-          }
-          onOpenStokMasuk={(kodeBahan) =>
-            setModal({ type: 'stok-masuk', kodeBahan })
-          }
-          onOpenHitungUlang={(kodeBahan) =>
-            setModal({ type: 'penyesuaian', kodeBahan })
-          }
-          onOpenDetail={(kodeBahan) =>
-            setModal({ type: 'detail', kodeBahan })
-          }
-        />
+        {loading && summaryRows.length === 0 ? (
+          <div className="rounded-2xl border border-[#E1E8E4] bg-white px-6 py-12 text-center text-base text-[#556B65]">
+            Memuat data bahan baku...
+          </div>
+        ) : !apiError || summaryRows.length > 0 ? (
+          <BahanBakuTable
+            rows={summaryRows}
+            canAddStock={allowAddStock}
+            canAdjust={allowAdjust}
+            onOpenStokMasuk={(kodeBahan) =>
+              setModal({ type: 'stok-masuk', kodeBahan })
+            }
+            onOpenHitungUlang={(kodeBahan) =>
+              setModal({ type: 'penyesuaian', kodeBahan })
+            }
+            onOpenDetail={(kodeBahan) =>
+              setModal({ type: 'detail', kodeBahan })
+            }
+          />
+        ) : null}
       </div>
 
       {/* Modal Kode 2: Catat Stok Masuk */}
