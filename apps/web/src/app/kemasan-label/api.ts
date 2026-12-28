@@ -1,4 +1,5 @@
 import { apiFetch } from '@/lib/api-client';
+import { getTodayJakartaIso } from '@/lib/utils';
 
 // Semua komunikasi ke backend untuk halaman Kemasan & Label ada di sini.
 const BASE_URL = '/api/kemasan-label';
@@ -31,5 +32,5 @@ export async function hapusData(path: string): Promise<void> {
 }
 
 export function hariIni() {
-  return new Date().toLocaleDateString('en-CA');
+  return getTodayJakartaIso();
 }

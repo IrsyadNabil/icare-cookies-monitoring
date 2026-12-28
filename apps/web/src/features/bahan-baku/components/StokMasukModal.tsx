@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Calendar, X } from 'lucide-react';
+import { X } from 'lucide-react';
 import { parseLocaleNumber, REFERENCE_DATE } from '../rules';
 import type { MasterBahan } from '../types';
 

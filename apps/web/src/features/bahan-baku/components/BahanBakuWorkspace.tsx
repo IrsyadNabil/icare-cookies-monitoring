@@ -9,9 +9,7 @@ import {
   createBahanMasukApi,
   createMasterBahanApi,
   createPenyesuaianBahanApi,
-  deleteBahanMasukApi,
   deleteMasterBahanApi,
-  deletePenyesuaianBahanApi,
   fetchBahanBakuDetail,
   fetchBahanBakuLogs,
   fetchBahanBakuMonitoring,
@@ -27,7 +25,6 @@ import {
   REFERENCE_DATE,
 } from '../rules';
 import type {
-  BahanNotification,
   BahanSummaryRow,
   LogAktivitas,
   MasterBahan,
@@ -86,7 +83,6 @@ export function BahanBakuWorkspace() {
   const [logsError, setLogsError] = useState<string | null>(null);
   const [detailError, setDetailError] = useState<string | null>(null);
   const [summaryRows, setSummaryRows] = useState<BahanSummaryRow[]>([]);
-  const [notifications, setNotifications] = useState<BahanNotification[]>([]);
   const [logs, setLogs] = useState<LogAktivitas[]>([]);
   const [apiDetail, setApiDetail] = useState<ApiBahanDetailResponse | null>(
     null,
@@ -120,7 +116,6 @@ export function BahanBakuWorkspace() {
       const mon = monResult.value;
       setApiMode(mon.mode);
       setSummaryRows(mon.items.map((item) => ({ ...item, fefo_lots: [] })));
-      setNotifications(mon.notifications);
 
       if (logsResult.status === 'fulfilled') {
         setLogs(
@@ -154,7 +149,6 @@ export function BahanBakuWorkspace() {
           : 'Tidak dapat mengambil data bahan baku dari server API.',
       );
       setSummaryRows([]);
-      setNotifications([]);
       setLogs([]);
     } finally {
       setLoading(false);
@@ -347,36 +341,6 @@ export function BahanBakuWorkspace() {
       await refreshFromApi();
       setModal(null);
       setFeedback(`Master bahan ${kodeBahan} berhasil dihapus.`);
-      return null;
-    } catch (err) {
-      if (err instanceof ApiHttpError) return err.message;
-      return 'Gagal terhubung ke server API.';
-    }
-  };
-
-  const handleDeleteBahanMasuk = async (
-    id: number,
-  ): Promise<string | null> => {
-    try {
-      await deleteBahanMasukApi(id);
-      await refreshFromApi();
-      setModal(null);
-      setFeedback(`Catatan bahan masuk #${id} berhasil dihapus.`);
-      return null;
-    } catch (err) {
-      if (err instanceof ApiHttpError) return err.message;
-      return 'Gagal terhubung ke server API.';
-    }
-  };
-
-  const handleDeletePenyesuaianBahan = async (
-    id: number,
-  ): Promise<string | null> => {
-    try {
-      await deletePenyesuaianBahanApi(id);
-      await refreshFromApi();
-      setModal(null);
-      setFeedback(`Penyesuaian stok #${id} berhasil dihapus.`);
       return null;
     } catch (err) {
       if (err instanceof ApiHttpError) return err.message;

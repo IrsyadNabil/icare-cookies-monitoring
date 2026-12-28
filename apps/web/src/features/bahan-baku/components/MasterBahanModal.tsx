@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import { parseLocaleNumber } from '../rules';
 import type { MasterBahan } from '../types';
@@ -23,6 +23,9 @@ export function MasterBahanModal({ open, masterBahan, onClose, onSaveBaru }: Mas
   const [error, setError] = useState('');
   const [proses, setProses] = useState(false);
 
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+
   useEffect(() => {
     if (!open) return;
     setNama('');
@@ -32,11 +35,11 @@ export function MasterBahanModal({ open, masterBahan, onClose, onSaveBaru }: Mas
     setMinimum('1');
     setError('');
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape') onCloseRef.current();
     };
     document.addEventListener('keydown', onKeyDown);
     return () => document.removeEventListener('keydown', onKeyDown);
-  }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [open]);
 
   if (!open) return null;
 

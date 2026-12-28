@@ -33,8 +33,6 @@ interface Props {
   role: string;
   onClose: () => void;
   onChanged: (pesan: string) => void;
-  canDeleteRecords: boolean;
-  onDeleteRecord: (recordType: 'masuk' | 'penyesuaian', id: number) => Promise<string | null>;
 }
 
 // Jendela detail satu barang: data, ubah, riwayat stok, dan hapus
@@ -43,8 +41,6 @@ export default function Riwayat({
   role,
   onClose,
   onChanged,
-  canDeleteRecords,
-  onDeleteRecord,
 }: Props) {
   const bolehKelola = role === 'ADMIN';
   const [edit, setEdit] = useState(false);
