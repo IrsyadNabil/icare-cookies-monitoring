@@ -349,16 +349,42 @@ export function BahanBakuWorkspace() {
   };
 
   const tombolPutih =
-    'px-4 py-2 rounded-xl text-base font-semibold shadow-sm transition-colors bg-white border border-[#E1E8E4] text-[#172B27] hover:bg-[#F5F7F5]';
+    'min-h-[44px] inline-flex items-center justify-center whitespace-nowrap px-4 py-2 rounded-xl text-base font-semibold shadow-sm transition-colors bg-white border border-[#E1E8E4] text-[#172B27] hover:bg-[#F5F7F5]';
   const tombolHijau =
-    'px-4 py-2 rounded-xl text-base font-semibold shadow-sm transition-colors bg-[#075B46] text-white hover:bg-[#07966D]';
+    'min-h-[44px] inline-flex items-center justify-center whitespace-nowrap px-4 py-2 rounded-xl text-base font-semibold shadow-sm transition-colors bg-[#075B46] text-white hover:bg-[#07966D]';
 
   return (
     <AppShell modeBadge={apiMode ?? undefined}>
       <div className="flex flex-col gap-6">
-        <h1 className="text-3xl font-bold tracking-tight text-[#172B27]">
-          Bahan Baku
-        </h1>
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <h1 className="text-3xl font-bold tracking-tight text-[#172B27]">
+            Bahan Baku
+          </h1>
+          <div
+            className={
+              allowManageMaster
+                ? 'grid grid-cols-2 gap-2 sm:flex sm:items-center'
+                : 'flex items-center'
+            }
+          >
+            <button
+              type="button"
+              onClick={() => setModal({ type: 'riwayat' })}
+              className={`${tombolPutih} w-full sm:w-auto`}
+            >
+              Riwayat
+            </button>
+            {allowManageMaster && (
+              <button
+                type="button"
+                onClick={() => setModal({ type: 'master' })}
+                className={`${tombolHijau} w-full sm:w-auto`}
+              >
+                + Bahan Baru
+              </button>
+            )}
+          </div>
+        </div>
 
         {apiError && (
           <div
@@ -393,26 +419,6 @@ export function BahanBakuWorkspace() {
           rows={summaryRows}
           canAddStock={allowAddStock}
           canAdjust={allowAdjust}
-          actions={
-            <>
-              <button
-                type="button"
-                onClick={() => setModal({ type: 'riwayat' })}
-                className={tombolPutih}
-              >
-                Riwayat
-              </button>
-               {allowManageMaster && (
-                <button
-                  type="button"
-                  onClick={() => setModal({ type: 'master' })}
-                  className={tombolHijau}
-                >
-                  + Bahan Baru
-                </button>
-              )}
-            </>
-          }
           onOpenStokMasuk={(kodeBahan) =>
             setModal({ type: 'stok-masuk', kodeBahan })
           }
