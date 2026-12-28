@@ -253,6 +253,24 @@ describe('BatchesService', () => {
     ).rejects.toThrow(BadRequestException);
   });
 
+  it('checks total_keluar inside a serializable transaction on updateHasil', async () => {
+    prismaMock.batchProduksi.findUnique.mockResolvedValue({
+      kode_batch: 'CKJ-261015-01',
+      jumlah_diproduksi: 100,
+      jumlah_reject: 0,
+      deleted_at: null,
+      keluar: [{ jumlah: 80 }],
+    });
+
+    await expect(
+      service.updateHasil('CKJ-261015-01', { jumlah_diproduksi: 79 }),
+    ).rejects.toThrow(BadRequestException);
+    expect(prismaMock.$transaction).toHaveBeenCalledWith(expect.any(Function), {
+      isolationLevel: 'Serializable',
+    });
+    expect(prismaMock.batchProduksi.update).not.toHaveBeenCalled();
+  });
+
   it('computes total_keluar and sisa_stok in findAll', async () => {
     prismaMock.batchProduksi.findMany.mockResolvedValue([
       {

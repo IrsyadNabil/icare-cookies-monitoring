@@ -2,6 +2,7 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import { DemoStore } from '../common/demo-store';
 import { calculateBatchStatus, sortBatchesFefo, validateNonNegativeStock } from '../common/stock-rules';
 import { PrismaService } from '../prisma/prisma.service';
+import { ulangiJikaBentrok } from '../common/ulangi-jika-bentrok';
 
 export const TUJUAN = ['penjualan', 'sampel', 'hibah', 'rusak'] as const;
 export interface CreateOutflowDto {
@@ -90,7 +91,7 @@ export class OutflowsService {
     }
 
     // Cek sisa dan simpan dalam satu transaksi serializable agar dua input bersamaan tidak membuat stok negatif.
-    return this.prisma.$transaction(
+    return ulangiJikaBentrok(() => this.prisma.$transaction(
       async (tx) => {
         const batch = await tx.batchProduksi.findUnique({
           where: { kode_batch: dto.kode_batch },
@@ -107,6 +108,6 @@ export class OutflowsService {
         return { ...row, tanggal: dto.tanggal };
       },
       { isolationLevel: 'Serializable' },
-    );
+    ));
   }
 }
