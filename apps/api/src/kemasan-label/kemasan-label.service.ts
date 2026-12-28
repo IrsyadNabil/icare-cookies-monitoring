@@ -421,20 +421,23 @@ export class KemasanLabelService {
       throw new BadRequestException('Alasan penyesuaian wajib diisi (Aturan R-10).');
     }
 
-    const summary = await this.getStockSummary();
-    const current = summary.find((item) => item.jenis === dto.jenis && item.kode === dto.kode);
-    if (!current) {
-      throw new NotFoundException(`Item ${dto.jenis} ${dto.kode} tidak ditemukan.`);
-    }
-    if (current.sisa + selisih < 0) {
-      throw new BadRequestException('Ditolak (R-02): Sisa stok tidak boleh negatif.');
-    }
-
     const tanggal = dto.tanggal ? new Date(dto.tanggal) : new Date();
     const dicatatOleh = user.id;
 
-    return this.prisma.$transaction(async (tx) => {
-      const adj = await tx.penyesuaianStok.create({
+    return this.prisma.$transaction(
+      async (tx) => {
+        const summary = await this.getStockSummary();
+        const current = summary.find(
+          (item) => item.jenis === dto.jenis && item.kode === dto.kode,
+        );
+        if (!current) {
+          throw new NotFoundException(`Item ${dto.jenis} ${dto.kode} tidak ditemukan.`);
+        }
+        if (current.sisa + selisih < 0) {
+          throw new BadRequestException('Ditolak (R-02): Sisa stok tidak boleh negatif.');
+        }
+
+        const adj = await tx.penyesuaianStok.create({
         data: {
           tanggal,
           jenis_item: dto.jenis,
@@ -462,7 +465,9 @@ export class KemasanLabelService {
       });
 
       return adj;
-    });
+    },
+    { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+    );
   }
 
   async deleteReceipt(

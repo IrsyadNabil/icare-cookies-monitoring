@@ -200,14 +200,11 @@ export class BatchesService {
       );
     }
 
-    const kodeBatch =
-      input.kode_batch ?? (await this.generateNextKodeBatch(tanggalProduksi));
-
-    const existing = await this.prisma.batchProduksi.findUnique({
-      where: { kode_batch: kodeBatch },
-    });
-    if (existing) {
-      throw new ConflictException(`Kode batch ${kodeBatch} sudah ada`);
+    const jumlahReject = input.jumlah_reject ?? 0;
+    if (jumlahReject > input.jumlah_diproduksi) {
+      throw new BadRequestException(
+        'Jumlah reject tidak boleh melebihi jumlah diproduksi.',
+      );
     }
 
     const tanggalExpired = calculateExpiredDate(
@@ -216,18 +213,29 @@ export class BatchesService {
     );
     const status = calculateBatchStatus(input.jumlah_diproduksi, tanggalExpired);
 
-    // Serializable: dua orang yang menyimpan bersamaan tidak bisa membuat stok minus
-    const created = await this.prisma.$transaction(async (tx) => {
-      // Tolak pemakaian material yang akan membuat stok negatif.
-      await this.cekStokMaterial(tx, input.material ?? []);
+    // Serializable: mencegah konflik kode_batch & stok minus saat input bersamaan
+    const created = await this.prisma.$transaction(
+      async (tx) => {
+        const kodeBatch =
+          input.kode_batch ?? (await this.generateNextKodeBatch(tanggalProduksi));
 
-      return tx.batchProduksi.create({
-        data: {
-          kode_batch: kodeBatch,
-          tanggal_produksi: tanggalProduksi,
-          kode_produk: input.kode_produk,
-          jumlah_diproduksi: input.jumlah_diproduksi,
-          jumlah_reject: input.jumlah_reject ?? 0,
+        const existing = await tx.batchProduksi.findUnique({
+          where: { kode_batch: kodeBatch },
+        });
+        if (existing) {
+          throw new ConflictException(`Kode batch ${kodeBatch} sudah ada`);
+        }
+
+        // Tolak pemakaian material yang akan membuat stok negatif.
+        await this.cekStokMaterial(tx, input.material ?? []);
+
+        return tx.batchProduksi.create({
+          data: {
+            kode_batch: kodeBatch,
+            tanggal_produksi: tanggalProduksi,
+            kode_produk: input.kode_produk,
+            jumlah_diproduksi: input.jumlah_diproduksi,
+            jumlah_reject: jumlahReject,
           tanggal_expired: tanggalExpired,
           status,
           pelaksana: input.pelaksana,
