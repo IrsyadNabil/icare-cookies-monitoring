@@ -385,3 +385,21 @@ describe('BatchesService', () => {
     expect(result.material).toHaveLength(1);
   });
 });
+
+describe('BatchesService.previewKodeBatch', () => {
+  const buat = (kode: string[]) => {
+    const findMany = jest.fn().mockResolvedValue(kode.map((kode_batch) => ({ kode_batch })));
+    return new BatchesService({ batchProduksi: { findMany } } as unknown as PrismaService);
+  };
+
+  it('melanjutkan dari nomor terbesar, termasuk setelah 99', async () => {
+    const service = buat(['CKJ-261228-99', 'CKJ-261228-100']);
+    await expect(service.previewKodeBatch('2026-12-28')).resolves.toEqual({
+      kode_batch: 'CKJ-261228-101',
+    });
+  });
+
+  it('menolak tanggal yang tidak valid', async () => {
+    await expect(buat([]).previewKodeBatch('2026-02-31')).rejects.toThrow('YYYY-MM-DD');
+  });
+});
