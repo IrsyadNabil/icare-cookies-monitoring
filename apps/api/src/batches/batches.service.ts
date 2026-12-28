@@ -326,81 +326,94 @@ export class BatchesService {
     }
 
     const input: UpdateBatchResultInput = parsed.data;
-    const existing = await this.prisma.batchProduksi.findUnique({
-      where: { kode_batch: kodeBatch },
-      include: {
-        keluar: {
-          where: { deleted_at: null },
-          select: { jumlah: true },
+    // Total keluar dibaca di dalam transaksi serializable agar input produk keluar
+    // yang bersamaan tidak membuat stok negatif.
+    const updated = await ulangiJikaBentrok(() =>
+      this.prisma.$transaction(
+        async (tx) => {
+          const existing = await tx.batchProduksi.findUnique({
+            where: { kode_batch: kodeBatch },
+            include: {
+              keluar: {
+                where: { deleted_at: null },
+                select: { jumlah: true },
+              },
+            },
+          });
+
+          if (!existing || existing.deleted_at) {
+            throw new NotFoundException(`Batch ${kodeBatch} tidak ditemukan`);
+          }
+
+          const totalKeluar = existing.keluar.reduce(
+            (sum, item) => sum + item.jumlah,
+            0,
+          );
+          const nextJumlahDiproduksi =
+            input.jumlah_diproduksi ?? existing.jumlah_diproduksi;
+
+          if (nextJumlahDiproduksi < totalKeluar) {
+            throw new BadRequestException(
+              `Jumlah diproduksi (${nextJumlahDiproduksi}) tidak boleh kurang dari total keluar (${totalKeluar})`,
+            );
+          }
+
+          if (
+            (input.jumlah_reject ?? existing.jumlah_reject) >
+            nextJumlahDiproduksi
+          ) {
+            throw new BadRequestException(
+              'Jumlah reject tidak boleh melebihi jumlah diproduksi.',
+            );
+          }
+
+          const sisaStok = nextJumlahDiproduksi - totalKeluar;
+          const nextStatus = calculateBatchStatus(
+            sisaStok,
+            existing.tanggal_expired,
+          );
+
+          const row = await tx.batchProduksi.update({
+            where: { kode_batch: kodeBatch },
+            data: {
+              jumlah_diproduksi: nextJumlahDiproduksi,
+              jumlah_reject: input.jumlah_reject ?? existing.jumlah_reject,
+              catatan:
+                input.catatan !== undefined ? input.catatan : existing.catatan,
+              status: nextStatus,
+            },
+            include: {
+              produk: true,
+              material: { where: { deleted_at: null } },
+              keluar: {
+                where: { deleted_at: null },
+                select: { jumlah: true },
+              },
+            },
+          });
+          await tx.logAktivitas.create({
+            data: {
+              pengguna: userId,
+              aksi: 'UBAH_HASIL_BATCH',
+              data_lama: {
+                kode_batch: existing.kode_batch,
+                jumlah_diproduksi: existing.jumlah_diproduksi,
+                jumlah_reject: existing.jumlah_reject,
+                catatan: existing.catatan,
+              },
+              data_baru: {
+                kode_batch: row.kode_batch,
+                jumlah_diproduksi: row.jumlah_diproduksi,
+                jumlah_reject: row.jumlah_reject,
+                catatan: row.catatan,
+              },
+            },
+          });
+          return row;
         },
-      },
-    });
-
-    if (!existing || existing.deleted_at) {
-      throw new NotFoundException(`Batch ${kodeBatch} tidak ditemukan`);
-    }
-
-    const totalKeluar = existing.keluar.reduce(
-      (sum, item) => sum + item.jumlah,
-      0,
+        { isolationLevel: 'Serializable' },
+      ),
     );
-    const nextJumlahDiproduksi =
-      input.jumlah_diproduksi ?? existing.jumlah_diproduksi;
-
-    if (nextJumlahDiproduksi < totalKeluar) {
-      throw new BadRequestException(
-        `Jumlah diproduksi (${nextJumlahDiproduksi}) tidak boleh kurang dari total keluar (${totalKeluar})`,
-      );
-    }
-
-    if ((input.jumlah_reject ?? existing.jumlah_reject) > nextJumlahDiproduksi) {
-      throw new BadRequestException(
-        'Jumlah reject tidak boleh melebihi jumlah diproduksi.',
-      );
-    }
-
-    const sisaStok = nextJumlahDiproduksi - totalKeluar;
-    const nextStatus = calculateBatchStatus(sisaStok, existing.tanggal_expired);
-
-    const updated = await this.prisma.$transaction(async (tx) => {
-      const row = await tx.batchProduksi.update({
-        where: { kode_batch: kodeBatch },
-        data: {
-          jumlah_diproduksi: nextJumlahDiproduksi,
-          jumlah_reject: input.jumlah_reject ?? existing.jumlah_reject,
-          catatan:
-            input.catatan !== undefined ? input.catatan : existing.catatan,
-          status: nextStatus,
-        },
-        include: {
-          produk: true,
-          material: { where: { deleted_at: null } },
-          keluar: {
-            where: { deleted_at: null },
-            select: { jumlah: true },
-          },
-        },
-      });
-      await tx.logAktivitas.create({
-        data: {
-          pengguna: userId,
-          aksi: 'UBAH_HASIL_BATCH',
-          data_lama: {
-            kode_batch: existing.kode_batch,
-            jumlah_diproduksi: existing.jumlah_diproduksi,
-            jumlah_reject: existing.jumlah_reject,
-            catatan: existing.catatan,
-          },
-          data_baru: {
-            kode_batch: row.kode_batch,
-            jumlah_diproduksi: row.jumlah_diproduksi,
-            jumlah_reject: row.jumlah_reject,
-            catatan: row.catatan,
-          },
-        },
-      });
-      return row;
-    });
 
     return this.enrichBatch(updated);
   }
