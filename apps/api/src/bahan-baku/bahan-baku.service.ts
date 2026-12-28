@@ -27,6 +27,7 @@ import type {
   UpdateMasterBahanDto,
   UserRole,
 } from './bahan-baku.dto';
+import { ulangiJikaBentrok } from '../common/ulangi-jika-bentrok';
 
 const DEFAULT_EXPIRY_WARNING_DAYS = 10;
 
@@ -1238,7 +1239,32 @@ export class BahanBakuService {
       };
     }
 
-    const created = await this.prisma.$transaction(async (tx) => {
+    let sisaBaru = 0;
+    const created = await ulangiJikaBentrok(() => this.prisma.$transaction(async (tx) => {
+      const masuk = await tx.bahanMasuk.aggregate({
+        where: { kode_bahan: kode, deleted_at: null },
+        _sum: { jumlah: true },
+      });
+      const pakai = await tx.pemakaianMaterialBatch.aggregate({
+        where: { jenis: JenisMaterial.bahan, kode_material: kode, deleted_at: null },
+        _sum: { jumlah_terpakai: true, jumlah_rusak: true },
+      });
+      const koreksi = await tx.penyesuaianStok.aggregate({
+        where: { jenis_item: JenisMaterial.bahan, kode_item: kode, deleted_at: null },
+        _sum: { selisih: true },
+      });
+      const sisa = calculateStockBalance({
+        totalMasuk: Number(masuk._sum.jumlah ?? 0),
+        totalTerpakai: Number(pakai._sum.jumlah_terpakai ?? 0),
+        totalRusak: Number(pakai._sum.jumlah_rusak ?? 0),
+        totalPenyesuaian: Number(koreksi._sum.selisih ?? 0),
+      });
+      const cek = validateNonNegativeStock(sisa, roundedSelisih);
+      if (!cek.valid) {
+        throw new BadRequestException(cek.message);
+      }
+      sisaBaru = cek.nextBalance;
+
       const row = await tx.penyesuaianStok.create({
         data: {
           tanggal: new Date(tanggalStr),
@@ -1253,17 +1279,12 @@ export class BahanBakuService {
         data: {
           pengguna: dicatatOleh,
           aksi: 'PENYESUAIAN_STOK',
-          data_lama: { kode_item: kode, sisa: currentItem.sisa },
-          data_baru: {
-            kode_item: kode,
-            selisih: roundedSelisih,
-            sisa: check.nextBalance,
-            alasan,
-          },
+          data_lama: { kode_item: kode, sisa },
+          data_baru: { kode_item: kode, selisih: roundedSelisih, sisa: sisaBaru, alasan },
         },
       });
       return row;
-    });
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable }));
 
     return {
       id: created.id,
@@ -1275,7 +1296,7 @@ export class BahanBakuService {
       selisih: Number(created.selisih),
       alasan: created.alasan,
       dicatat_oleh: created.dicatat_oleh,
-      sisa_baru: check.nextBalance,
+      sisa_baru: sisaBaru,
     };
   }
 
