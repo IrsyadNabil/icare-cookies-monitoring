@@ -16,6 +16,7 @@ import {
   Package,
   Search,
   Tags,
+  Users,
   Wrench,
   X,
   type LucideIcon,
@@ -89,6 +90,13 @@ const NAV_ITEMS: NavItem[] = [
     mobileLabel: 'Laporan',
     icon: FileBarChart2,
     roles: REPORT_ROLES,
+  },
+  {
+    href: '/akun',
+    label: 'Kelola Akun',
+    mobileLabel: 'Akun',
+    icon: Users,
+    roles: ['ADMIN'],
   },
 ];
 

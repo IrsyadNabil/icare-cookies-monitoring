@@ -9,6 +9,8 @@ export interface DemoPengguna {
   password_hash: string;
   peran: PeranType;
   status_aktif: boolean;
+  deleted_at?: string | null;
+  deleted_by?: number | null;
 }
 
 export interface DemoLogAktivitas {

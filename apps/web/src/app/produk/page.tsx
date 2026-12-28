@@ -3,6 +3,7 @@
 import { FormEvent, Suspense, useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { AppShell } from '@/components/AppShell';
+import { ConfirmDeleteDialog } from '@/components/ConfirmDeleteDialog';
 import { ProdukKeluarSection } from '@/components/ProdukKeluarSection';
 import { fetchBatches } from '@/lib/batches';
 import {
@@ -29,6 +30,9 @@ function ProdukPageContent() {
   const [masaSimpan, setMasaSimpan] = useState('30');
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<MasterProduk | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   useEffect(() => {
     setProdukList(loadLocalProduk());
@@ -108,39 +112,45 @@ function ProdukPageContent() {
     resetForm();
   }
 
-  async function handleDelete(produk: MasterProduk) {
-    if (
-      !window.confirm(
-        `Hapus varian ${produk.kode_produk}? Penghapusan akan ditolak jika masih digunakan batch produksi.`,
-      )
-    ) {
-      return;
-    }
-
+  function handleDelete(produk: MasterProduk) {
+    setDeleteError(null);
     setError(null);
     setMessage(null);
+    setDeleteTarget(produk);
+  }
+
+  async function confirmDelete() {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    setDeleteError(null);
     try {
-      const batches = await fetchBatches({ kode_produk: produk.kode_produk });
+      const batches = await fetchBatches({
+        kode_produk: deleteTarget.kode_produk,
+      });
       if (batches.length > 0) {
-        setError(
-          `Produk ${produk.kode_produk} tidak dapat dihapus karena masih digunakan oleh ${batches.length} batch produksi.`,
+        setDeleteError(
+          `Produk ${deleteTarget.kode_produk} tidak dapat dihapus karena masih digunakan oleh ${batches.length} batch produksi.`,
         );
         return;
       }
 
       const updated = produkList.filter(
-        (item) => item.kode_produk !== produk.kode_produk,
+        (item) => item.kode_produk !== deleteTarget.kode_produk,
       );
       setProdukList(updated);
       saveLocalProduk(updated);
-      if (editingKode === produk.kode_produk) resetForm();
-      setMessage(`Produk ${produk.kode_produk} berhasil dihapus.`);
+      if (editingKode === deleteTarget.kode_produk) resetForm();
+      const deletedCode = deleteTarget.kode_produk;
+      setDeleteTarget(null);
+      setMessage(`Produk ${deletedCode} berhasil dihapus.`);
     } catch (err) {
-      setError(
+      setDeleteError(
         err instanceof Error
           ? err.message
           : 'Gagal memeriksa relasi batch sebelum menghapus produk.',
       );
+    } finally {
+      setDeleting(false);
     }
   }
 
@@ -346,6 +356,27 @@ function ProdukPageContent() {
       ) : (
         <ProdukKeluarSection />
       )}
+
+      <ConfirmDeleteDialog
+        open={Boolean(deleteTarget)}
+        title={
+          deleteTarget
+            ? `Hapus produk ${deleteTarget.nama_produk}?`
+            : 'Hapus produk?'
+        }
+        description={
+          deleteTarget
+            ? `Apakah Anda yakin ingin menghapus varian ${deleteTarget.kode_produk} (${deleteTarget.nama_produk})?`
+            : ''
+        }
+        loading={deleting}
+        error={deleteError}
+        onCancel={() => {
+          setDeleteTarget(null);
+          setDeleteError(null);
+        }}
+        onConfirm={() => void confirmDelete()}
+      />
     </div>
   );
 }

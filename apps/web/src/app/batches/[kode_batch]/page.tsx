@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useParams } from 'next/navigation';
 import { AppShell } from '@/components/AppShell';
+import { ConfirmDeleteDialog } from '@/components/ConfirmDeleteDialog';
 import { StatusBadge } from '@/components/StatusBadge';
 import {
   type BatchProduksi,
@@ -28,6 +29,8 @@ export default function BatchDetailPage() {
   const [catatan, setCatatan] = useState('');
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
   const [saveMessage, setSaveMessage] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
 
@@ -75,7 +78,7 @@ export default function BatchDetailPage() {
     }
   }
 
-  async function handleDeleteBatch() {
+  function handleDeleteBatch() {
     if (!batch) return;
     if ((batch.material?.length ?? 0) > 0 || (batch.keluar?.length ?? 0) > 0) {
       setSaveError(
@@ -83,17 +86,21 @@ export default function BatchDetailPage() {
       );
       return;
     }
-    if (!window.confirm(`Hapus batch ${batch.kode_batch}? Tindakan ini tidak dapat dibatalkan.`)) {
-      return;
-    }
+    setDeleteError(null);
+    setConfirmDeleteOpen(true);
+  }
 
+  async function confirmDeleteBatch() {
+    if (!batch) return;
     setDeleting(true);
+    setDeleteError(null);
     setSaveError(null);
     try {
       await deleteBatch(batch.kode_batch);
+      setConfirmDeleteOpen(false);
       router.push('/batches');
     } catch (err) {
-      setSaveError(
+      setDeleteError(
         err instanceof Error ? err.message : 'Gagal menghapus batch.',
       );
     } finally {
@@ -464,6 +471,23 @@ export default function BatchDetailPage() {
           </>
         )}
       </div>
+
+      <ConfirmDeleteDialog
+        open={confirmDeleteOpen}
+        title={batch ? `Hapus batch ${batch.kode_batch}?` : 'Hapus batch?'}
+        description={
+          batch
+            ? `Apakah Anda yakin ingin menghapus batch ${batch.kode_batch}? Riwayat penghapusan akan dicatat otomatis.`
+            : ''
+        }
+        loading={deleting}
+        error={deleteError}
+        onCancel={() => {
+          setConfirmDeleteOpen(false);
+          setDeleteError(null);
+        }}
+        onConfirm={() => void confirmDeleteBatch()}
+      />
     </AppShell>
   );
 }

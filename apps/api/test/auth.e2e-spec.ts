@@ -129,5 +129,55 @@ describe('Auth & RBAC (e2e)', () => {
 
     await agent.get('/reports/stok-expired').expect(200);
     await agent.post('/products').send({}).expect(403);
+    await agent.get('/users').expect(403);
+  });
+
+  it('Kelola Akun (/users) hanya bisa diakses ADMIN dan mendukung tambah, edit, soft delete + log', async () => {
+    const adminAgent = request.agent(app.getHttpServer());
+
+    await adminAgent
+      .post('/auth/login')
+      .send({ username: 'admin', password: 'admin123' })
+      .expect(200);
+
+    const createRes = await adminAgent
+      .post('/users')
+      .send({
+        nama: 'Rina Operator',
+        username: 'rina.op',
+        password: 'password123',
+        peran: 'OPERATOR',
+      })
+      .expect(201);
+
+    const created = createRes.body as {
+      id: number;
+      nama: string;
+      username: string;
+      peran: string;
+    };
+    expect(created.username).toBe('rina.op');
+    expect(created.peran).toBe('OPERATOR');
+
+    const updateRes = await adminAgent
+      .patch(`/users/${created.id}`)
+      .send({ nama: 'Rina Pengurus', peran: 'PENGURUS' })
+      .expect(200);
+    expect((updateRes.body as { peran: string }).peran).toBe('PENGURUS');
+
+    await adminAgent.delete(`/users/${created.id}`).expect(200);
+
+    // Akun yang sudah di-soft-delete tidak bisa login lagi
+    await request(app.getHttpServer())
+      .post('/auth/login')
+      .send({ username: 'rina.op', password: 'password123' })
+      .expect(401);
+
+    const logsRes = await adminAgent.get('/users/logs').expect(200);
+    const logs = logsRes.body as Array<{ aksi: string }>;
+    const actions = logs.map((l) => l.aksi);
+    expect(actions).toContain('TAMBAH_PENGGUNA');
+    expect(actions).toContain('UBAH_PENGGUNA');
+    expect(actions).toContain('HAPUS_PENGGUNA');
   });
 });

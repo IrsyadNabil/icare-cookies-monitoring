@@ -229,17 +229,17 @@ export class KemasanLabelService {
         const labelAksi = l.aksi.startsWith('UBAH_MASTER_')
           ? 'Edit master'
           : l.aksi.startsWith('HAPUS_MASTER_')
-            ? 'Hapus master (soft delete)'
+            ? 'Hapus master'
             : l.aksi.startsWith('HAPUS_STOK_MASUK_')
-              ? 'Hapus stok masuk (soft delete)'
-              : 'Hapus penyesuaian (soft delete)';
+              ? 'Hapus stok masuk'
+              : 'Hapus penyesuaian';
         const ket = l.aksi.startsWith('UBAH_MASTER_')
           ? `Data diperbarui${baru?.stok_minimum !== undefined ? ` (min ${baru.stok_minimum})` : ''}`
           : lama?.jumlah !== undefined
-            ? `Catatan masuk ${lama.jumlah} dinonaktifkan`
+            ? `Catatan masuk ${lama.jumlah} dihapus`
             : lama?.selisih !== undefined
-              ? `Catatan penyesuaian ${lama.selisih} dinonaktifkan`
-              : 'Data dinonaktifkan (soft delete)';
+              ? `Catatan penyesuaian ${lama.selisih} dihapus`
+              : 'Data dihapus';
         return {
           tanggal: l.waktu,
           jenis: labelAksi,

@@ -64,7 +64,7 @@ function keteranganLog(
         `jumlah ${formatNumberId(Number(dataLama.jumlah))}`,
       dataLama?.selisih !== undefined &&
         `selisih ${formatSignedNumberId(Number(dataLama.selisih))}`,
-      'dihapus (soft delete)',
+      'dihapus',
     ].filter(Boolean);
     return `${kode ? `${kode}: ` : ''}${rincian.join(', ')}`;
   }

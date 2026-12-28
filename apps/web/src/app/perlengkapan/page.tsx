@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Search, Trash2, X } from 'lucide-react';
 import { AppShell } from '@/components/AppShell';
+import { ConfirmDeleteDialog } from '@/components/ConfirmDeleteDialog';
 import { StatusBadge } from '@/components/StatusBadge';
 import {
   createMasterPerlengkapan,
@@ -37,7 +38,7 @@ function labelAksiPerlengkapan(aksi: string): string {
   const map: Record<string, string> = {
     TAMBAH_MASTER_PERLENGKAPAN: 'Tambah Master',
     UBAH_MASTER_PERLENGKAPAN: 'Edit Info',
-    HAPUS_MASTER_PERLENGKAPAN: 'Hapus (Soft Delete)',
+    HAPUS_MASTER_PERLENGKAPAN: 'Hapus',
     PERLENGKAPAN_MASUK: 'Barang Masuk',
     HAPUS_PERLENGKAPAN_MASUK: 'Hapus Barang Masuk',
     PENYESUAIAN_STOK_PERLENGKAPAN: 'Edit Stok',
@@ -85,7 +86,7 @@ function ringkasanLogPerlengkapan(log: PerlengkapanLogRow): string {
   }
 
   if (log.aksi === 'HAPUS_MASTER_PERLENGKAPAN') {
-    return `${prefix || 'Perlengkapan'} — dihapus (soft delete)`;
+    return `${prefix || 'Perlengkapan'} — dihapus`;
   }
 
   if (log.aksi === 'PERLENGKAPAN_MASUK') {
@@ -99,7 +100,7 @@ function ringkasanLogPerlengkapan(log: PerlengkapanLogRow): string {
   }
 
   if (log.aksi.startsWith('HAPUS_')) {
-    return `${prefix || 'Catatan'} — dihapus (soft delete)`;
+    return `${prefix || 'Catatan'} — dihapus`;
   }
 
   return prefix || 'Perubahan tercatat';
@@ -194,6 +195,10 @@ export default function PerlengkapanPage() {
   const [search, setSearch] = useState('');
   const [historyTab, setHistoryTab] = useState<HistoryTab>('masuk');
   const [modal, setModal] = useState<ActiveModal>(null);
+  const [deleteTarget, setDeleteTarget] =
+    useState<PerlengkapanMonitoringItem | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   const todayIso = new Date().toISOString().slice(0, 10);
   const [submitting, setSubmitting] = useState(false);
@@ -436,23 +441,28 @@ export default function PerlengkapanPage() {
     }
   };
 
-  const handleDeleteMaster = async (item: PerlengkapanMonitoringItem) => {
-    if (
-      !window.confirm(
-        `Hapus master ${item.kode_perlengkapan}? Penghapusan akan ditolak jika masih ada riwayat stok atau pemakaian.`,
-      )
-    ) {
-      return;
-    }
+  const handleDeleteMaster = (item: PerlengkapanMonitoringItem) => {
+    setDeleteError(null);
     setActionError(null);
+    setDeleteTarget(item);
+  };
+
+  const confirmDeleteMaster = async () => {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    setDeleteError(null);
     try {
-      await deleteMasterPerlengkapan(item.kode_perlengkapan);
-      setFeedback(`Master ${item.kode_perlengkapan} berhasil dihapus.`);
+      await deleteMasterPerlengkapan(deleteTarget.kode_perlengkapan);
+      const deletedName = deleteTarget.nama_perlengkapan;
+      setDeleteTarget(null);
+      setFeedback(`Perlengkapan ${deletedName} berhasil dihapus.`);
       await loadAll();
     } catch (err) {
-      setActionError(
-        err instanceof Error ? err.message : 'Gagal menghapus master perlengkapan.',
+      setDeleteError(
+        err instanceof Error ? err.message : 'Gagal menghapus perlengkapan.',
       );
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -1582,6 +1592,27 @@ export default function PerlengkapanPage() {
           </div>
         </div>
       )}
+
+      <ConfirmDeleteDialog
+        open={Boolean(deleteTarget)}
+        title={
+          deleteTarget
+            ? `Hapus ${deleteTarget.nama_perlengkapan}?`
+            : 'Hapus perlengkapan?'
+        }
+        description={
+          deleteTarget
+            ? `Apakah Anda yakin ingin menghapus ${deleteTarget.nama_perlengkapan} (${deleteTarget.kode_perlengkapan})? Riwayat transaksi yang pernah tercatat tetap tersimpan.`
+            : ''
+        }
+        loading={deleting}
+        error={deleteError}
+        onCancel={() => {
+          setDeleteTarget(null);
+          setDeleteError(null);
+        }}
+        onConfirm={() => void confirmDeleteMaster()}
+      />
     </AppShell>
   );
 }

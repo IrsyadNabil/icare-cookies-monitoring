@@ -506,30 +506,6 @@ export class PerlengkapanService {
         if (!existing || existing.deleted_at) {
           throw new NotFoundException(`Perlengkapan ${kode} tidak ditemukan.`);
         }
-        const [masuk, pemakaian, penyesuaian] = await Promise.all([
-          tx.perlengkapanMasuk.count({
-            where: { kode_perlengkapan: kode, deleted_at: null },
-          }),
-          tx.pemakaianMaterialBatch.count({
-            where: {
-              jenis: JenisMaterial.perlengkapan,
-              kode_material: kode,
-              deleted_at: null,
-            },
-          }),
-          tx.penyesuaianStok.count({
-            where: {
-              jenis_item: JenisMaterial.perlengkapan,
-              kode_item: kode,
-              deleted_at: null,
-            },
-          }),
-        ]);
-        if (masuk + pemakaian + penyesuaian > 0) {
-          throw new ConflictException(
-            `Perlengkapan ${kode} tidak dapat dihapus karena masih memiliki riwayat stok atau pemakaian.`,
-          );
-        }
         const deletedAt = new Date();
         await tx.masterPerlengkapan.update({
           where: { kode_perlengkapan: kode },
