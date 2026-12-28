@@ -15,6 +15,17 @@ export const STATUS_BATCH = [
 ] as const;
 
 /**
+ * Skema item template pemakaian material per 1 pcs kemasan produk.
+ */
+export const templateMaterialItemSchema = z.object({
+  jenis: z.enum(JENIS_MATERIAL),
+  kode_material: z.string().trim().min(1, 'Kode material wajib diisi'),
+  jumlah_per_pcs: z.coerce
+    .number()
+    .positive('Jumlah per pcs harus lebih dari 0'),
+});
+
+/**
  * Skema validasi pembuatan/penambahan Master Produk (D-04, R-03).
  */
 export const createProductSchema = z.object({
@@ -32,6 +43,7 @@ export const createProductSchema = z.object({
     .number()
     .int('Masa simpan harus bilangan bulat')
     .positive('Masa simpan harus lebih dari 0 hari'),
+  template_material: z.array(templateMaterialItemSchema).optional(),
 });
 
 /**
@@ -95,6 +107,9 @@ export const createBatchSchema = z.object({
   material: z.array(pemakaianMaterialItemSchema).optional().default([]),
 });
 
+export type TemplateMaterialItemInput = z.infer<
+  typeof templateMaterialItemSchema
+>;
 export type CreateProductInput = z.infer<typeof createProductSchema>;
 export type PemakaianMaterialItemInput = z.infer<
   typeof pemakaianMaterialItemSchema

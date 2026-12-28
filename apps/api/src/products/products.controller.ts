@@ -32,8 +32,8 @@ export class ProductsController {
 
   @Post()
   @Roles('ADMIN')
-  create(@Body() body: unknown) {
-    return this.productsService.create(body);
+  create(@Body() body: unknown, @CurrentUser() user: AuthUser) {
+    return this.productsService.create(body, user.id);
   }
 
   @Patch(':kode_produk')

@@ -17,6 +17,10 @@ describe('ProductsService', () => {
       delete: jest.Mock;
     };
     batchProduksi: { count: jest.Mock };
+    templateMaterialProduk: {
+      deleteMany: jest.Mock;
+      createMany: jest.Mock;
+    };
     logAktivitas: { create: jest.Mock };
     $transaction: jest.Mock;
   };
@@ -31,6 +35,10 @@ describe('ProductsService', () => {
         delete: jest.fn(),
       },
       batchProduksi: { count: jest.fn() },
+      templateMaterialProduk: {
+        deleteMany: jest.fn().mockResolvedValue({ count: 0 }),
+        createMany: jest.fn().mockResolvedValue({ count: 0 }),
+      },
       logAktivitas: { create: jest.fn().mockResolvedValue({ id: 1 }) },
       $transaction: jest.fn(async (callback: (tx: typeof prismaMock) => unknown) =>
         callback(prismaMock),
@@ -74,6 +82,7 @@ describe('ProductsService', () => {
       kode_produk: 'CKJ-250',
       nama_produk: 'Cookies jagung 250 g',
       masa_simpan_hari: 30,
+      deleted_at: null,
     });
 
     await expect(
@@ -85,23 +94,161 @@ describe('ProductsService', () => {
     ).rejects.toThrow(ConflictException);
   });
 
-  it('creates a valid product', async () => {
+  it('restores a soft-deleted product when re-created with the same kode_produk', async () => {
+    const deletedAt = new Date('2026-12-20T00:00:00.000Z');
+    prismaMock.masterProduk.findUnique.mockResolvedValue({
+      kode_produk: 'CKJ-1000',
+      nama_produk: 'Cookies jagung 1 kg lama',
+      masa_simpan_hari: 30,
+      deleted_at: deletedAt,
+      deleted_by: 2,
+    });
+    prismaMock.masterProduk.update.mockResolvedValue({
+      kode_produk: 'CKJ-1000',
+      nama_produk: 'Cookies jagung 1 kg',
+      masa_simpan_hari: 45,
+      deleted_at: null,
+      deleted_by: null,
+      template_material: [
+        { id: 5, jenis: 'bahan', kode_material: 'BHN-01', jumlah_per_pcs: '0.4' },
+      ],
+    });
+
+    const restored = await service.create(
+      {
+        kode_produk: 'CKJ-1000',
+        nama_produk: 'Cookies jagung 1 kg',
+        masa_simpan_hari: 45,
+        template_material: [
+          { jenis: 'bahan', kode_material: 'BHN-01', jumlah_per_pcs: 0.4 },
+        ],
+      },
+      1,
+    );
+
+    expect(prismaMock.templateMaterialProduk.deleteMany).toHaveBeenCalledWith({
+      where: { kode_produk: 'CKJ-1000' },
+    });
+    expect(prismaMock.templateMaterialProduk.createMany).toHaveBeenCalledWith({
+      data: [
+        {
+          kode_produk: 'CKJ-1000',
+          jenis: 'bahan',
+          kode_material: 'BHN-01',
+          jumlah_per_pcs: 0.4,
+        },
+      ],
+    });
+    expect(prismaMock.masterProduk.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { kode_produk: 'CKJ-1000' },
+        data: {
+          nama_produk: 'Cookies jagung 1 kg',
+          masa_simpan_hari: 45,
+          deleted_at: null,
+          deleted_by: null,
+        },
+      }),
+    );
+    expect(prismaMock.logAktivitas.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          pengguna: 1,
+          aksi: 'TAMBAH_MASTER_PRODUK',
+        }),
+      }),
+    );
+    expect(restored).toEqual({
+      kode_produk: 'CKJ-1000',
+      nama_produk: 'Cookies jagung 1 kg',
+      masa_simpan_hari: 45,
+      deleted_at: null,
+      deleted_by: null,
+      template_material: [
+        { id: 5, jenis: 'bahan', kode_material: 'BHN-01', jumlah_per_pcs: 0.4 },
+      ],
+    });
+  });
+
+  it('creates a valid product with template_material', async () => {
     prismaMock.masterProduk.findUnique.mockResolvedValue(null);
     prismaMock.masterProduk.create.mockImplementation(
-      async ({ data }: { data: Record<string, unknown> }) => data,
+      async ({ data }: { data: Record<string, unknown> }) => ({
+        kode_produk: data.kode_produk,
+        nama_produk: data.nama_produk,
+        masa_simpan_hari: data.masa_simpan_hari,
+        template_material: [
+          { id: 1, jenis: 'bahan', kode_material: 'BHN-01', jumlah_per_pcs: '0.2' },
+        ],
+      }),
     );
 
     const created = await service.create({
       kode_produk: 'CKJ-1000',
       nama_produk: 'Cookies jagung 1 kg',
       masa_simpan_hari: 45,
+      template_material: [
+        { jenis: 'bahan', kode_material: 'BHN-01', jumlah_per_pcs: 0.2 },
+      ],
     });
 
     expect(created).toEqual({
       kode_produk: 'CKJ-1000',
       nama_produk: 'Cookies jagung 1 kg',
       masa_simpan_hari: 45,
+      template_material: [
+        { id: 1, jenis: 'bahan', kode_material: 'BHN-01', jumlah_per_pcs: 0.2 },
+      ],
     });
+  });
+
+  it('rejects duplicate template material entries', async () => {
+    await expect(
+      service.create({
+        kode_produk: 'CKJ-1000',
+        nama_produk: 'Cookies jagung 1 kg',
+        masa_simpan_hari: 45,
+        template_material: [
+          { jenis: 'bahan', kode_material: 'BHN-01', jumlah_per_pcs: 0.1 },
+          { jenis: 'bahan', kode_material: 'BHN-01', jumlah_per_pcs: 0.2 },
+        ],
+      }),
+    ).rejects.toThrow(BadRequestException);
+  });
+
+  it('updates product template_material inside a transaction', async () => {
+    prismaMock.masterProduk.findUnique.mockResolvedValue({
+      kode_produk: 'CKJ-500',
+      nama_produk: 'Cookies jagung 500 g',
+      masa_simpan_hari: 30,
+      template_material: [],
+    });
+    prismaMock.masterProduk.update.mockResolvedValue({
+      kode_produk: 'CKJ-500',
+      nama_produk: 'Cookies jagung 500 g',
+      masa_simpan_hari: 30,
+      template_material: [
+        { id: 10, jenis: 'kemasan', kode_material: 'KMS-02', jumlah_per_pcs: '1' },
+      ],
+    });
+
+    const updated = await service.update(
+      'CKJ-500',
+      {
+        template_material: [
+          { jenis: 'kemasan', kode_material: 'KMS-02', jumlah_per_pcs: 1 },
+        ],
+      },
+      1,
+    );
+
+    expect(prismaMock.templateMaterialProduk.deleteMany).toHaveBeenCalledWith({
+      where: { kode_produk: 'CKJ-500' },
+    });
+    expect(prismaMock.templateMaterialProduk.createMany).toHaveBeenCalledTimes(1);
+    expect(updated.template_material).toEqual([
+      { id: 10, jenis: 'kemasan', kode_material: 'KMS-02', jumlah_per_pcs: 1 },
+    ]);
   });
 
   it('updates an existing product', async () => {

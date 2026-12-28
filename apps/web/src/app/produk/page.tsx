@@ -1,21 +1,39 @@
 'use client';
 
-import { FormEvent, Suspense, useCallback, useEffect, useState } from 'react';
+import { FormEvent, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
+import { Layers, Plus, Trash2 } from 'lucide-react';
 import { AppShell } from '@/components/AppShell';
 import { ConfirmDeleteDialog } from '@/components/ConfirmDeleteDialog';
 import { ProdukKeluarSection } from '@/components/ProdukKeluarSection';
 import { ShowMoreControl } from '@/components/ShowMoreControl';
+import { fetchDashboard, formatNumberId } from '@/lib/api';
 import {
   createProduct,
   deleteProduct,
   fetchProducts,
+  JENIS_MATERIAL_OPTIONS,
+  type JenisMaterial,
   type MasterProduk,
+  type TemplateMaterialItem,
   updateProduct,
 } from '@/lib/batches';
 
 type ProdukTab = 'varian' | 'keluar';
 const PAGE_SIZE = 10;
+
+interface MaterialOption {
+  kode: string;
+  nama: string;
+  jenis: JenisMaterial;
+  satuan: string;
+}
+
+interface TemplateRowDraft {
+  jenis: JenisMaterial;
+  kode_material: string;
+  jumlah_per_pcs: string;
+}
 
 function ProdukPageContent() {
   const router = useRouter();
@@ -25,6 +43,7 @@ function ProdukPageContent() {
 
   const [activeTab, setActiveTab] = useState<ProdukTab>(initialTab);
   const [produkList, setProdukList] = useState<MasterProduk[]>([]);
+  const [materialOptions, setMaterialOptions] = useState<MaterialOption[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -34,19 +53,60 @@ function ProdukPageContent() {
   const [kodeProduk, setKodeProduk] = useState('');
   const [namaProduk, setNamaProduk] = useState('');
   const [masaSimpan, setMasaSimpan] = useState('30');
+  const [templateRows, setTemplateRows] = useState<TemplateRowDraft[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<MasterProduk | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
+  const formSectionRef = useRef<HTMLElement>(null);
+
+  const materialMap = useMemo(() => {
+    const map = new Map<string, MaterialOption>();
+    for (const m of materialOptions) {
+      map.set(`${m.jenis}:${m.kode}`, m);
+    }
+    return map;
+  }, [materialOptions]);
 
   const loadProducts = useCallback(async () => {
     setLoading(true);
     setLoadError(null);
     try {
-      const data = await fetchProducts();
-      setProdukList(data);
+      const [products, dashResult] = await Promise.all([
+        fetchProducts(),
+        fetchDashboard().catch(() => null),
+      ]);
+      setProdukList(products);
+      if (dashResult) {
+        setMaterialOptions([
+          ...dashResult.bahanBaku.map((item) => ({
+            kode: item.kode,
+            nama: item.nama,
+            jenis: 'bahan' as const,
+            satuan: item.satuan,
+          })),
+          ...dashResult.kemasan.map((item) => ({
+            kode: item.kode,
+            nama: item.nama,
+            jenis: 'kemasan' as const,
+            satuan: item.satuan,
+          })),
+          ...dashResult.label.map((item) => ({
+            kode: item.kode,
+            nama: item.nama,
+            jenis: 'label' as const,
+            satuan: item.satuan,
+          })),
+          ...dashResult.perlengkapan.map((item) => ({
+            kode: item.kode_perlengkapan,
+            nama: item.nama_perlengkapan,
+            jenis: 'perlengkapan' as const,
+            satuan: item.satuan,
+          })),
+        ]);
+      }
     } catch (err) {
       setLoadError(
         err instanceof Error
@@ -78,6 +138,7 @@ function ProdukPageContent() {
     setKodeProduk('');
     setNamaProduk('');
     setMasaSimpan('30');
+    setTemplateRows([]);
     setError(null);
   }
 
@@ -86,8 +147,57 @@ function ProdukPageContent() {
     setKodeProduk(produk.kode_produk);
     setNamaProduk(produk.nama_produk);
     setMasaSimpan(String(produk.masa_simpan_hari));
+    setTemplateRows(
+      (produk.template_material ?? []).map((t) => ({
+        jenis: t.jenis,
+        kode_material: t.kode_material,
+        jumlah_per_pcs: String(t.jumlah_per_pcs),
+      })),
+    );
     setError(null);
     setMessage(null);
+    formSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  function addTemplateRow() {
+    setTemplateRows((prev) => [
+      ...prev,
+      { jenis: 'bahan', kode_material: '', jumlah_per_pcs: '' },
+    ]);
+  }
+
+  function removeTemplateRow(index: number) {
+    setTemplateRows((prev) => prev.filter((_, idx) => idx !== index));
+  }
+
+  function updateTemplateRow(
+    index: number,
+    field: keyof TemplateRowDraft,
+    value: string,
+  ) {
+    setTemplateRows((prev) =>
+      prev.map((row, idx) =>
+        idx === index
+          ? {
+              ...row,
+              ...(field === 'jenis' ? { kode_material: '' } : {}),
+              [field]: value,
+            }
+          : row,
+      ),
+    );
+  }
+
+  function copyTemplateFromProduct(sourceKode: string) {
+    const source = produkList.find((p) => p.kode_produk === sourceKode);
+    if (!source?.template_material?.length) return;
+    setTemplateRows(
+      source.template_material.map((t) => ({
+        jenis: t.jenis,
+        kode_material: t.kode_material,
+        jumlah_per_pcs: String(t.jumlah_per_pcs),
+      })),
+    );
   }
 
   async function handleSubmit(e: FormEvent) {
@@ -108,19 +218,47 @@ function ProdukPageContent() {
       return;
     }
 
+    const templatePayload: TemplateMaterialItem[] = [];
+    const seenKeys = new Set<string>();
+    for (let i = 0; i < templateRows.length; i += 1) {
+      const row = templateRows[i];
+      if (!row.kode_material.trim()) {
+        setError(`Pilih material pada baris template #${i + 1} atau hapus baris kosong.`);
+        return;
+      }
+      const qty = Number(row.jumlah_per_pcs.replace(',', '.'));
+      if (!Number.isFinite(qty) || qty <= 0) {
+        setError(`Jumlah per pcs pada baris template #${i + 1} harus lebih dari 0.`);
+        return;
+      }
+      const key = `${row.jenis}:${row.kode_material}`;
+      if (seenKeys.has(key)) {
+        setError(`Material ${row.kode_material} tidak boleh duplikat dalam satu template.`);
+        return;
+      }
+      seenKeys.add(key);
+      templatePayload.push({
+        jenis: row.jenis,
+        kode_material: row.kode_material.trim(),
+        jumlah_per_pcs: qty,
+      });
+    }
+
     setSubmitting(true);
     try {
       if (editingKode) {
         await updateProduct(editingKode, {
           nama_produk: nama,
           masa_simpan_hari: hari,
+          template_material: templatePayload,
         });
-        setMessage(`Produk ${editingKode} berhasil diperbarui.`);
+        setMessage(`Produk ${editingKode} dan template materialnya berhasil diperbarui.`);
       } else {
         await createProduct({
           kode_produk: kode,
           nama_produk: nama,
           masa_simpan_hari: hari,
+          template_material: templatePayload,
         });
         setMessage(`Produk ${kode} berhasil ditambahkan.`);
       }
@@ -217,16 +355,21 @@ function ProdukPageContent() {
       {activeTab === 'varian' ? (
         <div className="space-y-6">
           {/* Form tambah / ubah ringkas */}
-          <section className="rounded-3xl border border-zinc-200/80 bg-white p-5 sm:p-8">
+          <section
+            ref={formSectionRef}
+            className="rounded-3xl border border-zinc-200/80 bg-white p-5 sm:p-8"
+          >
             <div className="flex items-center justify-between gap-2">
               <h2 className="text-lg font-semibold text-zinc-900">
-                {editingKode ? `Ubah ${editingKode}` : 'Tambah Varian Produk'}
+                {editingKode
+                  ? `Ubah ${editingKode} & Template Material`
+                  : 'Tambah Varian Produk'}
               </h2>
               {editingKode && (
                 <button
                   type="button"
                   onClick={resetForm}
-                  className="inline-flex min-h-[44px] items-center rounded-full px-3 text-base font-medium text-zinc-600 hover:text-zinc-900"
+                  className="inline-flex min-h-[40px] cursor-pointer items-center rounded-full border border-zinc-200 px-4 text-sm font-semibold text-zinc-700 transition hover:bg-zinc-50"
                 >
                   Batal ubah
                 </button>
@@ -237,22 +380,22 @@ function ProdukPageContent() {
               {error && (
                 <p
                   role="alert"
-                  className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-base text-rose-900"
+                  className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-900 sm:text-base"
                 >
                   {error}
                 </p>
               )}
               {message && (
-                <p className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-base text-emerald-900">
+                <p className="rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-900 sm:text-base">
                   {message}
                 </p>
               )}
 
-              <div className="grid gap-5 sm:grid-cols-3">
+              <div className="grid gap-4 sm:grid-cols-4">
                 <div>
                   <label
                     htmlFor="kode_produk"
-                    className="mb-1.5 block text-base font-medium text-zinc-900"
+                    className="mb-1.5 block text-sm font-semibold text-zinc-900"
                   >
                     Kode produk
                   </label>
@@ -264,14 +407,14 @@ function ProdukPageContent() {
                     value={kodeProduk}
                     onChange={(e) => setKodeProduk(e.target.value)}
                     placeholder="CKJ-1000"
-                    className="min-h-[44px] w-full rounded-xl border border-zinc-300 bg-white px-4 font-mono text-base text-zinc-900 focus:border-emerald-600 focus:outline-none disabled:bg-zinc-100 disabled:text-zinc-500"
+                    className="min-h-[44px] w-full rounded-2xl border border-zinc-200 bg-white px-4 text-base text-zinc-900 focus:border-[#155E3E] focus:outline-none disabled:bg-zinc-100 disabled:text-zinc-500"
                   />
                 </div>
 
                 <div className="sm:col-span-2">
                   <label
                     htmlFor="nama_produk"
-                    className="mb-1.5 block text-base font-medium text-zinc-900"
+                    className="mb-1.5 block text-sm font-semibold text-zinc-900"
                   >
                     Nama varian produk
                   </label>
@@ -282,16 +425,14 @@ function ProdukPageContent() {
                     value={namaProduk}
                     onChange={(e) => setNamaProduk(e.target.value)}
                     placeholder="Cookies jagung 1 kg"
-                    className="min-h-[44px] w-full rounded-xl border border-zinc-300 bg-white px-4 text-base text-zinc-900 focus:border-emerald-600 focus:outline-none"
+                    className="min-h-[44px] w-full rounded-2xl border border-zinc-200 bg-white px-4 text-base text-zinc-900 focus:border-[#155E3E] focus:outline-none"
                   />
                 </div>
-              </div>
 
-              <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-                <div className="w-full sm:w-56">
+                <div>
                   <label
                     htmlFor="masa_simpan_hari"
-                    className="mb-1.5 block text-base font-medium text-zinc-900"
+                    className="mb-1.5 block text-sm font-semibold text-zinc-900"
                   >
                     Masa simpan (hari)
                   </label>
@@ -303,14 +444,170 @@ function ProdukPageContent() {
                     required
                     value={masaSimpan}
                     onChange={(e) => setMasaSimpan(e.target.value)}
-                    className="min-h-[44px] w-full rounded-xl border border-zinc-300 bg-white px-4 text-base text-zinc-900 focus:border-emerald-600 focus:outline-none"
+                    className="min-h-[44px] w-full rounded-2xl border border-zinc-200 bg-white px-4 text-base text-zinc-900 focus:border-[#155E3E] focus:outline-none"
                   />
                 </div>
+              </div>
 
+              {/* Template Material Produksi per 1 pcs */}
+              <div className="space-y-4 rounded-2xl border border-zinc-200/80 bg-[#F7FAF8] p-4 sm:p-5">
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                  <div>
+                    <h3 className="flex items-center gap-2 text-base font-semibold text-zinc-900">
+                      <Layers className="h-4 w-4 text-[#155E3E]" aria-hidden="true" />
+                      Template Material Produksi (per 1 pcs)
+                    </h3>
+                    <p className="mt-0.5 text-sm text-zinc-600">
+                      Atur takaran bahan, kemasan, label, atau perlengkapan per 1 kemasan agar otomatis terhitung saat mencatat batch produksi baru.
+                    </p>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    {produkList.some((p) => (p.template_material?.length ?? 0) > 0) && (
+                      <select
+                        aria-label="Salin template dari varian lain"
+                        value=""
+                        onChange={(e) => {
+                          if (e.target.value) copyTemplateFromProduct(e.target.value);
+                        }}
+                        className="min-h-[40px] cursor-pointer rounded-full border border-zinc-200 bg-white px-4 text-sm font-semibold text-zinc-700 focus:border-[#155E3E] focus:outline-none"
+                      >
+                        <option value="">Salin dari varian...</option>
+                        {produkList
+                          .filter((p) => (p.template_material?.length ?? 0) > 0)
+                          .map((p) => (
+                            <option key={p.kode_produk} value={p.kode_produk}>
+                              {p.kode_produk} — {p.nama_produk}
+                            </option>
+                          ))}
+                      </select>
+                    )}
+
+                    <button
+                      type="button"
+                      onClick={addTemplateRow}
+                      className="inline-flex min-h-[40px] cursor-pointer items-center justify-center gap-1.5 rounded-full border border-emerald-200 bg-white px-4 text-sm font-semibold text-[#155E3E] transition hover:bg-emerald-50"
+                    >
+                      <Plus className="h-4 w-4" aria-hidden="true" />
+                      Tambah Material
+                    </button>
+                  </div>
+                </div>
+
+                {templateRows.length === 0 ? (
+                  <p className="rounded-xl border border-dashed border-zinc-300 bg-white/70 px-4 py-4 text-center text-sm text-zinc-500">
+                    Belum ada material di template ini. Klik <strong>+ Tambah Material</strong> atau salin dari varian lain supaya batch produksi langsung otomatis terisi.
+                  </p>
+                ) : (
+                  <div className="space-y-2.5">
+                    {templateRows.map((row, index) => {
+                      const optionsForJenis = materialOptions.filter(
+                        (m) => m.jenis === row.jenis,
+                      );
+                      const chosen = materialMap.get(
+                        `${row.jenis}:${row.kode_material}`,
+                      );
+                      return (
+                        <div
+                          key={index}
+                          className="grid grid-cols-1 gap-2.5 rounded-2xl border border-zinc-200/80 bg-white p-3 sm:grid-cols-12 sm:items-center"
+                        >
+                          <div className="sm:col-span-3">
+                            <label className="mb-1 block text-xs font-semibold text-zinc-500 sm:hidden">
+                              Jenis
+                            </label>
+                            <select
+                              aria-label={`Jenis material baris ${index + 1}`}
+                              value={row.jenis}
+                              onChange={(e) =>
+                                updateTemplateRow(index, 'jenis', e.target.value)
+                              }
+                              className="min-h-[42px] w-full rounded-2xl border border-zinc-200 bg-white px-3 text-sm text-zinc-900 focus:border-[#155E3E] focus:outline-none"
+                            >
+                              {JENIS_MATERIAL_OPTIONS.map((opt) => (
+                                <option key={opt.value} value={opt.value}>
+                                  {opt.label}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+
+                          <div className="sm:col-span-5">
+                            <label className="mb-1 block text-xs font-semibold text-zinc-500 sm:hidden">
+                              Material
+                            </label>
+                            <select
+                              aria-label={`Material baris ${index + 1}`}
+                              required
+                              value={row.kode_material}
+                              onChange={(e) =>
+                                updateTemplateRow(
+                                  index,
+                                  'kode_material',
+                                  e.target.value,
+                                )
+                              }
+                              className="min-h-[42px] w-full rounded-2xl border border-zinc-200 bg-white px-3 text-sm text-zinc-900 focus:border-[#155E3E] focus:outline-none"
+                            >
+                              <option value="">Pilih {row.jenis}...</option>
+                              {optionsForJenis.map((m) => (
+                                <option key={m.kode} value={m.kode}>
+                                  {m.kode} — {m.nama} ({m.satuan})
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+
+                          <div className="sm:col-span-3">
+                            <label className="mb-1 block text-xs font-semibold text-zinc-500 sm:hidden">
+                              Takaran per 1 pcs
+                            </label>
+                            <div className="relative flex items-center">
+                              <input
+                                type="number"
+                                step="any"
+                                min="0.0001"
+                                required
+                                aria-label={`Jumlah per pcs baris ${index + 1}`}
+                                value={row.jumlah_per_pcs}
+                                onChange={(e) =>
+                                  updateTemplateRow(
+                                    index,
+                                    'jumlah_per_pcs',
+                                    e.target.value,
+                                  )
+                                }
+                                placeholder={row.jenis === 'bahan' ? '0.1' : '1'}
+                                className="min-h-[42px] w-full rounded-2xl border border-zinc-200 bg-white pl-3 pr-14 text-sm tabular-nums text-zinc-900 focus:border-[#155E3E] focus:outline-none"
+                              />
+                              <span className="pointer-events-none absolute right-3 text-xs font-medium text-zinc-500">
+                                {chosen?.satuan ?? 'unit'}
+                              </span>
+                            </div>
+                          </div>
+
+                          <div className="flex justify-end sm:col-span-1">
+                            <button
+                              type="button"
+                              onClick={() => removeTemplateRow(index)}
+                              aria-label={`Hapus baris template ${index + 1}`}
+                              className="inline-flex h-10 w-10 cursor-pointer items-center justify-center rounded-full border border-rose-200 bg-white text-rose-600 transition hover:bg-rose-50"
+                            >
+                              <Trash2 className="h-4 w-4" aria-hidden="true" />
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+
+              <div className="flex justify-end">
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="inline-flex min-h-[44px] w-full items-center justify-center rounded-full bg-[#155E3E] px-6 text-base font-semibold text-white transition hover:bg-[#104A31] disabled:opacity-60 sm:w-auto"
+                  className="inline-flex min-h-[44px] w-full cursor-pointer items-center justify-center rounded-full bg-[#155E3E] px-6 text-base font-semibold text-white transition hover:bg-[#104A31] disabled:opacity-60 sm:w-auto"
                 >
                   {submitting
                     ? 'Menyimpan...'
@@ -362,39 +659,76 @@ function ProdukPageContent() {
                   {produkList.slice(0, visibleCount).map((produk) => (
                     <li
                       key={produk.kode_produk}
-                      className="flex flex-col gap-3 px-5 py-5 sm:flex-row sm:items-center sm:justify-between sm:px-8"
+                      className="flex flex-col gap-3 px-5 py-5 sm:flex-row sm:items-start sm:justify-between sm:px-8"
                     >
-                      <div>
-                        <p className="font-mono text-base font-bold text-zinc-900">
-                          {produk.kode_produk}
-                        </p>
-                        <p className="text-base text-zinc-700">
-                          {produk.nama_produk}
-                        </p>
-                        <p className="mt-0.5 text-sm text-zinc-500">
-                          Masa simpan:{' '}
-                          <span className="font-medium tabular-nums text-zinc-900">
-                            {produk.masa_simpan_hari} hari
-                          </span>
-                          {produk._count !== undefined
-                            ? ` · ${produk._count.batch} batch`
-                            : ''}
-                        </p>
+                      <div className="min-w-0 flex-1 space-y-2">
+                        <div>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <p className="text-base font-bold text-zinc-900">
+                              {produk.kode_produk}
+                            </p>
+                            <span
+                              className={`inline-flex rounded-full border px-2.5 py-0.5 text-xs font-semibold ${
+                                (produk.template_material?.length ?? 0) > 0
+                                  ? 'border-emerald-200 bg-emerald-50 text-[#155E3E]'
+                                  : 'border-zinc-200 bg-zinc-50 text-zinc-500'
+                              }`}
+                            >
+                              {(produk.template_material?.length ?? 0) > 0
+                                ? `Template: ${produk.template_material?.length} material`
+                                : 'Belum ada template'}
+                            </span>
+                          </div>
+                          <p className="text-base text-zinc-700">
+                            {produk.nama_produk}
+                          </p>
+                          <p className="mt-0.5 text-sm text-zinc-500">
+                            Masa simpan:{' '}
+                            <span className="font-medium tabular-nums text-zinc-900">
+                              {produk.masa_simpan_hari} hari
+                            </span>
+                            {produk._count !== undefined
+                              ? ` · ${produk._count.batch} batch`
+                              : ''}
+                          </p>
+                        </div>
+
+                        {(produk.template_material?.length ?? 0) > 0 && (
+                          <div className="flex flex-wrap gap-1.5 pt-0.5">
+                            {produk.template_material!.map((tpl) => {
+                              const info = materialMap.get(
+                                `${tpl.jenis}:${tpl.kode_material}`,
+                              );
+                              return (
+                                <span
+                                  key={`${tpl.jenis}-${tpl.kode_material}`}
+                                  className="inline-flex items-center rounded-full border border-zinc-200/80 bg-[#F7FAF8] px-3 py-1 text-xs font-medium text-zinc-700"
+                                >
+                                  {info?.nama ?? tpl.kode_material}:{' '}
+                                  <strong className="ml-1 font-semibold tabular-nums text-zinc-900">
+                                    {formatNumberId(tpl.jumlah_per_pcs)}{' '}
+                                    {info?.satuan ?? 'unit'}
+                                  </strong>
+                                </span>
+                              );
+                            })}
+                          </div>
+                        )}
                       </div>
 
-                      <div className="flex gap-2">
+                      <div className="flex shrink-0 gap-2">
                         <button
                           type="button"
                           onClick={() => startEdit(produk)}
-                          className="inline-flex min-h-[44px] flex-1 items-center justify-center rounded-full border border-emerald-200 bg-white px-5 text-base font-medium text-[#155E3E] transition hover:bg-emerald-50 sm:flex-initial"
+                          className="inline-flex min-h-[44px] flex-1 cursor-pointer items-center justify-center rounded-full border border-emerald-200 bg-white px-5 text-sm font-semibold text-[#155E3E] transition hover:bg-emerald-50 sm:flex-initial sm:text-base"
                         >
-                          Ubah
+                          Ubah &amp; Template
                         </button>
                         <button
                           type="button"
                           disabled={deletingKode === produk.kode_produk}
                           onClick={() => handleDelete(produk)}
-                          className="inline-flex min-h-[44px] flex-1 items-center justify-center rounded-full border border-red-200 bg-white px-5 text-base font-medium text-red-700 transition hover:bg-red-50 disabled:opacity-60 sm:flex-initial"
+                          className="inline-flex min-h-[44px] flex-1 cursor-pointer items-center justify-center rounded-full border border-rose-200 bg-white px-5 text-sm font-semibold text-rose-700 transition hover:bg-rose-50 disabled:opacity-60 sm:flex-initial sm:text-base"
                         >
                           {deletingKode === produk.kode_produk
                             ? 'Menghapus...'
