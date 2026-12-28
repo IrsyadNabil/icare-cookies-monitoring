@@ -89,7 +89,10 @@ export default function DashboardPage() {
     setTabVisible(DASHBOARD_PAGE_SIZE);
   }, [activeTab, statusFilter, produkFilter, kategoriPerlengkapan]);
 
+  const requestRef = useRef(0);
+
   const loadData = useCallback(async () => {
+    const requestId = ++requestRef.current;
     setLoading(true);
     setError(null);
     try {
@@ -98,15 +101,17 @@ export default function DashboardPage() {
         produk: produkFilter,
         kategoriPerlengkapan,
       });
+      if (requestId !== requestRef.current) return;
       setData(res);
     } catch (err) {
+      if (requestId !== requestRef.current) return;
       setError(
         err instanceof Error
           ? err.message
           : 'Tidak dapat terhubung ke server API.',
       );
     } finally {
-      setLoading(false);
+      if (requestId === requestRef.current) setLoading(false);
     }
   }, [statusFilter, produkFilter, kategoriPerlengkapan]);
 

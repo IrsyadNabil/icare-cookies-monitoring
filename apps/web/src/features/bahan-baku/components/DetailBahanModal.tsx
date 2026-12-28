@@ -13,6 +13,8 @@ import type {
 } from '../types';
 
 interface DetailBahanModalProps {
+  loading: boolean;
+  loadError: string | null;
   open: boolean;
   material: BahanSummaryRow | null;
   masukList: BahanMasuk[];
@@ -53,6 +55,8 @@ export function DetailBahanModal({
   onClose,
   onSaveMaster,
   onDeleteMaster,
+  loading,
+  loadError,
 }: DetailBahanModalProps) {
   const [saring, setSaring] = useState<Saring>('semua');
   const [edit, setEdit] = useState(false);
@@ -290,7 +294,11 @@ export function DetailBahanModal({
             ))}
           </div>
 
-          {daftar.length === 0 ? (
+          {loading ? (
+            <p className="text-center text-sm text-zinc-500">Memuat riwayat...</p>
+          ) : loadError ? (
+            <p role="alert" className="text-center text-sm text-rose-800">{loadError}</p>
+          ) : daftar.length === 0 ? (
             <p className="text-center text-sm text-zinc-500">Belum ada riwayat.</p>
           ) : (
             <ul className="max-h-[360px] space-y-3 overflow-y-auto rounded-2xl bg-zinc-50 p-3">
