@@ -41,6 +41,9 @@ describe('BatchesService', () => {
     penyesuaianStok: {
       aggregate: jest.Mock;
     };
+    logAktivitas: {
+      create: jest.Mock;
+    };
     $transaction: jest.Mock;
   };
 
@@ -79,6 +82,9 @@ describe('BatchesService', () => {
       },
       penyesuaianStok: {
         aggregate: jest.fn().mockResolvedValue({ _sum: { selisih: 0 } }),
+      },
+      logAktivitas: {
+        create: jest.fn().mockResolvedValue({ id: 1 }),
       },
       $transaction: jest.fn(async (cb: (tx: typeof prismaMock) => unknown) =>
         cb(prismaMock),
@@ -270,26 +276,51 @@ describe('BatchesService', () => {
   it('blocks deleting batches with material or outgoing history', async () => {
     prismaMock.batchProduksi.findUnique.mockResolvedValue({
       kode_batch: 'CKJ-261015-01',
+      deleted_at: null,
     });
     prismaMock.pemakaianMaterialBatch.count.mockResolvedValue(1);
 
     await expect(service.delete('CKJ-261015-01')).rejects.toThrow(
       ConflictException,
     );
+    expect(prismaMock.batchProduksi.update).not.toHaveBeenCalled();
     expect(prismaMock.batchProduksi.delete).not.toHaveBeenCalled();
   });
 
-  it('deletes an unreferenced batch', async () => {
+  it('soft deletes an unreferenced batch and records LogAktivitas', async () => {
     prismaMock.batchProduksi.findUnique.mockResolvedValue({
       kode_batch: 'CKJ-261015-01',
+      kode_produk: 'CKJ-250',
+      jumlah_diproduksi: 120,
+      jumlah_reject: 0,
+      pelaksana: 'KWT Dahlia Indah',
+      deleted_at: null,
     });
-    prismaMock.batchProduksi.delete.mockResolvedValue({
+    prismaMock.batchProduksi.update.mockResolvedValue({
       kode_batch: 'CKJ-261015-01',
     });
 
-    await expect(service.delete('CKJ-261015-01')).resolves.toEqual({
+    await expect(service.delete('CKJ-261015-01', 1)).resolves.toEqual({
       kode_batch: 'CKJ-261015-01',
       deleted: true,
     });
+    expect(prismaMock.batchProduksi.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { kode_batch: 'CKJ-261015-01' },
+        data: expect.objectContaining({
+          deleted_by: 1,
+          deleted_at: expect.any(Date),
+        }),
+      }),
+    );
+    expect(prismaMock.batchProduksi.delete).not.toHaveBeenCalled();
+    expect(prismaMock.logAktivitas.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          pengguna: 1,
+          aksi: 'HAPUS_BATCH',
+        }),
+      }),
+    );
   });
 });

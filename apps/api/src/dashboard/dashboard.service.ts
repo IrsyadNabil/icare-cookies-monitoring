@@ -346,19 +346,23 @@ export class DashboardService {
 
     const [masters, masukRows, pemakaianRows, penyesuaianRows] =
       await Promise.all([
-        this.prisma.masterBahan.findMany({ where: { deleted_at: null }, orderBy: { kode_bahan: 'asc' } }),
+        this.prisma.masterBahan.findMany({
+          where: { deleted_at: null },
+          orderBy: { kode_bahan: 'asc' },
+        }),
         this.prisma.bahanMasuk.groupBy({
           by: ['kode_bahan'],
+          where: { deleted_at: null },
           _sum: { jumlah: true },
         }),
         this.prisma.pemakaianMaterialBatch.groupBy({
           by: ['kode_material'],
-          where: { jenis: JenisMaterial.bahan },
+          where: { jenis: JenisMaterial.bahan, deleted_at: null },
           _sum: { jumlah_terpakai: true, jumlah_rusak: true },
         }),
         this.prisma.penyesuaianStok.groupBy({
           by: ['kode_item'],
-          where: { jenis_item: JenisMaterial.bahan },
+          where: { jenis_item: JenisMaterial.bahan, deleted_at: null },
           _sum: { selisih: true },
         }),
       ]);
@@ -450,16 +454,17 @@ export class DashboardService {
         }),
         this.prisma.kemasanMasuk.groupBy({
           by: ['kode_kemasan'],
+          where: { deleted_at: null },
           _sum: { jumlah: true },
         }),
         this.prisma.pemakaianMaterialBatch.groupBy({
           by: ['kode_material'],
-          where: { jenis: JenisMaterial.kemasan },
+          where: { jenis: JenisMaterial.kemasan, deleted_at: null },
           _sum: { jumlah_terpakai: true, jumlah_rusak: true },
         }),
         this.prisma.penyesuaianStok.groupBy({
           by: ['kode_item'],
-          where: { jenis_item: JenisMaterial.kemasan },
+          where: { jenis_item: JenisMaterial.kemasan, deleted_at: null },
           _sum: { selisih: true },
         }),
       ]);
@@ -552,16 +557,17 @@ export class DashboardService {
         this.prisma.masterLabel.findMany({ where: { deleted_at: null }, orderBy: { kode_label: 'asc' } }),
         this.prisma.labelMasuk.groupBy({
           by: ['kode_label'],
+          where: { deleted_at: null },
           _sum: { jumlah: true },
         }),
         this.prisma.pemakaianMaterialBatch.groupBy({
           by: ['kode_material'],
-          where: { jenis: JenisMaterial.label },
+          where: { jenis: JenisMaterial.label, deleted_at: null },
           _sum: { jumlah_terpakai: true, jumlah_rusak: true },
         }),
         this.prisma.penyesuaianStok.groupBy({
           by: ['kode_item'],
-          where: { jenis_item: JenisMaterial.label },
+          where: { jenis_item: JenisMaterial.label, deleted_at: null },
           _sum: { selisih: true },
         }),
       ]);
@@ -641,7 +647,8 @@ export class DashboardService {
     }
 
     const batches = await this.prisma.batchProduksi.findMany({
-      include: { produk: true, keluar: true },
+      where: { deleted_at: null },
+      include: { produk: true, keluar: { where: { deleted_at: null } } },
     });
 
     const mapped = batches.map((b) => {
@@ -705,7 +712,11 @@ export class DashboardService {
     }
 
     const rows = await this.prisma.bahanMasuk.findMany({
-      where: { tgl_kedaluwarsa: { not: null }, masterbahan: { deleted_at: null } },
+      where: {
+        tgl_kedaluwarsa: { not: null },
+        deleted_at: null,
+        masterbahan: { deleted_at: null },
+      },
       include: { masterbahan: true },
       orderBy: { tgl_kedaluwarsa: 'asc' },
     });

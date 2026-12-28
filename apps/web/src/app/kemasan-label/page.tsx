@@ -4,7 +4,7 @@ import React, { useEffect, useState } from 'react';
 import { X } from 'lucide-react';
 import { AppShell } from '@/components/AppShell';
 import { useSessionQuery } from '@/features/auth';
-import { ambilData, hapusData, kirimData, hariIni } from './api';
+import { ambilData, kirimData, hariIni } from './api';
 import Riwayat from './riwayat';
 
 type ItemType = 'kemasan' | 'label';
@@ -124,28 +124,6 @@ export default function KemasanLabelPage() {
     } catch (error) {
       tampilkanError(error);
       return false;
-    }
-  }
-
-  async function hapusRiwayat(
-    recordType: 'masuk' | 'penyesuaian',
-    id: number,
-  ): Promise<string | null> {
-    if (!riwayatItem) return 'Item yang dipilih tidak ditemukan.';
-    const path =
-      recordType === 'masuk'
-        ? `/receipts/${riwayatItem.jenis}/${id}`
-        : `/adjustments/${riwayatItem.jenis}/${id}`;
-    try {
-      await hapusData(path, role);
-      setToast({
-        type: 'ok',
-        text: `${recordType === 'masuk' ? 'Catatan stok masuk' : 'Penyesuaian stok'} #${id} berhasil dihapus.`,
-      });
-      await muatData();
-      return null;
-    } catch (error) {
-      return error instanceof Error ? error.message : 'Gagal menghapus data.';
     }
   }
 
@@ -904,8 +882,6 @@ export default function KemasanLabelPage() {
             setToast({ type: 'ok', text: pesan });
             muatData();
           }}
-          canDeleteRecords={canAdjust}
-          onDeleteRecord={hapusRiwayat}
         />
       )}
       </div>

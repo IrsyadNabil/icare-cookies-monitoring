@@ -22,12 +22,14 @@ describe('KemasanLabelService deletions', () => {
         count: jest.fn().mockResolvedValue(0),
         findUnique: jest.fn(),
         aggregate: jest.fn().mockResolvedValue({ _sum: { jumlah: 0 } }),
+        update: jest.fn(),
         delete: jest.fn(),
       },
       labelMasuk: {
         count: jest.fn().mockResolvedValue(0),
         findUnique: jest.fn(),
         aggregate: jest.fn().mockResolvedValue({ _sum: { jumlah: 0 } }),
+        update: jest.fn(),
         delete: jest.fn(),
       },
       pemakaianMaterialBatch: {
@@ -40,6 +42,7 @@ describe('KemasanLabelService deletions', () => {
         count: jest.fn().mockResolvedValue(0),
         findFirst: jest.fn(),
         aggregate: jest.fn().mockResolvedValue({ _sum: { selisih: 0 } }),
+        update: jest.fn(),
         delete: jest.fn(),
       },
       logAktivitas: { create: jest.fn() },
@@ -80,6 +83,33 @@ describe('KemasanLabelService deletions', () => {
     await expect(
       service.deleteReceipt('ADMIN', 'kemasan', 5, user),
     ).rejects.toThrow(ConflictException);
+    expect(tx.kemasanMasuk.update).not.toHaveBeenCalled();
     expect(tx.kemasanMasuk.delete).not.toHaveBeenCalled();
+  });
+
+  it('soft deletes a receipt and logs activity when stock remains non-negative', async () => {
+    tx.kemasanMasuk.findUnique.mockResolvedValue({
+      id: 6,
+      kode_kemasan: 'KMS-01',
+      jumlah: 10,
+      deleted_at: null,
+    });
+    tx.kemasanMasuk.aggregate.mockResolvedValue({ _sum: { jumlah: 50 } });
+    tx.pemakaianMaterialBatch.aggregate.mockResolvedValue({
+      _sum: { jumlah_terpakai: 10, jumlah_rusak: 0 },
+    });
+
+    await expect(
+      service.deleteReceipt('ADMIN', 'kemasan', 6, user),
+    ).resolves.toEqual({ id: 6, deleted: true });
+    expect(tx.kemasanMasuk.update).toHaveBeenCalled();
+    expect(tx.kemasanMasuk.delete).not.toHaveBeenCalled();
+    expect(tx.logAktivitas.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          aksi: 'HAPUS_STOK_MASUK_KEMASAN',
+        }),
+      }),
+    );
   });
 });

@@ -9,6 +9,8 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common';
+import type { AuthUser } from '@cookies/shared';
+import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { AuthenticatedGuard } from '../auth/guards/authenticated.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
@@ -40,8 +42,11 @@ export class PerlengkapanController {
 
   @Post('master')
   @Roles('ADMIN')
-  createMaster(@Body() dto: CreateMasterPerlengkapanDto) {
-    return this.perlengkapanService.createMaster(dto);
+  createMaster(
+    @Body() dto: CreateMasterPerlengkapanDto,
+    @CurrentUser() user: AuthUser,
+  ) {
+    return this.perlengkapanService.createMaster(dto, user.id);
   }
 
   @Patch('master/:kode')
@@ -49,14 +54,18 @@ export class PerlengkapanController {
   updateMaster(
     @Param('kode') kode: string,
     @Body() dto: UpdateMasterPerlengkapanDto,
+    @CurrentUser() user: AuthUser,
   ) {
-    return this.perlengkapanService.updateMaster(kode, dto);
+    return this.perlengkapanService.updateMaster(kode, dto, user.id);
   }
 
   @Delete('master/:kode')
   @Roles('ADMIN')
-  deleteMaster(@Param('kode') kode: string) {
-    return this.perlengkapanService.deleteMaster(kode);
+  deleteMaster(
+    @Param('kode') kode: string,
+    @CurrentUser() user: AuthUser,
+  ) {
+    return this.perlengkapanService.deleteMaster(kode, user.id);
   }
 
   @Get('masuk')
@@ -66,14 +75,20 @@ export class PerlengkapanController {
 
   @Post('masuk')
   @Roles('ADMIN', 'OPERATOR', 'PENGURUS')
-  createMasuk(@Body() dto: CreatePerlengkapanMasukDto) {
-    return this.perlengkapanService.createMasuk(dto);
+  createMasuk(
+    @Body() dto: CreatePerlengkapanMasukDto,
+    @CurrentUser() user: AuthUser,
+  ) {
+    return this.perlengkapanService.createMasuk({
+      ...dto,
+      dicatat_oleh: user.id,
+    });
   }
 
   @Delete('masuk/:id')
   @Roles('ADMIN', 'PENGURUS')
-  deleteMasuk(@Param('id') id: string) {
-    return this.perlengkapanService.deleteMasuk(Number(id));
+  deleteMasuk(@Param('id') id: string, @CurrentUser() user: AuthUser) {
+    return this.perlengkapanService.deleteMasuk(Number(id), user.id);
   }
 
   @Get('penyesuaian')
@@ -83,18 +98,29 @@ export class PerlengkapanController {
 
   @Post('penyesuaian')
   @Roles('ADMIN', 'PENGURUS')
-  createPenyesuaian(@Body() dto: CreatePenyesuaianPerlengkapanDto) {
-    return this.perlengkapanService.createPenyesuaian(dto);
+  createPenyesuaian(
+    @Body() dto: CreatePenyesuaianPerlengkapanDto,
+    @CurrentUser() user: AuthUser,
+  ) {
+    return this.perlengkapanService.createPenyesuaian({
+      ...dto,
+      dicatat_oleh: user.id,
+    });
   }
 
   @Delete('penyesuaian/:id')
   @Roles('ADMIN', 'PENGURUS')
-  deletePenyesuaian(@Param('id') id: string) {
-    return this.perlengkapanService.deletePenyesuaian(Number(id));
+  deletePenyesuaian(@Param('id') id: string, @CurrentUser() user: AuthUser) {
+    return this.perlengkapanService.deletePenyesuaian(Number(id), user.id);
   }
 
   @Get('riwayat-pemakaian')
   listRiwayatPemakaian() {
     return this.perlengkapanService.listRiwayatPemakaian();
+  }
+
+  @Get('logs')
+  listLogAktivitas() {
+    return this.perlengkapanService.listLogAktivitas();
   }
 }

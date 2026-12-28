@@ -192,20 +192,22 @@ export class PerlengkapanService {
     const [masters, masukRows, pemakaianRows, penyesuaianRows] =
       await Promise.all([
         this.prisma.masterPerlengkapan.findMany({
+          where: { deleted_at: null },
           orderBy: { kode_perlengkapan: 'asc' },
         }),
         this.prisma.perlengkapanMasuk.groupBy({
           by: ['kode_perlengkapan'],
+          where: { deleted_at: null },
           _sum: { jumlah: true },
         }),
         this.prisma.pemakaianMaterialBatch.groupBy({
           by: ['kode_material'],
-          where: { jenis: JenisMaterial.perlengkapan },
+          where: { jenis: JenisMaterial.perlengkapan, deleted_at: null },
           _sum: { jumlah_terpakai: true, jumlah_rusak: true },
         }),
         this.prisma.penyesuaianStok.groupBy({
           by: ['kode_item'],
-          where: { jenis_item: JenisMaterial.perlengkapan },
+          where: { jenis_item: JenisMaterial.perlengkapan, deleted_at: null },
           _sum: { selisih: true },
         }),
       ]);
@@ -258,6 +260,22 @@ export class PerlengkapanService {
     });
   }
 
+  private recordDemoLog(
+    pengguna: number,
+    aksi: string,
+    dataLama: Record<string, unknown> | null,
+    dataBaru: Record<string, unknown> | null,
+  ) {
+    this.demo.logAktivitas.unshift({
+      id: this.demo.nextLogId++,
+      waktu: new Date().toISOString(),
+      pengguna,
+      aksi,
+      data_lama: dataLama,
+      data_baru: dataBaru,
+    });
+  }
+
   /**
    * F-01: List Master Perlengkapan
    */
@@ -266,6 +284,7 @@ export class PerlengkapanService {
       return this.demo.masterPerlengkapan;
     }
     const rows = await this.prisma.masterPerlengkapan.findMany({
+      where: { deleted_at: null },
       orderBy: { kode_perlengkapan: 'asc' },
     });
     return rows.map((r) => ({ ...r, stok_minimum: Number(r.stok_minimum) }));
@@ -274,7 +293,7 @@ export class PerlengkapanService {
   /**
    * F-01: Create Master Perlengkapan
    */
-  async createMaster(dto: CreateMasterPerlengkapanDto) {
+  async createMaster(dto: CreateMasterPerlengkapanDto, userId = 1) {
     const kode = dto.kode_perlengkapan?.trim().toUpperCase();
     const nama = dto.nama_perlengkapan?.trim();
     const kategori = dto.kategori?.trim();
@@ -307,6 +326,7 @@ export class PerlengkapanService {
         stok_minimum: stokMin,
       };
       this.demo.masterPerlengkapan.push(created);
+      this.recordDemoLog(userId, 'TAMBAH_MASTER_PERLENGKAPAN', null, created);
       return created;
     }
 
@@ -317,14 +337,30 @@ export class PerlengkapanService {
       throw new ConflictException(`Kode perlengkapan ${kode} sudah terdaftar.`);
     }
 
-    const created = await this.prisma.masterPerlengkapan.create({
-      data: {
-        kode_perlengkapan: kode,
-        nama_perlengkapan: nama,
-        kategori,
-        satuan,
-        stok_minimum: stokMin,
-      },
+    const created = await this.prisma.$transaction(async (tx) => {
+      const row = await tx.masterPerlengkapan.create({
+        data: {
+          kode_perlengkapan: kode,
+          nama_perlengkapan: nama,
+          kategori,
+          satuan,
+          stok_minimum: stokMin,
+        },
+      });
+      await tx.logAktivitas.create({
+        data: {
+          pengguna: userId,
+          aksi: 'TAMBAH_MASTER_PERLENGKAPAN',
+          data_baru: {
+            kode_perlengkapan: kode,
+            nama_perlengkapan: nama,
+            kategori,
+            satuan,
+            stok_minimum: stokMin,
+          },
+        },
+      });
+      return row;
     });
     return { ...created, stok_minimum: Number(created.stok_minimum) };
   }
@@ -332,7 +368,11 @@ export class PerlengkapanService {
   /**
    * F-01: Update Master Perlengkapan
    */
-  async updateMaster(kodeRaw: string, dto: UpdateMasterPerlengkapanDto) {
+  async updateMaster(
+    kodeRaw: string,
+    dto: UpdateMasterPerlengkapanDto,
+    userId = 1,
+  ) {
     const kode = kodeRaw.trim().toUpperCase();
 
     if (dto.stok_minimum !== undefined) {
@@ -356,18 +396,22 @@ export class PerlengkapanService {
           : target.stok_minimum;
       assertValidQuantityForUnit(nextStokMin, nextSatuan, 'Stok minimum');
 
+      const oldData = { ...target };
       if (dto.nama_perlengkapan?.trim())
         target.nama_perlengkapan = dto.nama_perlengkapan.trim();
       if (dto.kategori?.trim()) target.kategori = dto.kategori.trim();
       target.satuan = nextSatuan;
       target.stok_minimum = nextStokMin;
+      this.recordDemoLog(userId, 'UBAH_MASTER_PERLENGKAPAN', oldData, {
+        ...target,
+      });
       return target;
     }
 
     const existing = await this.prisma.masterPerlengkapan.findUnique({
       where: { kode_perlengkapan: kode },
     });
-    if (!existing) {
+    if (!existing || existing.deleted_at) {
       throw new NotFoundException(`Perlengkapan ${kode} tidak ditemukan.`);
     }
 
@@ -378,20 +422,43 @@ export class PerlengkapanService {
         : Number(existing.stok_minimum);
     assertValidQuantityForUnit(nextStokMin, nextSatuan, 'Stok minimum');
 
-    const updated = await this.prisma.masterPerlengkapan.update({
-      where: { kode_perlengkapan: kode },
-      data: {
-        nama_perlengkapan:
-          dto.nama_perlengkapan?.trim() || existing.nama_perlengkapan,
-        kategori: dto.kategori?.trim() || existing.kategori,
-        satuan: nextSatuan,
-        stok_minimum: nextStokMin,
-      },
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const row = await tx.masterPerlengkapan.update({
+        where: { kode_perlengkapan: kode },
+        data: {
+          nama_perlengkapan:
+            dto.nama_perlengkapan?.trim() || existing.nama_perlengkapan,
+          kategori: dto.kategori?.trim() || existing.kategori,
+          satuan: nextSatuan,
+          stok_minimum: nextStokMin,
+        },
+      });
+      await tx.logAktivitas.create({
+        data: {
+          pengguna: userId,
+          aksi: 'UBAH_MASTER_PERLENGKAPAN',
+          data_lama: {
+            kode_perlengkapan: existing.kode_perlengkapan,
+            nama_perlengkapan: existing.nama_perlengkapan,
+            kategori: existing.kategori,
+            satuan: existing.satuan,
+            stok_minimum: Number(existing.stok_minimum),
+          },
+          data_baru: {
+            kode_perlengkapan: row.kode_perlengkapan,
+            nama_perlengkapan: row.nama_perlengkapan,
+            kategori: row.kategori,
+            satuan: row.satuan,
+            stok_minimum: Number(row.stok_minimum),
+          },
+        },
+      });
+      return row;
     });
     return { ...updated, stok_minimum: Number(updated.stok_minimum) };
   }
 
-  async deleteMaster(kodeRaw: string) {
+  async deleteMaster(kodeRaw: string, userId = 1) {
     const kode = kodeRaw.trim().toUpperCase();
 
     if (this.prisma.useDemoMode) {
@@ -416,7 +483,18 @@ export class PerlengkapanService {
           `Perlengkapan ${kode} tidak dapat dihapus karena masih memiliki riwayat stok atau pemakaian.`,
         );
       }
-      this.demo.masterPerlengkapan.splice(index, 1);
+      const [deleted] = this.demo.masterPerlengkapan.splice(index, 1);
+      this.recordDemoLog(
+        userId,
+        'HAPUS_MASTER_PERLENGKAPAN',
+        { ...deleted },
+        {
+          kode_perlengkapan: deleted.kode_perlengkapan,
+          nama_perlengkapan: deleted.nama_perlengkapan,
+          deleted_at: new Date().toISOString(),
+          deleted_by: userId,
+        },
+      );
       return { kode_perlengkapan: kode, deleted: true };
     }
 
@@ -425,23 +503,25 @@ export class PerlengkapanService {
         const existing = await tx.masterPerlengkapan.findUnique({
           where: { kode_perlengkapan: kode },
         });
-        if (!existing) {
+        if (!existing || existing.deleted_at) {
           throw new NotFoundException(`Perlengkapan ${kode} tidak ditemukan.`);
         }
         const [masuk, pemakaian, penyesuaian] = await Promise.all([
           tx.perlengkapanMasuk.count({
-            where: { kode_perlengkapan: kode },
+            where: { kode_perlengkapan: kode, deleted_at: null },
           }),
           tx.pemakaianMaterialBatch.count({
             where: {
               jenis: JenisMaterial.perlengkapan,
               kode_material: kode,
+              deleted_at: null,
             },
           }),
           tx.penyesuaianStok.count({
             where: {
               jenis_item: JenisMaterial.perlengkapan,
               kode_item: kode,
+              deleted_at: null,
             },
           }),
         ]);
@@ -450,8 +530,29 @@ export class PerlengkapanService {
             `Perlengkapan ${kode} tidak dapat dihapus karena masih memiliki riwayat stok atau pemakaian.`,
           );
         }
-        await tx.masterPerlengkapan.delete({
+        const deletedAt = new Date();
+        await tx.masterPerlengkapan.update({
           where: { kode_perlengkapan: kode },
+          data: { deleted_at: deletedAt, deleted_by: userId },
+        });
+        await tx.logAktivitas.create({
+          data: {
+            pengguna: userId,
+            aksi: 'HAPUS_MASTER_PERLENGKAPAN',
+            data_lama: {
+              kode_perlengkapan: existing.kode_perlengkapan,
+              nama_perlengkapan: existing.nama_perlengkapan,
+              kategori: existing.kategori,
+              satuan: existing.satuan,
+              stok_minimum: Number(existing.stok_minimum),
+            },
+            data_baru: {
+              kode_perlengkapan: existing.kode_perlengkapan,
+              nama_perlengkapan: existing.nama_perlengkapan,
+              deleted_at: deletedAt.toISOString(),
+              deleted_by: userId,
+            },
+          },
         });
         return { kode_perlengkapan: kode, deleted: true };
       },
@@ -480,6 +581,7 @@ export class PerlengkapanService {
     }
 
     const rows = await this.prisma.perlengkapanMasuk.findMany({
+      where: { deleted_at: null },
       include: { masterperlengkapan: true },
       orderBy: [{ tanggal: 'desc' }, { id: 'desc' }],
     });
@@ -529,6 +631,10 @@ export class PerlengkapanService {
         dicatat_oleh: dicatatOleh,
       };
       this.demo.perlengkapanMasuk.push(created);
+      this.recordDemoLog(dicatatOleh, 'PERLENGKAPAN_MASUK', null, {
+        ...created,
+        nama_perlengkapan: master.nama_perlengkapan,
+      });
       return {
         ...created,
         nama_perlengkapan: master.nama_perlengkapan,
@@ -539,7 +645,7 @@ export class PerlengkapanService {
     const master = await this.prisma.masterPerlengkapan.findUnique({
       where: { kode_perlengkapan: kode },
     });
-    if (!master) {
+    if (!master || master.deleted_at) {
       throw new NotFoundException(`Perlengkapan ${kode} tidak ditemukan.`);
     }
     assertValidQuantityForUnit(jumlah, master.satuan, 'Jumlah masuk');
@@ -581,7 +687,7 @@ export class PerlengkapanService {
     };
   }
 
-  async deleteMasuk(id: number) {
+  async deleteMasuk(id: number, userId = 1) {
     if (!Number.isInteger(id) || id < 1) {
       throw new BadRequestException('ID barang masuk tidak valid.');
     }
@@ -600,6 +706,21 @@ export class PerlengkapanService {
         );
       }
       this.demo.perlengkapanMasuk.splice(index, 1);
+      this.recordDemoLog(
+        userId,
+        'HAPUS_PERLENGKAPAN_MASUK',
+        {
+          id,
+          kode_perlengkapan: existing.kode_perlengkapan,
+          jumlah: existing.jumlah,
+        },
+        {
+          id,
+          kode_perlengkapan: existing.kode_perlengkapan,
+          deleted_at: new Date().toISOString(),
+          deleted_by: userId,
+        },
+      );
       return { id, deleted: true };
     }
 
@@ -608,18 +729,22 @@ export class PerlengkapanService {
         const existing = await tx.perlengkapanMasuk.findUnique({
           where: { id },
         });
-        if (!existing) {
+        if (!existing || existing.deleted_at) {
           throw new NotFoundException(`Catatan barang masuk #${id} tidak ditemukan.`);
         }
         const [masuk, pemakaian, penyesuaian] = await Promise.all([
           tx.perlengkapanMasuk.aggregate({
-            where: { kode_perlengkapan: existing.kode_perlengkapan },
+            where: {
+              kode_perlengkapan: existing.kode_perlengkapan,
+              deleted_at: null,
+            },
             _sum: { jumlah: true },
           }),
           tx.pemakaianMaterialBatch.aggregate({
             where: {
               jenis: JenisMaterial.perlengkapan,
               kode_material: existing.kode_perlengkapan,
+              deleted_at: null,
             },
             _sum: { jumlah_terpakai: true, jumlah_rusak: true },
           }),
@@ -627,6 +752,7 @@ export class PerlengkapanService {
             where: {
               jenis_item: JenisMaterial.perlengkapan,
               kode_item: existing.kode_perlengkapan,
+              deleted_at: null,
             },
             _sum: { selisih: true },
           }),
@@ -642,15 +768,25 @@ export class PerlengkapanService {
             `Catatan barang masuk #${id} tidak dapat dihapus karena akan membuat stok ${existing.kode_perlengkapan} menjadi minus.`,
           );
         }
-        await tx.perlengkapanMasuk.delete({ where: { id } });
+        const deletedAt = new Date();
+        await tx.perlengkapanMasuk.update({
+          where: { id },
+          data: { deleted_at: deletedAt, deleted_by: userId },
+        });
         await tx.logAktivitas.create({
           data: {
-            pengguna: existing.dicatat_oleh,
+            pengguna: userId,
             aksi: 'HAPUS_PERLENGKAPAN_MASUK',
             data_lama: {
               id,
               kode_perlengkapan: existing.kode_perlengkapan,
               jumlah: Number(existing.jumlah),
+            },
+            data_baru: {
+              id,
+              kode_perlengkapan: existing.kode_perlengkapan,
+              deleted_at: deletedAt.toISOString(),
+              deleted_by: userId,
             },
           },
         });
@@ -682,7 +818,7 @@ export class PerlengkapanService {
 
     const [rows, masters] = await Promise.all([
       this.prisma.penyesuaianStok.findMany({
-        where: { jenis_item: JenisMaterial.perlengkapan },
+        where: { jenis_item: JenisMaterial.perlengkapan, deleted_at: null },
         orderBy: [{ tanggal: 'desc' }, { id: 'desc' }],
       }),
       this.prisma.masterPerlengkapan.findMany(),
@@ -753,6 +889,18 @@ export class PerlengkapanService {
         dicatat_oleh: dicatatOleh,
       };
       this.demo.penyesuaianStok.push(created);
+      this.recordDemoLog(
+        dicatatOleh,
+        'PENYESUAIAN_STOK_PERLENGKAPAN',
+        { kode_item: kode, sisa: currentItem.sisa },
+        {
+          kode_item: kode,
+          nama_perlengkapan: currentItem.nama_perlengkapan,
+          selisih,
+          sisa: check.nextBalance,
+          alasan,
+        },
+      );
       return {
         ...created,
         nama_perlengkapan: currentItem.nama_perlengkapan,
@@ -802,7 +950,7 @@ export class PerlengkapanService {
     };
   }
 
-  async deletePenyesuaian(id: number) {
+  async deletePenyesuaian(id: number, userId = 1) {
     if (!Number.isInteger(id) || id < 1) {
       throw new BadRequestException('ID penyesuaian stok tidak valid.');
     }
@@ -823,26 +971,50 @@ export class PerlengkapanService {
         );
       }
       this.demo.penyesuaianStok.splice(index, 1);
+      this.recordDemoLog(
+        userId,
+        'HAPUS_PENYESUAIAN_STOK_PERLENGKAPAN',
+        {
+          id,
+          kode_item: existing.kode_item,
+          selisih: existing.selisih,
+          alasan: existing.alasan,
+        },
+        {
+          id,
+          kode_item: existing.kode_item,
+          deleted_at: new Date().toISOString(),
+          deleted_by: userId,
+        },
+      );
       return { id, deleted: true };
     }
 
     return this.prisma.$transaction(
       async (tx) => {
         const existing = await tx.penyesuaianStok.findFirst({
-          where: { id, jenis_item: JenisMaterial.perlengkapan },
+          where: {
+            id,
+            jenis_item: JenisMaterial.perlengkapan,
+            deleted_at: null,
+          },
         });
         if (!existing) {
           throw new NotFoundException(`Penyesuaian stok #${id} tidak ditemukan.`);
         }
         const [masuk, pemakaian, penyesuaian] = await Promise.all([
           tx.perlengkapanMasuk.aggregate({
-            where: { kode_perlengkapan: existing.kode_item },
+            where: {
+              kode_perlengkapan: existing.kode_item,
+              deleted_at: null,
+            },
             _sum: { jumlah: true },
           }),
           tx.pemakaianMaterialBatch.aggregate({
             where: {
               jenis: JenisMaterial.perlengkapan,
               kode_material: existing.kode_item,
+              deleted_at: null,
             },
             _sum: { jumlah_terpakai: true, jumlah_rusak: true },
           }),
@@ -850,6 +1022,7 @@ export class PerlengkapanService {
             where: {
               jenis_item: JenisMaterial.perlengkapan,
               kode_item: existing.kode_item,
+              deleted_at: null,
             },
             _sum: { selisih: true },
           }),
@@ -866,16 +1039,26 @@ export class PerlengkapanService {
             `Penyesuaian stok #${id} tidak dapat dihapus karena akan membuat stok ${existing.kode_item} menjadi minus.`,
           );
         }
-        await tx.penyesuaianStok.delete({ where: { id } });
+        const deletedAt = new Date();
+        await tx.penyesuaianStok.update({
+          where: { id },
+          data: { deleted_at: deletedAt, deleted_by: userId },
+        });
         await tx.logAktivitas.create({
           data: {
-            pengguna: existing.dicatat_oleh,
+            pengguna: userId,
             aksi: 'HAPUS_PENYESUAIAN_STOK_PERLENGKAPAN',
             data_lama: {
               id,
               kode_item: existing.kode_item,
               selisih: Number(existing.selisih),
               alasan: existing.alasan,
+            },
+            data_baru: {
+              id,
+              kode_item: existing.kode_item,
+              deleted_at: deletedAt.toISOString(),
+              deleted_by: userId,
             },
           },
         });
@@ -915,7 +1098,7 @@ export class PerlengkapanService {
 
     const [rows, masters] = await Promise.all([
       this.prisma.pemakaianMaterialBatch.findMany({
-        where: { jenis: JenisMaterial.perlengkapan },
+        where: { jenis: JenisMaterial.perlengkapan, deleted_at: null },
         include: { batch: true },
         orderBy: { id: 'desc' },
       }),
@@ -934,6 +1117,69 @@ export class PerlengkapanService {
         satuan: m?.satuan ?? 'pcs',
         jumlah_terpakai: Number(r.jumlah_terpakai),
         jumlah_rusak: Number(r.jumlah_rusak),
+      };
+    });
+  }
+
+  /**
+   * Riwayat perubahan & soft delete (LogAktivitas) untuk modul perlengkapan.
+   */
+  async listLogAktivitas() {
+    const aksiList = [
+      'TAMBAH_MASTER_PERLENGKAPAN',
+      'UBAH_MASTER_PERLENGKAPAN',
+      'HAPUS_MASTER_PERLENGKAPAN',
+      'PERLENGKAPAN_MASUK',
+      'HAPUS_PERLENGKAPAN_MASUK',
+      'PENYESUAIAN_STOK_PERLENGKAPAN',
+      'HAPUS_PENYESUAIAN_STOK_PERLENGKAPAN',
+    ];
+
+    if (this.prisma.useDemoMode) {
+      const userMap = new Map(this.demo.pengguna.map((u) => [u.id, u]));
+      return this.demo.logAktivitas
+        .filter((l) => aksiList.includes(l.aksi))
+        .map((l) => {
+          const u = userMap.get(l.pengguna);
+          return {
+            id: l.id,
+            waktu: l.waktu,
+            pengguna: l.pengguna,
+            nama_pengguna: u?.nama ?? `Pengguna #${l.pengguna}`,
+            peran_pengguna: u?.peran ?? null,
+            aksi: l.aksi,
+            data_lama: l.data_lama ?? null,
+            data_baru: l.data_baru ?? null,
+          };
+        });
+    }
+
+    const rows = await this.prisma.logAktivitas.findMany({
+      where: { aksi: { in: aksiList } },
+      orderBy: { waktu: 'desc' },
+      take: 100,
+    });
+
+    const userIds = Array.from(new Set(rows.map((r) => r.pengguna)));
+    const users = userIds.length
+      ? await this.prisma.pengguna.findMany({
+          where: { id: { in: userIds } },
+          select: { id: true, nama: true, peran: true },
+        })
+      : [];
+    const userMap = new Map(users.map((u) => [u.id, u]));
+
+    return rows.map((r) => {
+      const u = userMap.get(r.pengguna);
+      return {
+        id: r.id,
+        waktu: r.waktu.toISOString(),
+        pengguna: r.pengguna,
+        nama_pengguna: u?.nama ?? `Pengguna #${r.pengguna}`,
+        peran_pengguna: u?.peran ?? null,
+        aksi: r.aksi,
+        data_lama: (r.data_lama as Record<string, unknown> | null) ?? null,
+        data_baru: (r.data_baru as Record<string, unknown> | null) ?? null,
       };
     });
   }

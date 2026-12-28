@@ -15,6 +15,84 @@ function addDays(date: Date, days: number): Date {
 
 const DEFAULT_MASA_SIMPAN_HARI = 30;
 
+const masterBahanData = [
+  {
+    kode_bahan: 'TPG-01',
+    nama_bahan: 'Tepung jagung',
+    satuan: 'kg',
+    stok_minimum: 10,
+  },
+  { kode_bahan: 'GLA-01', nama_bahan: 'Gula', satuan: 'kg', stok_minimum: 5 },
+  {
+    kode_bahan: 'MRG-01',
+    nama_bahan: 'Margarin',
+    satuan: 'kg',
+    stok_minimum: 5,
+  },
+  { kode_bahan: 'TLR-01', nama_bahan: 'Telur', satuan: 'kg', stok_minimum: 5 },
+  {
+    kode_bahan: 'CHP-01',
+    nama_bahan: 'Topping choco chips',
+    satuan: 'kg',
+    stok_minimum: 2,
+  },
+];
+
+const masterKemasanData = [
+  {
+    kode_kemasan: 'KMS-01',
+    nama_ukuran: 'Kemasan 250 g',
+    satuan: 'pcs',
+    stok_minimum: 100,
+  },
+  {
+    kode_kemasan: 'KMS-02',
+    nama_ukuran: 'Kemasan 500 g',
+    satuan: 'pcs',
+    stok_minimum: 100,
+  },
+];
+
+const masterLabelData = [
+  {
+    kode_label: 'LBL-01',
+    nama_varian: 'Label cookies jagung',
+    ukuran: 'Standar',
+    stok_minimum: 100,
+  },
+];
+
+const masterPerlengkapanData = [
+  {
+    kode_perlengkapan: 'MSK-01',
+    nama_perlengkapan: 'Masker',
+    kategori: 'APD/higiene',
+    satuan: 'pcs',
+    stok_minimum: 20,
+  },
+  {
+    kode_perlengkapan: 'BKP-01',
+    nama_perlengkapan: 'Baking paper',
+    kategori: 'pendukung produksi',
+    satuan: 'meter',
+    stok_minimum: 50,
+  },
+  {
+    kode_perlengkapan: 'HGL-01',
+    nama_perlengkapan: 'Handglove',
+    kategori: 'APD/higiene',
+    satuan: 'pcs',
+    stok_minimum: 20,
+  },
+  {
+    kode_perlengkapan: 'HDC-01',
+    nama_perlengkapan: 'Headcap',
+    kategori: 'APD/higiene',
+    satuan: 'pcs',
+    stok_minimum: 20,
+  },
+];
+
 const masterProdukData = [
   {
     kode_produk: 'CKJ-250',
@@ -28,7 +106,7 @@ const masterProdukData = [
   },
 ];
 
-// Contoh data batch produksi dari docs/requirement.md (tanggal acuan: 2026-11-23)
+// Contoh data batch produksi sesuai sheet Contoh Data (tanggal acuan: 23 Nov 2026)
 const batchProduksiData = [
   {
     kode_batch: 'CKJ-261015-01',
@@ -38,7 +116,7 @@ const batchProduksiData = [
     jumlah_reject: 0,
     status: 'Expired',
     pelaksana: 'KWT Dahlia Indah',
-    catatan: 'Data awal contoh (keluar 95, sisa 25 per 2026-11-23)',
+    catatan: 'Data contoh (diproduksi 120, keluar 95, sisa 25)',
   },
   {
     kode_batch: 'CKJ-261101-01',
@@ -48,7 +126,7 @@ const batchProduksiData = [
     jumlah_reject: 0,
     status: 'Mendekati expired',
     pelaksana: 'KWT Dahlia Indah',
-    catatan: 'Data awal contoh (keluar 60, sisa 90 per 2026-11-23)',
+    catatan: 'Data contoh (diproduksi 150, keluar 60, sisa 90)',
   },
   {
     kode_batch: 'CKJ-261116-01',
@@ -58,7 +136,7 @@ const batchProduksiData = [
     jumlah_reject: 0,
     status: 'Aman',
     pelaksana: 'KWT Dahlia Indah',
-    catatan: 'Data awal contoh (keluar 0, sisa 100 per 2026-11-23)',
+    catatan: 'Data contoh (diproduksi 100, keluar 0, sisa 100)',
   },
   {
     kode_batch: 'CKJ-261120-01',
@@ -68,15 +146,8 @@ const batchProduksiData = [
     jumlah_reject: 0,
     status: 'Habis',
     pelaksana: 'KWT Dahlia Indah',
-    catatan: 'Data awal contoh (keluar 45, sisa 0 per 2026-11-23)',
+    catatan: 'Data contoh (diproduksi 45, keluar 45, sisa 0)',
   },
-];
-
-const masterPerlengkapanData = [
-  { kode_perlengkapan: 'MSK-01', nama_perlengkapan: 'Masker', kategori: 'APD/higiene', satuan: 'pcs', stok_minimum: 20 },
-  { kode_perlengkapan: 'BKP-01', nama_perlengkapan: 'Baking paper', kategori: 'pendukung produksi', satuan: 'meter', stok_minimum: 50 },
-  { kode_perlengkapan: 'HGL-01', nama_perlengkapan: 'Handglove', kategori: 'APD/higiene', satuan: 'pcs', stok_minimum: 20 },
-  { kode_perlengkapan: 'HDC-01', nama_perlengkapan: 'Headcap', kategori: 'APD/higiene', satuan: 'pcs', stok_minimum: 20 },
 ];
 
 async function main() {
@@ -140,21 +211,75 @@ async function main() {
     throw new Error('Akun operator gagal dibuat.');
   }
 
-  // 2. Master Produk & Batch Produksi (Akmal)
-  const masaSimpanMap = new Map<string, number>();
+  // 2. Master Data (Bahan Baku, Kemasan, Label, Perlengkapan, Produk)
+  for (const item of masterBahanData) {
+    await prisma.masterBahan.upsert({
+      where: { kode_bahan: item.kode_bahan },
+      update: {
+        nama_bahan: item.nama_bahan,
+        satuan: item.satuan,
+        stok_minimum: item.stok_minimum,
+        deleted_at: null,
+      },
+      create: item,
+    });
+  }
 
+  for (const item of masterKemasanData) {
+    await prisma.masterKemasan.upsert({
+      where: { kode_kemasan: item.kode_kemasan },
+      update: {
+        nama_ukuran: item.nama_ukuran,
+        satuan: item.satuan,
+        stok_minimum: item.stok_minimum,
+        deleted_at: null,
+      },
+      create: item,
+    });
+  }
+
+  for (const item of masterLabelData) {
+    await prisma.masterLabel.upsert({
+      where: { kode_label: item.kode_label },
+      update: {
+        nama_varian: item.nama_varian,
+        ukuran: item.ukuran,
+        stok_minimum: item.stok_minimum,
+        deleted_at: null,
+      },
+      create: item,
+    });
+  }
+
+  for (const item of masterPerlengkapanData) {
+    await prisma.masterPerlengkapan.upsert({
+      where: { kode_perlengkapan: item.kode_perlengkapan },
+      update: {
+        nama_perlengkapan: item.nama_perlengkapan,
+        kategori: item.kategori,
+        satuan: item.satuan,
+        stok_minimum: item.stok_minimum,
+        deleted_at: null,
+      },
+      create: item,
+    });
+  }
+
+  const masaSimpanMap = new Map<string, number>();
   for (const produk of masterProdukData) {
     const saved = await prisma.masterProduk.upsert({
       where: { kode_produk: produk.kode_produk },
       update: {
         nama_produk: produk.nama_produk,
         masa_simpan_hari: produk.masa_simpan_hari,
+        deleted_at: null,
       },
       create: produk,
     });
     masaSimpanMap.set(saved.kode_produk, saved.masa_simpan_hari);
   }
 
+  // 3. Batch Produksi (4 batch sesuai Contoh Data: total 415 pcs)
   for (const batch of batchProduksiData) {
     const masaSimpan =
       masaSimpanMap.get(batch.kode_produk) ?? DEFAULT_MASA_SIMPAN_HARI;
@@ -171,6 +296,7 @@ async function main() {
         status: batch.status,
         pelaksana: batch.pelaksana,
         catatan: batch.catatan,
+        deleted_at: null,
       },
       create: {
         ...batch,
@@ -179,98 +305,467 @@ async function main() {
     });
   }
 
-  // 3. Master Perlengkapan (Selgy)
-  for (const item of masterPerlengkapanData) {
-    await prisma.masterPerlengkapan.upsert({
-      where: { kode_perlengkapan: item.kode_perlengkapan },
-      update: item,
-      create: item,
+  // 4. Stok Masuk Bahan Baku (50, 25, 20, 20, 10 kg)
+  let tpgMasukId: number | null = null;
+  if (
+    (await prisma.bahanMasuk.count({ where: { kode_bahan: 'TPG-01' } })) === 0
+  ) {
+    const tpgMasuk = await prisma.bahanMasuk.create({
+      data: {
+        tanggal: utcDate(2026, 10, 10),
+        kode_bahan: 'TPG-01',
+        jumlah: 50,
+        sumber: 'Hasil penepungan',
+        no_lot: 'LOT-TPG-01',
+        tgl_sangrai: utcDate(2026, 10, 9),
+        catatan: 'Stok awal contoh',
+        dicatat_oleh: operator.id,
+      },
+    });
+    tpgMasukId = tpgMasuk.id;
+
+    await prisma.bahanMasuk.createMany({
+      data: [
+        {
+          tanggal: utcDate(2026, 10, 10),
+          kode_bahan: 'GLA-01',
+          jumlah: 25,
+          sumber: 'Pembelian',
+          catatan: 'Stok awal contoh',
+          dicatat_oleh: operator.id,
+        },
+        {
+          tanggal: utcDate(2026, 10, 12),
+          kode_bahan: 'MRG-01',
+          jumlah: 20,
+          sumber: 'Pembelian',
+          tgl_kedaluwarsa: utcDate(2027, 2, 15),
+          catatan: 'Stok awal contoh',
+          dicatat_oleh: operator.id,
+        },
+        {
+          tanggal: utcDate(2026, 11, 10),
+          kode_bahan: 'TLR-01',
+          jumlah: 20,
+          sumber: 'Pembelian',
+          tgl_kedaluwarsa: utcDate(2026, 11, 30),
+          catatan: 'Stok awal contoh',
+          dicatat_oleh: operator.id,
+        },
+        {
+          tanggal: utcDate(2026, 10, 12),
+          kode_bahan: 'CHP-01',
+          jumlah: 10,
+          sumber: 'Pembelian',
+          tgl_kedaluwarsa: utcDate(2027, 3, 1),
+          catatan: 'Stok awal contoh',
+          dicatat_oleh: operator.id,
+        },
+      ],
+    });
+  } else {
+    const existingTpg = await prisma.bahanMasuk.findFirst({
+      where: { kode_bahan: 'TPG-01' },
+      orderBy: { id: 'asc' },
+    });
+    tpgMasukId = existingTpg?.id ?? null;
+  }
+
+  // 5. Stok Masuk Kemasan (500 pcs & 120 pcs)
+  if ((await prisma.kemasanMasuk.count()) === 0) {
+    await prisma.kemasanMasuk.createMany({
+      data: [
+        {
+          tanggal: utcDate(2026, 10, 10),
+          kode_kemasan: 'KMS-01',
+          jumlah: 500,
+          catatan: 'Stok awal contoh',
+          dicatat_oleh: operator.id,
+        },
+        {
+          tanggal: utcDate(2026, 10, 10),
+          kode_kemasan: 'KMS-02',
+          jumlah: 120,
+          catatan: 'Stok awal contoh',
+          dicatat_oleh: operator.id,
+        },
+      ],
     });
   }
 
-  // 4. Transaksi awal Perlengkapan & Produk Keluar (hanya jika belum ada)
-  const existingPerlengkapanMasuk = await prisma.perlengkapanMasuk.count();
-  if (existingPerlengkapanMasuk === 0) {
+  // 6. Stok Masuk Label (600 pcs)
+  if ((await prisma.labelMasuk.count()) === 0) {
+    await prisma.labelMasuk.createMany({
+      data: [
+        {
+          tanggal: utcDate(2026, 10, 10),
+          kode_label: 'LBL-01',
+          jumlah: 600,
+          catatan: 'Stok awal contoh',
+          dicatat_oleh: operator.id,
+        },
+      ],
+    });
+  }
+
+  // 7. Stok Masuk Perlengkapan (100, 200, 100, 100)
+  if ((await prisma.perlengkapanMasuk.count()) === 0) {
     await prisma.perlengkapanMasuk.createMany({
       data: [
-        { tanggal: utcDate(2026, 10, 10), kode_perlengkapan: 'MSK-01', jumlah: 100, catatan: 'Stok awal contoh', dicatat_oleh: operator.id },
-        { tanggal: utcDate(2026, 10, 10), kode_perlengkapan: 'BKP-01', jumlah: 200, catatan: 'Stok awal contoh', dicatat_oleh: operator.id },
-        { tanggal: utcDate(2026, 10, 10), kode_perlengkapan: 'HGL-01', jumlah: 100, catatan: 'Stok awal contoh', dicatat_oleh: operator.id },
-        { tanggal: utcDate(2026, 10, 10), kode_perlengkapan: 'HDC-01', jumlah: 100, catatan: 'Stok awal contoh', dicatat_oleh: operator.id },
+        {
+          tanggal: utcDate(2026, 10, 10),
+          kode_perlengkapan: 'MSK-01',
+          jumlah: 100,
+          catatan: 'Stok awal contoh',
+          dicatat_oleh: operator.id,
+        },
+        {
+          tanggal: utcDate(2026, 10, 10),
+          kode_perlengkapan: 'BKP-01',
+          jumlah: 200,
+          catatan: 'Stok awal contoh',
+          dicatat_oleh: operator.id,
+        },
+        {
+          tanggal: utcDate(2026, 10, 10),
+          kode_perlengkapan: 'HGL-01',
+          jumlah: 100,
+          catatan: 'Stok awal contoh',
+          dicatat_oleh: operator.id,
+        },
+        {
+          tanggal: utcDate(2026, 10, 10),
+          kode_perlengkapan: 'HDC-01',
+          jumlah: 100,
+          catatan: 'Stok awal contoh',
+          dicatat_oleh: operator.id,
+        },
       ],
     });
   }
 
-  const existingPemakaianPerlengkapan = await prisma.pemakaianMaterialBatch.count({
-    where: { jenis: JenisMaterial.perlengkapan },
-  });
-  if (existingPemakaianPerlengkapan === 0) {
+  // 8. Pemakaian Material per Batch (total terpakai & rusak 100% cocok dengan tabel Contoh Data)
+  if (
+    (await prisma.pemakaianMaterialBatch.count({
+      where: { jenis: JenisMaterial.bahan },
+    })) === 0
+  ) {
     await prisma.pemakaianMaterialBatch.createMany({
       data: [
-        { kode_batch: 'CKJ-261015-01', jenis: JenisMaterial.perlengkapan, kode_material: 'MSK-01', jumlah_terpakai: 20, jumlah_rusak: 0 },
-        { kode_batch: 'CKJ-261101-01', jenis: JenisMaterial.perlengkapan, kode_material: 'MSK-01', jumlah_terpakai: 20, jumlah_rusak: 0 },
-        { kode_batch: 'CKJ-261116-01', jenis: JenisMaterial.perlengkapan, kode_material: 'MSK-01', jumlah_terpakai: 20, jumlah_rusak: 0 },
-        { kode_batch: 'CKJ-261015-01', jenis: JenisMaterial.perlengkapan, kode_material: 'BKP-01', jumlah_terpakai: 40, jumlah_rusak: 2 },
-        { kode_batch: 'CKJ-261101-01', jenis: JenisMaterial.perlengkapan, kode_material: 'BKP-01', jumlah_terpakai: 40, jumlah_rusak: 2 },
-        { kode_batch: 'CKJ-261116-01', jenis: JenisMaterial.perlengkapan, kode_material: 'BKP-01', jumlah_terpakai: 40, jumlah_rusak: 1 },
-        { kode_batch: 'CKJ-261015-01', jenis: JenisMaterial.perlengkapan, kode_material: 'HGL-01', jumlah_terpakai: 30, jumlah_rusak: 0 },
-        { kode_batch: 'CKJ-261101-01', jenis: JenisMaterial.perlengkapan, kode_material: 'HGL-01', jumlah_terpakai: 30, jumlah_rusak: 0 },
-        { kode_batch: 'CKJ-261116-01', jenis: JenisMaterial.perlengkapan, kode_material: 'HGL-01', jumlah_terpakai: 25, jumlah_rusak: 0 },
-        { kode_batch: 'CKJ-261015-01', jenis: JenisMaterial.perlengkapan, kode_material: 'HDC-01', jumlah_terpakai: 20, jumlah_rusak: 0 },
-        { kode_batch: 'CKJ-261101-01', jenis: JenisMaterial.perlengkapan, kode_material: 'HDC-01', jumlah_terpakai: 20, jumlah_rusak: 0 },
-        { kode_batch: 'CKJ-261116-01', jenis: JenisMaterial.perlengkapan, kode_material: 'HDC-01', jumlah_terpakai: 20, jumlah_rusak: 0 },
+        // Tepung jagung: 12.5 + 10 + 10 = 32.5 kg (sisa 17.5 kg)
+        {
+          kode_batch: 'CKJ-261015-01',
+          jenis: JenisMaterial.bahan,
+          kode_material: 'TPG-01',
+          id_bahan_masuk: tpgMasukId,
+          jumlah_terpakai: 12.5,
+          jumlah_rusak: 0,
+        },
+        {
+          kode_batch: 'CKJ-261101-01',
+          jenis: JenisMaterial.bahan,
+          kode_material: 'TPG-01',
+          id_bahan_masuk: tpgMasukId,
+          jumlah_terpakai: 10,
+          jumlah_rusak: 0,
+        },
+        {
+          kode_batch: 'CKJ-261116-01',
+          jenis: JenisMaterial.bahan,
+          kode_material: 'TPG-01',
+          id_bahan_masuk: tpgMasukId,
+          jumlah_terpakai: 10,
+          jumlah_rusak: 0,
+        },
+        // Gula: 5 + 5 + 4 = 14.0 kg (sisa 11.0 kg)
+        {
+          kode_batch: 'CKJ-261015-01',
+          jenis: JenisMaterial.bahan,
+          kode_material: 'GLA-01',
+          jumlah_terpakai: 5,
+          jumlah_rusak: 0,
+        },
+        {
+          kode_batch: 'CKJ-261101-01',
+          jenis: JenisMaterial.bahan,
+          kode_material: 'GLA-01',
+          jumlah_terpakai: 5,
+          jumlah_rusak: 0,
+        },
+        {
+          kode_batch: 'CKJ-261116-01',
+          jenis: JenisMaterial.bahan,
+          kode_material: 'GLA-01',
+          jumlah_terpakai: 4,
+          jumlah_rusak: 0,
+        },
+        // Margarin: 4.5 + 4 + 4 = 12.5 kg (sisa 7.5 kg)
+        {
+          kode_batch: 'CKJ-261015-01',
+          jenis: JenisMaterial.bahan,
+          kode_material: 'MRG-01',
+          jumlah_terpakai: 4.5,
+          jumlah_rusak: 0,
+        },
+        {
+          kode_batch: 'CKJ-261101-01',
+          jenis: JenisMaterial.bahan,
+          kode_material: 'MRG-01',
+          jumlah_terpakai: 4,
+          jumlah_rusak: 0,
+        },
+        {
+          kode_batch: 'CKJ-261116-01',
+          jenis: JenisMaterial.bahan,
+          kode_material: 'MRG-01',
+          jumlah_terpakai: 4,
+          jumlah_rusak: 0,
+        },
+        // Telur: 4 + 3 + 3 = 10.0 kg (sisa 10.0 kg)
+        {
+          kode_batch: 'CKJ-261015-01',
+          jenis: JenisMaterial.bahan,
+          kode_material: 'TLR-01',
+          jumlah_terpakai: 4,
+          jumlah_rusak: 0,
+        },
+        {
+          kode_batch: 'CKJ-261101-01',
+          jenis: JenisMaterial.bahan,
+          kode_material: 'TLR-01',
+          jumlah_terpakai: 3,
+          jumlah_rusak: 0,
+        },
+        {
+          kode_batch: 'CKJ-261116-01',
+          jenis: JenisMaterial.bahan,
+          kode_material: 'TLR-01',
+          jumlah_terpakai: 3,
+          jumlah_rusak: 0,
+        },
+        // Topping choco chips: 2.5 + 2 + 2 = 6.5 kg (sisa 3.5 kg)
+        {
+          kode_batch: 'CKJ-261015-01',
+          jenis: JenisMaterial.bahan,
+          kode_material: 'CHP-01',
+          jumlah_terpakai: 2.5,
+          jumlah_rusak: 0,
+        },
+        {
+          kode_batch: 'CKJ-261101-01',
+          jenis: JenisMaterial.bahan,
+          kode_material: 'CHP-01',
+          jumlah_terpakai: 2,
+          jumlah_rusak: 0,
+        },
+        {
+          kode_batch: 'CKJ-261116-01',
+          jenis: JenisMaterial.bahan,
+          kode_material: 'CHP-01',
+          jumlah_terpakai: 2,
+          jumlah_rusak: 0,
+        },
       ],
     });
   }
 
-  // 5. Produk Keluar (rincian tujuan batch selain CKJ-261101-01 adalah asumsi; total sesuai Contoh Data)
+  if (
+    (await prisma.pemakaianMaterialBatch.count({
+      where: { jenis: JenisMaterial.kemasan },
+    })) === 0
+  ) {
+    await prisma.pemakaianMaterialBatch.createMany({
+      data: [
+        // Kemasan 250 g: terpakai 120 + 100 + 100 = 320, rusak 2 + 2 + 1 = 5 (sisa 175)
+        {
+          kode_batch: 'CKJ-261015-01',
+          jenis: JenisMaterial.kemasan,
+          kode_material: 'KMS-01',
+          jumlah_terpakai: 120,
+          jumlah_rusak: 2,
+        },
+        {
+          kode_batch: 'CKJ-261101-01',
+          jenis: JenisMaterial.kemasan,
+          kode_material: 'KMS-01',
+          jumlah_terpakai: 100,
+          jumlah_rusak: 2,
+        },
+        {
+          kode_batch: 'CKJ-261116-01',
+          jenis: JenisMaterial.kemasan,
+          kode_material: 'KMS-01',
+          jumlah_terpakai: 100,
+          jumlah_rusak: 1,
+        },
+        // Kemasan 500 g: terpakai 45, rusak 0 (sisa 75 -> Stok menipis)
+        {
+          kode_batch: 'CKJ-261120-01',
+          jenis: JenisMaterial.kemasan,
+          kode_material: 'KMS-02',
+          jumlah_terpakai: 45,
+          jumlah_rusak: 0,
+        },
+      ],
+    });
+  }
+
+  if (
+    (await prisma.pemakaianMaterialBatch.count({
+      where: { jenis: JenisMaterial.label },
+    })) === 0
+  ) {
+    await prisma.pemakaianMaterialBatch.createMany({
+      data: [
+        // Label cookies jagung: terpakai 120 + 100 + 100 = 320, rusak 4 + 3 + 3 = 10 (sisa 270)
+        {
+          kode_batch: 'CKJ-261015-01',
+          jenis: JenisMaterial.label,
+          kode_material: 'LBL-01',
+          jumlah_terpakai: 120,
+          jumlah_rusak: 4,
+        },
+        {
+          kode_batch: 'CKJ-261101-01',
+          jenis: JenisMaterial.label,
+          kode_material: 'LBL-01',
+          jumlah_terpakai: 100,
+          jumlah_rusak: 3,
+        },
+        {
+          kode_batch: 'CKJ-261116-01',
+          jenis: JenisMaterial.label,
+          kode_material: 'LBL-01',
+          jumlah_terpakai: 100,
+          jumlah_rusak: 3,
+        },
+      ],
+    });
+  }
+
+  if (
+    (await prisma.pemakaianMaterialBatch.count({
+      where: { jenis: JenisMaterial.perlengkapan },
+    })) === 0
+  ) {
+    await prisma.pemakaianMaterialBatch.createMany({
+      data: [
+        // Masker: terpakai 60, rusak 0 (sisa 40)
+        {
+          kode_batch: 'CKJ-261015-01',
+          jenis: JenisMaterial.perlengkapan,
+          kode_material: 'MSK-01',
+          jumlah_terpakai: 20,
+          jumlah_rusak: 0,
+        },
+        {
+          kode_batch: 'CKJ-261101-01',
+          jenis: JenisMaterial.perlengkapan,
+          kode_material: 'MSK-01',
+          jumlah_terpakai: 20,
+          jumlah_rusak: 0,
+        },
+        {
+          kode_batch: 'CKJ-261116-01',
+          jenis: JenisMaterial.perlengkapan,
+          kode_material: 'MSK-01',
+          jumlah_terpakai: 20,
+          jumlah_rusak: 0,
+        },
+        // Baking paper: terpakai 120, rusak 5 (sisa 75)
+        {
+          kode_batch: 'CKJ-261015-01',
+          jenis: JenisMaterial.perlengkapan,
+          kode_material: 'BKP-01',
+          jumlah_terpakai: 40,
+          jumlah_rusak: 2,
+        },
+        {
+          kode_batch: 'CKJ-261101-01',
+          jenis: JenisMaterial.perlengkapan,
+          kode_material: 'BKP-01',
+          jumlah_terpakai: 40,
+          jumlah_rusak: 2,
+        },
+        {
+          kode_batch: 'CKJ-261116-01',
+          jenis: JenisMaterial.perlengkapan,
+          kode_material: 'BKP-01',
+          jumlah_terpakai: 40,
+          jumlah_rusak: 1,
+        },
+        // Handglove: terpakai 85, rusak 0 (sisa 15 -> Stok menipis)
+        {
+          kode_batch: 'CKJ-261015-01',
+          jenis: JenisMaterial.perlengkapan,
+          kode_material: 'HGL-01',
+          jumlah_terpakai: 30,
+          jumlah_rusak: 0,
+        },
+        {
+          kode_batch: 'CKJ-261101-01',
+          jenis: JenisMaterial.perlengkapan,
+          kode_material: 'HGL-01',
+          jumlah_terpakai: 30,
+          jumlah_rusak: 0,
+        },
+        {
+          kode_batch: 'CKJ-261116-01',
+          jenis: JenisMaterial.perlengkapan,
+          kode_material: 'HGL-01',
+          jumlah_terpakai: 25,
+          jumlah_rusak: 0,
+        },
+        // Headcap: terpakai 60, rusak 0 (sisa 40)
+        {
+          kode_batch: 'CKJ-261015-01',
+          jenis: JenisMaterial.perlengkapan,
+          kode_material: 'HDC-01',
+          jumlah_terpakai: 20,
+          jumlah_rusak: 0,
+        },
+        {
+          kode_batch: 'CKJ-261101-01',
+          jenis: JenisMaterial.perlengkapan,
+          kode_material: 'HDC-01',
+          jumlah_terpakai: 20,
+          jumlah_rusak: 0,
+        },
+        {
+          kode_batch: 'CKJ-261116-01',
+          jenis: JenisMaterial.perlengkapan,
+          kode_material: 'HDC-01',
+          jumlah_terpakai: 20,
+          jumlah_rusak: 0,
+        },
+      ],
+    });
+  }
+
+  // 9. Produk Keluar (total 95 + 60 + 0 + 45 = 200 pcs, sisa total 215 pcs)
   if ((await prisma.produkKeluar.count()) === 0) {
     const keluar = [
-      ['CKJ-261015-01', 2026, 9, 20, 80, 'penjualan'],
-      ['CKJ-261015-01', 2026, 9, 25, 10, 'sampel'],
-      ['CKJ-261015-01', 2026, 10, 5, 5, 'hibah'],
-      ['CKJ-261101-01', 2026, 10, 10, 50, 'penjualan'],
-      ['CKJ-261101-01', 2026, 10, 12, 10, 'sampel'],
-      ['CKJ-261120-01', 2026, 10, 22, 45, 'penjualan'],
+      ['CKJ-261015-01', 2026, 10, 20, 80, 'penjualan'],
+      ['CKJ-261015-01', 2026, 10, 25, 10, 'sampel'],
+      ['CKJ-261015-01', 2026, 11, 5, 5, 'hibah'],
+      ['CKJ-261101-01', 2026, 11, 10, 50, 'penjualan'],
+      ['CKJ-261101-01', 2026, 11, 12, 10, 'sampel'],
+      ['CKJ-261120-01', 2026, 11, 22, 45, 'penjualan'],
     ] as const;
+
     await prisma.produkKeluar.createMany({
       data: keluar.map(([kode_batch, y, m, d, jumlah, tujuan]) => ({
-        kode_batch, tanggal: utcDate(y, m, d), jumlah, tujuan, dicatat_oleh: operator.id,
+        kode_batch,
+        tanggal: utcDate(y, m, d),
+        jumlah,
+        tujuan,
+        dicatat_oleh: operator.id,
       })),
     });
   }
 
-  // 6. Master & stok awal Bahan Baku
-  const masterBahanData = [
-    { kode_bahan: 'TPG-01', nama_bahan: 'Tepung jagung', satuan: 'kg', stok_minimum: 10 },
-    { kode_bahan: 'GLA-01', nama_bahan: 'Gula', satuan: 'kg', stok_minimum: 5 },
-    { kode_bahan: 'MRG-01', nama_bahan: 'Margarin', satuan: 'kg', stok_minimum: 5 },
-    { kode_bahan: 'TLR-01', nama_bahan: 'Telur', satuan: 'kg', stok_minimum: 5 },
-    { kode_bahan: 'CHP-01', nama_bahan: 'Topping choco chips', satuan: 'kg', stok_minimum: 2 },
-  ];
-  for (const item of masterBahanData) {
-    await prisma.masterBahan.upsert({
-      where: { kode_bahan: item.kode_bahan },
-      update: {},
-      create: item,
-    });
-  }
-
-  if ((await prisma.bahanMasuk.count()) === 0) {
-    const stokAwal = [
-      { kode_bahan: 'TPG-01', tanggal: utcDate(2026, 10, 10), jumlah: 50, sumber: 'Hasil penepungan' },
-      { kode_bahan: 'GLA-01', tanggal: utcDate(2026, 10, 10), jumlah: 25, sumber: 'Pembelian' },
-      { kode_bahan: 'MRG-01', tanggal: utcDate(2026, 10, 12), jumlah: 20, sumber: 'Pembelian', tgl_kedaluwarsa: utcDate(2027, 2, 15) },
-      { kode_bahan: 'TLR-01', tanggal: utcDate(2026, 11, 10), jumlah: 20, sumber: 'Pembelian', tgl_kedaluwarsa: utcDate(2026, 11, 30) },
-      { kode_bahan: 'CHP-01', tanggal: utcDate(2026, 10, 12), jumlah: 10, sumber: 'Pembelian', tgl_kedaluwarsa: utcDate(2027, 3, 1) },
-    ];
-    await prisma.bahanMasuk.createMany({
-      data: stokAwal.map((r) => ({ ...r, dicatat_oleh: operator.id })),
-    });
-  }
-
   console.log(
-    `Seed selesai: ${defaultUsers.length} Pengguna, ${masterProdukData.length} MasterProduk, ${batchProduksiData.length} BatchProduksi, dan ${masterPerlengkapanData.length} MasterPerlengkapan.`,
+    `Seed selesai: ${defaultUsers.length} Pengguna, ${masterBahanData.length} MasterBahan, ${masterKemasanData.length} MasterKemasan, ${masterLabelData.length} MasterLabel, ${masterPerlengkapanData.length} MasterPerlengkapan, ${masterProdukData.length} MasterProduk, dan ${batchProduksiData.length} BatchProduksi.`,
   );
 }
 

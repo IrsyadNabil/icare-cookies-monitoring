@@ -88,10 +88,14 @@ export class BatchesService {
         : DEFAULT_BATAS_PERINGATAN_HARI;
 
     const batches = await this.prisma.batchProduksi.findMany({
-      where: query.kode_produk ? { kode_produk: query.kode_produk } : undefined,
+      where: {
+        deleted_at: null,
+        ...(query.kode_produk ? { kode_produk: query.kode_produk } : {}),
+      },
       include: {
         produk: true,
         keluar: {
+          where: { deleted_at: null },
           select: { jumlah: true },
         },
       },
@@ -127,36 +131,40 @@ export class BatchesService {
       include: {
         produk: true,
         material: {
+          where: { deleted_at: null },
           orderBy: { id: 'asc' },
         },
         keluar: {
+          where: { deleted_at: null },
           orderBy: { tanggal: 'desc' },
         },
       },
     });
 
-    if (!batch) {
+    if (!batch || batch.deleted_at) {
       throw new NotFoundException(`Batch ${kodeBatch} tidak ditemukan`);
     }
 
     return this.enrichBatch(batch, batasHari);
   }
 
-  async delete(kodeBatch: string) {
+  async delete(kodeBatch: string, userId = 1) {
     return this.prisma.$transaction(
       async (tx) => {
         const batch = await tx.batchProduksi.findUnique({
           where: { kode_batch: kodeBatch },
         });
-        if (!batch) {
+        if (!batch || batch.deleted_at) {
           throw new NotFoundException(`Batch ${kodeBatch} tidak ditemukan`);
         }
 
         const [materialCount, keluarCount] = await Promise.all([
           tx.pemakaianMaterialBatch.count({
-            where: { kode_batch: kodeBatch },
+            where: { kode_batch: kodeBatch, deleted_at: null },
           }),
-          tx.produkKeluar.count({ where: { kode_batch: kodeBatch } }),
+          tx.produkKeluar.count({
+            where: { kode_batch: kodeBatch, deleted_at: null },
+          }),
         ]);
         if (materialCount > 0) {
           throw new ConflictException(
@@ -169,7 +177,29 @@ export class BatchesService {
           );
         }
 
-        await tx.batchProduksi.delete({ where: { kode_batch: kodeBatch } });
+        const deletedAt = new Date();
+        await tx.batchProduksi.update({
+          where: { kode_batch: kodeBatch },
+          data: { deleted_at: deletedAt, deleted_by: userId },
+        });
+        await tx.logAktivitas.create({
+          data: {
+            pengguna: userId,
+            aksi: 'HAPUS_BATCH',
+            data_lama: {
+              kode_batch: batch.kode_batch,
+              kode_produk: batch.kode_produk,
+              jumlah_diproduksi: batch.jumlah_diproduksi,
+              jumlah_reject: batch.jumlah_reject,
+              pelaksana: batch.pelaksana,
+            },
+            data_baru: {
+              kode_batch: batch.kode_batch,
+              deleted_at: deletedAt.toISOString(),
+              deleted_by: userId,
+            },
+          },
+        });
         return { kode_batch: kodeBatch, deleted: true };
       },
       { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
@@ -194,7 +224,7 @@ export class BatchesService {
     const produk = await this.prisma.masterProduk.findUnique({
       where: { kode_produk: input.kode_produk },
     });
-    if (!produk) {
+    if (!produk || produk.deleted_at) {
       throw new NotFoundException(
         `Produk dengan kode ${input.kode_produk} tidak ditemukan`,
       );
@@ -261,7 +291,7 @@ export class BatchesService {
   /**
    * D-03, D-07: perbarui hasil produksi (jumlah diproduksi / reject / catatan).
    */
-  async updateHasil(kodeBatch: string, rawBody: unknown) {
+  async updateHasil(kodeBatch: string, rawBody: unknown, userId = 1) {
     const parsed = updateBatchResultSchema.safeParse(rawBody);
     if (!parsed.success) {
       throw new BadRequestException({
@@ -275,12 +305,13 @@ export class BatchesService {
       where: { kode_batch: kodeBatch },
       include: {
         keluar: {
+          where: { deleted_at: null },
           select: { jumlah: true },
         },
       },
     });
 
-    if (!existing) {
+    if (!existing || existing.deleted_at) {
       throw new NotFoundException(`Batch ${kodeBatch} tidak ditemukan`);
     }
 
@@ -300,22 +331,44 @@ export class BatchesService {
     const sisaStok = nextJumlahDiproduksi - totalKeluar;
     const nextStatus = calculateBatchStatus(sisaStok, existing.tanggal_expired);
 
-    const updated = await this.prisma.batchProduksi.update({
-      where: { kode_batch: kodeBatch },
-      data: {
-        jumlah_diproduksi: nextJumlahDiproduksi,
-        jumlah_reject: input.jumlah_reject ?? existing.jumlah_reject,
-        catatan:
-          input.catatan !== undefined ? input.catatan : existing.catatan,
-        status: nextStatus,
-      },
-      include: {
-        produk: true,
-        material: true,
-        keluar: {
-          select: { jumlah: true },
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const row = await tx.batchProduksi.update({
+        where: { kode_batch: kodeBatch },
+        data: {
+          jumlah_diproduksi: nextJumlahDiproduksi,
+          jumlah_reject: input.jumlah_reject ?? existing.jumlah_reject,
+          catatan:
+            input.catatan !== undefined ? input.catatan : existing.catatan,
+          status: nextStatus,
         },
-      },
+        include: {
+          produk: true,
+          material: { where: { deleted_at: null } },
+          keluar: {
+            where: { deleted_at: null },
+            select: { jumlah: true },
+          },
+        },
+      });
+      await tx.logAktivitas.create({
+        data: {
+          pengguna: userId,
+          aksi: 'UBAH_HASIL_BATCH',
+          data_lama: {
+            kode_batch: existing.kode_batch,
+            jumlah_diproduksi: existing.jumlah_diproduksi,
+            jumlah_reject: existing.jumlah_reject,
+            catatan: existing.catatan,
+          },
+          data_baru: {
+            kode_batch: row.kode_batch,
+            jumlah_diproduksi: row.jumlah_diproduksi,
+            jumlah_reject: row.jumlah_reject,
+            catatan: row.catatan,
+          },
+        },
+      });
+      return row;
     });
 
     return this.enrichBatch(updated);
@@ -350,29 +403,29 @@ export class BatchesService {
       const masuk =
         jenis === 'bahan'
           ? await tx.bahanMasuk.aggregate({
-              where: { kode_bahan: kode },
+              where: { kode_bahan: kode, deleted_at: null },
               _sum: { jumlah: true },
             })
           : jenis === 'kemasan'
             ? await tx.kemasanMasuk.aggregate({
-                where: { kode_kemasan: kode },
+                where: { kode_kemasan: kode, deleted_at: null },
                 _sum: { jumlah: true },
               })
             : jenis === 'label'
               ? await tx.labelMasuk.aggregate({
-                  where: { kode_label: kode },
+                  where: { kode_label: kode, deleted_at: null },
                   _sum: { jumlah: true },
                 })
               : await tx.perlengkapanMasuk.aggregate({
-                  where: { kode_perlengkapan: kode },
+                  where: { kode_perlengkapan: kode, deleted_at: null },
                   _sum: { jumlah: true },
                 });
       const pakai = await tx.pemakaianMaterialBatch.aggregate({
-        where: { jenis, kode_material: kode },
+        where: { jenis, kode_material: kode, deleted_at: null },
         _sum: { jumlah_terpakai: true, jumlah_rusak: true },
       });
       const koreksi = await tx.penyesuaianStok.aggregate({
-        where: { jenis_item: jenis, kode_item: kode },
+        where: { jenis_item: jenis, kode_item: kode, deleted_at: null },
         _sum: { selisih: true },
       });
 

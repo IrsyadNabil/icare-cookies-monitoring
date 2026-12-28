@@ -24,7 +24,12 @@ export class OutflowsService {
           ...b,
           keluar: this.demo.produkKeluar.filter((k) => k.kode_batch === b.kode_batch).reduce((a, k) => a + k.jumlah, 0),
         }))
-      : (await this.prisma.batchProduksi.findMany({ include: { produk: true, keluar: true } })).map((b) => ({
+      : (
+          await this.prisma.batchProduksi.findMany({
+            where: { deleted_at: null },
+            include: { produk: true, keluar: { where: { deleted_at: null } } },
+          })
+        ).map((b) => ({
           kode_batch: b.kode_batch,
           nama_produk: b.produk.nama_produk,
           jumlah_diproduksi: b.jumlah_diproduksi,
@@ -52,7 +57,12 @@ export class OutflowsService {
   async list(q: { kode_batch?: string; tujuan?: string }) {
     const rows = this.prisma.useDemoMode
       ? this.demo.produkKeluar
-      : (await this.prisma.produkKeluar.findMany({ orderBy: { id: 'desc' } })).map((k) => ({ ...k, tanggal: day(k.tanggal) }));
+      : (
+          await this.prisma.produkKeluar.findMany({
+            where: { deleted_at: null },
+            orderBy: { id: 'desc' },
+          })
+        ).map((k) => ({ ...k, tanggal: day(k.tanggal) }));
     return rows
       .filter((k) => (!q.kode_batch || k.kode_batch === q.kode_batch) && (!q.tujuan || k.tujuan === q.tujuan))
       .sort((a, b) => b.id - a.id);
@@ -82,8 +92,11 @@ export class OutflowsService {
     // Cek sisa dan simpan dalam satu transaksi serializable agar dua input bersamaan tidak membuat stok negatif.
     return this.prisma.$transaction(
       async (tx) => {
-        const batch = await tx.batchProduksi.findUnique({ where: { kode_batch: dto.kode_batch }, include: { keluar: true } });
-        if (!batch) throw new NotFoundException('Batch tidak ditemukan.');
+        const batch = await tx.batchProduksi.findUnique({
+          where: { kode_batch: dto.kode_batch },
+          include: { keluar: { where: { deleted_at: null } } },
+        });
+        if (!batch || batch.deleted_at) throw new NotFoundException('Batch tidak ditemukan.');
         if (dto.tanggal < day(batch.tanggal_produksi)) throw new BadRequestException(`Tanggal tidak boleh sebelum produksi (${day(batch.tanggal_produksi)}).`);
         const sisa = batch.jumlah_diproduksi - batch.keluar.reduce((a, k) => a + k.jumlah, 0);
         if (jumlah > sisa) throw new BadRequestException(`Jumlah melebihi sisa batch (${sisa} pcs).`);

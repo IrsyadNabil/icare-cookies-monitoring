@@ -24,9 +24,10 @@ export class ProductsService {
    */
   async findAll() {
     return this.prisma.masterProduk.findMany({
+      where: { deleted_at: null },
       include: {
         _count: {
-          select: { batch: true },
+          select: { batch: { where: { deleted_at: null } } },
         },
       },
       orderBy: { kode_produk: 'asc' },
@@ -41,12 +42,12 @@ export class ProductsService {
       where: { kode_produk: kodeProduk },
       include: {
         _count: {
-          select: { batch: true },
+          select: { batch: { where: { deleted_at: null } } },
         },
       },
     });
 
-    if (!product) {
+    if (!product || product.deleted_at) {
       throw new NotFoundException(`Produk ${kodeProduk} tidak ditemukan`);
     }
 
@@ -87,7 +88,7 @@ export class ProductsService {
   /**
    * Ubah nama_produk dan/atau masa_simpan_hari pada MasterProduk.
    */
-  async update(kodeProduk: string, rawBody: unknown) {
+  async update(kodeProduk: string, rawBody: unknown, userId = 1) {
     const parsed = updateProductSchema.safeParse(rawBody);
     if (!parsed.success) {
       throw new BadRequestException({
@@ -109,34 +110,53 @@ export class ProductsService {
     const existing = await this.prisma.masterProduk.findUnique({
       where: { kode_produk: kodeProduk },
     });
-    if (!existing) {
+    if (!existing || existing.deleted_at) {
       throw new NotFoundException(`Produk ${kodeProduk} tidak ditemukan`);
     }
 
-    return this.prisma.masterProduk.update({
-      where: { kode_produk: kodeProduk },
-      data: {
-        ...(input.nama_produk !== undefined
-          ? { nama_produk: input.nama_produk }
-          : {}),
-        ...(input.masa_simpan_hari !== undefined
-          ? { masa_simpan_hari: input.masa_simpan_hari }
-          : {}),
-      },
+    return this.prisma.$transaction(async (tx) => {
+      const updated = await tx.masterProduk.update({
+        where: { kode_produk: kodeProduk },
+        data: {
+          ...(input.nama_produk !== undefined
+            ? { nama_produk: input.nama_produk }
+            : {}),
+          ...(input.masa_simpan_hari !== undefined
+            ? { masa_simpan_hari: input.masa_simpan_hari }
+            : {}),
+        },
+      });
+      await tx.logAktivitas.create({
+        data: {
+          pengguna: userId,
+          aksi: 'UBAH_MASTER_PRODUK',
+          data_lama: {
+            kode_produk: existing.kode_produk,
+            nama_produk: existing.nama_produk,
+            masa_simpan_hari: existing.masa_simpan_hari,
+          },
+          data_baru: {
+            kode_produk: updated.kode_produk,
+            nama_produk: updated.nama_produk,
+            masa_simpan_hari: updated.masa_simpan_hari,
+          },
+        },
+      });
+      return updated;
     });
   }
 
-  async delete(kodeProduk: string) {
+  async delete(kodeProduk: string, userId = 1) {
     return this.prisma.$transaction(
       async (tx) => {
         const product = await tx.masterProduk.findUnique({
           where: { kode_produk: kodeProduk },
         });
-        if (!product) {
+        if (!product || product.deleted_at) {
           throw new NotFoundException(`Produk ${kodeProduk} tidak ditemukan`);
         }
         const batchCount = await tx.batchProduksi.count({
-          where: { kode_produk: kodeProduk },
+          where: { kode_produk: kodeProduk, deleted_at: null },
         });
         if (batchCount > 0) {
           throw new ConflictException(
@@ -144,8 +164,27 @@ export class ProductsService {
           );
         }
 
-        await tx.masterProduk.delete({
+        const deletedAt = new Date();
+        await tx.masterProduk.update({
           where: { kode_produk: kodeProduk },
+          data: { deleted_at: deletedAt, deleted_by: userId },
+        });
+        await tx.logAktivitas.create({
+          data: {
+            pengguna: userId,
+            aksi: 'HAPUS_MASTER_PRODUK',
+            data_lama: {
+              kode_produk: product.kode_produk,
+              nama_produk: product.nama_produk,
+              masa_simpan_hari: product.masa_simpan_hari,
+            },
+            data_baru: {
+              kode_produk: product.kode_produk,
+              nama_produk: product.nama_produk,
+              deleted_at: deletedAt.toISOString(),
+              deleted_by: userId,
+            },
+          },
         });
         return { kode_produk: kodeProduk, deleted: true };
       },

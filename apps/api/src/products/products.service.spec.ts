@@ -17,6 +17,7 @@ describe('ProductsService', () => {
       delete: jest.Mock;
     };
     batchProduksi: { count: jest.Mock };
+    logAktivitas: { create: jest.Mock };
     $transaction: jest.Mock;
   };
 
@@ -30,6 +31,7 @@ describe('ProductsService', () => {
         delete: jest.fn(),
       },
       batchProduksi: { count: jest.fn() },
+      logAktivitas: { create: jest.fn().mockResolvedValue({ id: 1 }) },
       $transaction: jest.fn(async (callback: (tx: typeof prismaMock) => unknown) =>
         callback(prismaMock),
       ),
@@ -117,8 +119,16 @@ describe('ProductsService', () => {
       }),
     );
 
-    const updated = await service.update('CKJ-250', { masa_simpan_hari: 45 });
+    const updated = await service.update('CKJ-250', { masa_simpan_hari: 45 }, 1);
     expect(updated.masa_simpan_hari).toBe(45);
+    expect(prismaMock.logAktivitas.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          pengguna: 1,
+          aksi: 'UBAH_MASTER_PRODUK',
+        }),
+      }),
+    );
   });
 
   it('rejects empty update payload with BadRequestException', async () => {
@@ -130,10 +140,48 @@ describe('ProductsService', () => {
   it('blocks deleting products referenced by batches', async () => {
     prismaMock.masterProduk.findUnique.mockResolvedValue({
       kode_produk: 'CKJ-250',
+      deleted_at: null,
     });
     prismaMock.batchProduksi.count.mockResolvedValue(1);
 
     await expect(service.delete('CKJ-250')).rejects.toThrow(ConflictException);
+    expect(prismaMock.masterProduk.update).not.toHaveBeenCalled();
     expect(prismaMock.masterProduk.delete).not.toHaveBeenCalled();
+  });
+
+  it('soft deletes an unreferenced product and logs activity', async () => {
+    prismaMock.masterProduk.findUnique.mockResolvedValue({
+      kode_produk: 'CKJ-1000',
+      nama_produk: 'Cookies jagung 1 kg',
+      masa_simpan_hari: 45,
+      deleted_at: null,
+    });
+    prismaMock.batchProduksi.count.mockResolvedValue(0);
+    prismaMock.masterProduk.update.mockResolvedValue({
+      kode_produk: 'CKJ-1000',
+    });
+
+    await expect(service.delete('CKJ-1000', 1)).resolves.toEqual({
+      kode_produk: 'CKJ-1000',
+      deleted: true,
+    });
+    expect(prismaMock.masterProduk.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { kode_produk: 'CKJ-1000' },
+        data: expect.objectContaining({
+          deleted_by: 1,
+          deleted_at: expect.any(Date),
+        }),
+      }),
+    );
+    expect(prismaMock.masterProduk.delete).not.toHaveBeenCalled();
+    expect(prismaMock.logAktivitas.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          pengguna: 1,
+          aksi: 'HAPUS_MASTER_PRODUK',
+        }),
+      }),
+    );
   });
 });

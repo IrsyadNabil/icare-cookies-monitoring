@@ -9,9 +9,7 @@ import {
   createBahanMasukApi,
   createMasterBahanApi,
   createPenyesuaianBahanApi,
-  deleteBahanMasukApi,
   deleteMasterBahanApi,
-  deletePenyesuaianBahanApi,
   fetchBahanBakuDetail,
   fetchBahanBakuLogs,
   fetchBahanBakuMonitoring,
@@ -45,11 +43,33 @@ function namaPengguna(id: number): string {
   return DEMO_USERS.find((u) => u.id === id)?.nama ?? `Pengguna #${id}`;
 }
 
-function keteranganLog(data: Record<string, unknown> | null): string {
+function keteranganLog(
+  aksi: string,
+  dataBaru: Record<string, unknown> | null,
+  dataLama: Record<string, unknown> | null,
+): string {
+  const data = dataBaru ?? dataLama;
   if (!data) return '-';
-  const kode = data.kode_bahan ?? data.kode_item ?? '';
+  const kode =
+    dataBaru?.kode_bahan ??
+    dataBaru?.kode_item ??
+    dataLama?.kode_bahan ??
+    dataLama?.kode_item ??
+    '';
+  const nama = dataBaru?.nama_bahan ?? dataLama?.nama_bahan;
+  if (aksi.startsWith('HAPUS_')) {
+    const rincian = [
+      nama,
+      dataLama?.jumlah !== undefined &&
+        `jumlah ${formatNumberId(Number(dataLama.jumlah))}`,
+      dataLama?.selisih !== undefined &&
+        `selisih ${formatSignedNumberId(Number(dataLama.selisih))}`,
+      'dihapus (soft delete)',
+    ].filter(Boolean);
+    return `${kode ? `${kode}: ` : ''}${rincian.join(', ')}`;
+  }
   const rincian = [
-    data.nama_bahan,
+    nama,
     data.jumlah !== undefined && `jumlah ${formatNumberId(Number(data.jumlah))}`,
     data.selisih !== undefined && `selisih ${formatSignedNumberId(Number(data.selisih))}`,
     data.stok_minimum !== undefined &&
@@ -116,7 +136,7 @@ export function BahanBakuWorkspace() {
           peran_pengguna:
             DEMO_USERS.find((u) => u.id === l.pengguna)?.peran ?? 'OPERATOR',
           aksi: l.aksi,
-          keterangan: keteranganLog(l.data_baru),
+          keterangan: keteranganLog(l.aksi, l.data_baru, l.data_lama),
           data_lama: l.data_lama,
           data_baru: l.data_baru,
         })),
@@ -311,36 +331,6 @@ export function BahanBakuWorkspace() {
       await refreshFromApi();
       setModal(null);
       setFeedback(`Master bahan ${kodeBahan} berhasil dihapus.`);
-      return null;
-    } catch (err) {
-      if (err instanceof ApiHttpError) return err.message;
-      return 'Gagal terhubung ke server API.';
-    }
-  };
-
-  const handleDeleteBahanMasuk = async (
-    id: number,
-  ): Promise<string | null> => {
-    try {
-      await deleteBahanMasukApi(id, currentUser);
-      await refreshFromApi();
-      setModal(null);
-      setFeedback(`Catatan bahan masuk #${id} berhasil dihapus.`);
-      return null;
-    } catch (err) {
-      if (err instanceof ApiHttpError) return err.message;
-      return 'Gagal terhubung ke server API.';
-    }
-  };
-
-  const handleDeletePenyesuaianBahan = async (
-    id: number,
-  ): Promise<string | null> => {
-    try {
-      await deletePenyesuaianBahanApi(id, currentUser);
-      await refreshFromApi();
-      setModal(null);
-      setFeedback(`Penyesuaian stok #${id} berhasil dihapus.`);
       return null;
     } catch (err) {
       if (err instanceof ApiHttpError) return err.message;

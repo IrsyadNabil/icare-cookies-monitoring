@@ -246,17 +246,21 @@ export class BahanBakuService {
 
     const [masters, masukRows, pemakaianRows, penyesuaianRows] =
       await Promise.all([
-        this.prisma.masterBahan.findMany({ orderBy: { kode_bahan: 'asc' } }),
+        this.prisma.masterBahan.findMany({
+          where: { deleted_at: null },
+          orderBy: { kode_bahan: 'asc' },
+        }),
         this.prisma.bahanMasuk.findMany({
+          where: { deleted_at: null },
           orderBy: [{ tanggal: 'desc' }, { id: 'desc' }],
         }),
         this.prisma.pemakaianMaterialBatch.findMany({
-          where: { jenis: JenisMaterial.bahan },
+          where: { jenis: JenisMaterial.bahan, deleted_at: null },
           include: { batch: { include: { produk: true } } },
           orderBy: { id: 'desc' },
         }),
         this.prisma.penyesuaianStok.findMany({
-          where: { jenis_item: JenisMaterial.bahan },
+          where: { jenis_item: JenisMaterial.bahan, deleted_at: null },
           orderBy: [{ tanggal: 'desc' }, { id: 'desc' }],
         }),
       ]);
@@ -759,10 +763,11 @@ export class BahanBakuService {
       throw new NotFoundException(`Bahan baku ${kode} tidak ditemukan.`);
     }
 
+    const deletedAt = new Date();
     await this.prisma.$transaction(async (tx) => {
       await tx.masterBahan.update({
         where: { kode_bahan: kode },
-        data: { deleted_at: new Date(), deleted_by: dicatatOleh },
+        data: { deleted_at: deletedAt, deleted_by: dicatatOleh },
       });
       await tx.logAktivitas.create({
         data: {
@@ -771,6 +776,14 @@ export class BahanBakuService {
           data_lama: {
             kode_bahan: existing.kode_bahan,
             nama_bahan: existing.nama_bahan,
+            satuan: existing.satuan,
+            stok_minimum: Number(existing.stok_minimum),
+          },
+          data_baru: {
+            kode_bahan: existing.kode_bahan,
+            nama_bahan: existing.nama_bahan,
+            deleted_at: deletedAt.toISOString(),
+            deleted_by: dicatatOleh,
           },
         },
       });
@@ -810,7 +823,10 @@ export class BahanBakuService {
     }
 
     const rows = await this.prisma.bahanMasuk.findMany({
-      where: filterKode ? { kode_bahan: filterKode } : undefined,
+      where: {
+        deleted_at: null,
+        ...(filterKode ? { kode_bahan: filterKode } : {}),
+      },
       include: { masterbahan: true },
       orderBy: [{ tanggal: 'desc' }, { id: 'desc' }],
     });
@@ -993,11 +1009,11 @@ export class BahanBakuService {
     return this.prisma.$transaction(
       async (tx) => {
         const existing = await tx.bahanMasuk.findUnique({ where: { id } });
-        if (!existing) {
+        if (!existing || existing.deleted_at) {
           throw new NotFoundException(`Catatan bahan masuk #${id} tidak ditemukan.`);
         }
         const linkedUsage = await tx.pemakaianMaterialBatch.count({
-          where: { id_bahan_masuk: id },
+          where: { id_bahan_masuk: id, deleted_at: null },
         });
         if (linkedUsage > 0) {
           throw new ConflictException(
@@ -1007,13 +1023,14 @@ export class BahanBakuService {
 
         const [masuk, pemakaian, penyesuaian] = await Promise.all([
           tx.bahanMasuk.aggregate({
-            where: { kode_bahan: existing.kode_bahan },
+            where: { kode_bahan: existing.kode_bahan, deleted_at: null },
             _sum: { jumlah: true },
           }),
           tx.pemakaianMaterialBatch.aggregate({
             where: {
               jenis: JenisMaterial.bahan,
               kode_material: existing.kode_bahan,
+              deleted_at: null,
             },
             _sum: { jumlah_terpakai: true, jumlah_rusak: true },
           }),
@@ -1021,6 +1038,7 @@ export class BahanBakuService {
             where: {
               jenis_item: JenisMaterial.bahan,
               kode_item: existing.kode_bahan,
+              deleted_at: null,
             },
             _sum: { selisih: true },
           }),
@@ -1037,7 +1055,11 @@ export class BahanBakuService {
           );
         }
 
-        await tx.bahanMasuk.delete({ where: { id } });
+        const deletedAt = new Date();
+        await tx.bahanMasuk.update({
+          where: { id },
+          data: { deleted_at: deletedAt, deleted_by: dicatatOleh },
+        });
         await tx.logAktivitas.create({
           data: {
             pengguna: dicatatOleh,
@@ -1046,6 +1068,11 @@ export class BahanBakuService {
               id,
               kode_bahan: existing.kode_bahan,
               jumlah: Number(existing.jumlah),
+            },
+            data_baru: {
+              id,
+              deleted_at: deletedAt.toISOString(),
+              deleted_by: dicatatOleh,
             },
           },
         });
@@ -1091,6 +1118,7 @@ export class BahanBakuService {
       this.prisma.penyesuaianStok.findMany({
         where: {
           jenis_item: JenisMaterial.bahan,
+          deleted_at: null,
           ...(filterKode ? { kode_item: filterKode } : {}),
         },
         orderBy: [{ tanggal: 'desc' }, { id: 'desc' }],
@@ -1256,7 +1284,7 @@ export class BahanBakuService {
     return this.prisma.$transaction(
       async (tx) => {
         const existing = await tx.penyesuaianStok.findFirst({
-          where: { id, jenis_item: JenisMaterial.bahan },
+          where: { id, jenis_item: JenisMaterial.bahan, deleted_at: null },
         });
         if (!existing) {
           throw new NotFoundException(`Penyesuaian stok #${id} tidak ditemukan.`);
@@ -1264,13 +1292,14 @@ export class BahanBakuService {
 
         const [masuk, pemakaian, penyesuaian] = await Promise.all([
           tx.bahanMasuk.aggregate({
-            where: { kode_bahan: existing.kode_item },
+            where: { kode_bahan: existing.kode_item, deleted_at: null },
             _sum: { jumlah: true },
           }),
           tx.pemakaianMaterialBatch.aggregate({
             where: {
               jenis: JenisMaterial.bahan,
               kode_material: existing.kode_item,
+              deleted_at: null,
             },
             _sum: { jumlah_terpakai: true, jumlah_rusak: true },
           }),
@@ -1278,6 +1307,7 @@ export class BahanBakuService {
             where: {
               jenis_item: JenisMaterial.bahan,
               kode_item: existing.kode_item,
+              deleted_at: null,
             },
             _sum: { selisih: true },
           }),
@@ -1295,7 +1325,11 @@ export class BahanBakuService {
           );
         }
 
-        await tx.penyesuaianStok.delete({ where: { id } });
+        const deletedAt = new Date();
+        await tx.penyesuaianStok.update({
+          where: { id },
+          data: { deleted_at: deletedAt, deleted_by: dicatatOleh },
+        });
         await tx.logAktivitas.create({
           data: {
             pengguna: dicatatOleh,
@@ -1305,6 +1339,11 @@ export class BahanBakuService {
               kode_item: existing.kode_item,
               selisih: Number(existing.selisih),
               alasan: existing.alasan,
+            },
+            data_baru: {
+              id,
+              deleted_at: deletedAt.toISOString(),
+              deleted_by: dicatatOleh,
             },
           },
         });
