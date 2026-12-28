@@ -376,7 +376,7 @@ function AppShellContent({
 
   function handleLogout() {
     logoutMutation.mutate(undefined, {
-      onSettled: () => {
+      onSuccess: () => {
         router.replace('/login');
       },
     });
@@ -784,6 +784,12 @@ function AppShellContent({
             </div>
           )}
         </header>
+
+        {logoutMutation.isError && (
+          <p role="alert" className="bg-rose-50 px-4 py-3 text-sm font-medium text-rose-800 sm:px-6">
+            Gagal keluar. Sesi masih aktif, silakan coba lagi.
+          </p>
+        )}
 
         {/* Konten halaman */}
         <main className="mx-auto w-full max-w-[1600px] flex-1 px-4 py-6 pb-24 sm:px-6 sm:py-7 lg:pb-10">

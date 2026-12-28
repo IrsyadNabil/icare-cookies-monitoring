@@ -170,7 +170,7 @@ export function LoginForm({ redirectTo = '/' }: { redirectTo?: string }) {
           <Button
             type="submit"
             disabled={loginMutation.isPending}
-            className="mt-2 min-h-[48px] w-full rounded-xl bg-[#1F5E3F] text-[16px] font-semibold text-white shadow-sm hover:bg-[#184B32] focus-visible:ring-[#1F5E3F]"
+            className="mt-2 min-h-[48px] w-full rounded-full bg-[#155E3E] text-[16px] font-semibold text-white shadow-sm hover:bg-[#104A31] focus-visible:ring-[#155E3E]"
           >
             {loginMutation.isPending ? (
               <>

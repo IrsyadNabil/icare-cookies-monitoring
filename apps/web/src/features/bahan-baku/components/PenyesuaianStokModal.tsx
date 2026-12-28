@@ -134,26 +134,35 @@ export function PenyesuaianStokModal({
   };
 
   const isian =
-    'mt-1 w-full rounded-xl border border-[#E1E8E4] bg-[#F5F7F5] px-3 py-2.5 text-base text-[#172B27]';
-  const label = 'block text-base font-medium text-[#556B65]';
+    'mt-1.5 min-h-[44px] w-full rounded-2xl border border-zinc-200 bg-white px-4 py-2 text-sm text-zinc-900 focus:border-[#155E3E] focus:outline-none sm:text-base';
+  const label = 'block text-sm font-semibold text-zinc-900';
   const jadiMinus = previewCheck !== null && !previewCheck.valid;
 
   return (
     <div
-      className="fixed inset-0 z-[60] flex items-center justify-center bg-[#191C1A]/50 p-4 sm:p-6"
+      className="fixed inset-0 z-[60] flex items-end justify-center bg-black/35 p-4 sm:items-center"
       onClick={(e) => e.target === e.currentTarget && onClose()}
     >
-      <div role="dialog" aria-modal="true" className="flex max-h-[90vh] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-[#E2E6E3] bg-white shadow-xl">
-        <div className="flex items-center justify-between border-b border-[#E1E8E4] px-6 py-4">
-          <h2 className="text-lg font-bold text-[#172B27]">Hitung Ulang Stok</h2>
-          <button type="button" onClick={onClose} aria-label="Tutup dialog" className="inline-flex h-9 w-9 items-center justify-center rounded-[10px] border border-[#E2E6E3] bg-white">
+      <div
+        role="dialog"
+        aria-modal="true"
+        className="flex max-h-[90vh] w-full max-w-lg flex-col overflow-hidden rounded-3xl border border-zinc-200/80 bg-white shadow-xl"
+      >
+        <div className="flex items-center justify-between gap-2 border-b border-zinc-200/80 px-6 py-4">
+          <h2 className="text-lg font-bold text-zinc-900">Hitung Ulang Stok</h2>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Tutup dialog"
+            className="inline-flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full text-zinc-500 transition hover:bg-zinc-100"
+          >
             <X className="h-5 w-5" aria-hidden="true" />
           </button>
         </div>
 
         <form onSubmit={handleFormSubmit} className="space-y-4 overflow-y-auto p-6">
           {error && (
-            <p role="alert" className="rounded-xl border border-red-300 bg-red-50 px-4 py-3 text-base font-medium text-red-700">
+            <p role="alert" className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-800">
               {error}
             </p>
           )}
@@ -170,22 +179,42 @@ export function PenyesuaianStokModal({
             <input type="text" required placeholder="-0,5 atau 2" value={selisihStr} onChange={(e) => setSelisihStr(e.target.value)} className={isian} />
           </label>
           {jadiMinus ? (
-            <p role="alert" className="rounded-xl border border-red-300 bg-red-50 px-4 py-3 text-base font-medium text-red-700">
+            <p role="alert" className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-800">
               Stok tidak boleh negatif. Sisa sekarang {formatNumberId(currentSisa)} {satuan}.
             </p>
           ) : (
-            <p className="text-base text-[#556B65]">
-              Sisa sekarang {formatNumberId(currentSisa)} {satuan}
-              {previewCheck && `, setelah disimpan ${formatNumberId(previewCheck.nextBalance)} ${satuan}`}.
-            </p>
+            <div className="flex items-center justify-between rounded-2xl bg-zinc-50 px-4 py-3 text-sm">
+              <span className="text-zinc-600">
+                {previewCheck ? 'Stok setelah diubah' : 'Sisa sekarang'}
+              </span>
+              <span className="font-bold tabular-nums text-zinc-900">
+                {previewCheck
+                  ? `${formatNumberId(previewCheck.nextBalance)} ${satuan}`
+                  : `${formatNumberId(currentSisa)} ${satuan}`}
+              </span>
+            </div>
           )}
           <label className={label}>
             Alasan Penyesuaian (Wajib)
             <input type="text" required placeholder="Hasil hitung ulang fisik" value={alasan} onChange={(e) => setAlasan(e.target.value)} className={isian} />
           </label>
-          <button type="submit" disabled={!canAdjust || submitting || jadiMinus} className="w-full rounded-xl bg-[#075B46] py-3 text-base font-semibold text-white hover:bg-[#07966D] disabled:opacity-50">
-            {submitting ? 'Menyimpan...' : 'Simpan Hitung Ulang'}
-          </button>
+          <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end">
+            <button
+              type="button"
+              disabled={submitting}
+              onClick={onClose}
+              className="inline-flex min-h-[44px] cursor-pointer items-center justify-center rounded-full border border-zinc-200 bg-white px-5 text-sm font-semibold text-zinc-700 transition hover:bg-zinc-50"
+            >
+              Batal
+            </button>
+            <button
+              type="submit"
+              disabled={!canAdjust || submitting || jadiMinus}
+              className="inline-flex min-h-[44px] cursor-pointer items-center justify-center rounded-full bg-[#155E3E] px-6 text-sm font-semibold text-white transition hover:bg-[#104A31] disabled:opacity-50"
+            >
+              {submitting ? 'Menyimpan...' : 'Simpan Hitung Ulang'}
+            </button>
+          </div>
         </form>
       </div>
       {dialogKonfirmasi}

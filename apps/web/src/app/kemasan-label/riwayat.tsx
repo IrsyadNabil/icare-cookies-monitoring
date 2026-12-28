@@ -21,10 +21,10 @@ interface Catatan {
 type Saring = 'semua' | 'masuk' | 'produksi' | 'hitung' | 'perubahan';
 
 const GAYA: Record<Exclude<Saring, 'semua'>, string> = {
-  masuk: 'bg-[#E8F5F0] text-[#075B46]',
-  produksi: 'bg-[#E8EEF9] text-[#1E429F]',
-  hitung: 'bg-[#FEF3C7] text-[#92400E]',
-  perubahan: 'bg-[#F3E8FF] text-[#6B21A8]',
+  masuk: 'bg-emerald-50 text-[#155E3E]',
+  produksi: 'bg-sky-50 text-sky-800',
+  hitung: 'bg-amber-50 text-amber-800',
+  perubahan: 'bg-purple-50 text-purple-800',
 };
 
 const tipeCatatan = (c: Catatan): Exclude<Saring, 'semua'> =>
@@ -117,12 +117,12 @@ export default function Riwayat({
       : item.sisa <= item.stok_minimum + 10
         ? ('Stok menipis' as const)
         : ('Aman' as const);
-  const tombol = 'inline-flex min-h-[44px] items-center justify-center rounded-xl border px-5 text-base font-semibold disabled:opacity-50';
-  const tombolPutih = `${tombol} border-[#172B27]/25 bg-white text-[#172B27] hover:bg-[#F5F7F5]`;
-  const tombolHijau = `${tombol} border-[#075B46] bg-[#075B46] text-white hover:bg-[#07966D]`;
-  const tombolMerah = `${tombol} border-red-600 bg-red-600 text-white hover:bg-red-700`;
+  const tombol = 'inline-flex min-h-[44px] cursor-pointer items-center justify-center rounded-full border px-5 text-sm font-semibold transition disabled:opacity-50';
+  const tombolPutih = `${tombol} border-zinc-200 bg-white text-zinc-900 hover:bg-zinc-50`;
+  const tombolHijau = `${tombol} border-[#155E3E] bg-[#155E3E] text-white hover:bg-[#104A31]`;
+  const tombolMerah = `${tombol} border-rose-600 bg-rose-600 text-white hover:bg-rose-700`;
   const isian =
-    'mt-1 w-full rounded-xl border border-[#BCC8C1] bg-[#F5F7F5] px-3 py-2.5 text-base font-normal focus:border-[#075B46] focus:outline-none focus:ring-2 focus:ring-[#07966D]';
+    'mt-1.5 min-h-[44px] w-full rounded-2xl border border-zinc-200 bg-white px-4 py-2 text-sm font-normal text-zinc-900 focus:border-[#155E3E] focus:outline-none sm:text-base';
 
   const formatWaktu = (c: Catatan) =>
     new Date(c.waktu ?? c.tanggal).toLocaleString('id-ID', {
@@ -174,7 +174,7 @@ export default function Riwayat({
 
   return (
     <div
-      className="fixed inset-0 z-[60] flex items-center justify-center bg-[#191C1A]/50 p-4 sm:p-6"
+      className="fixed inset-0 z-[60] flex items-end justify-center bg-black/35 p-4 sm:items-center"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -183,17 +183,17 @@ export default function Riwayat({
         role="dialog"
         aria-modal="true"
         aria-labelledby="judul-detail-barang"
-        className="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-[#E2E6E3] bg-white shadow-xl"
+        className="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-3xl border border-zinc-200/80 bg-white shadow-xl"
       >
-        <div className="flex items-center justify-between gap-4 border-b border-[#B8C2BC] px-6 py-4">
-          <h2 id="judul-detail-barang" className="jj-headline text-[20px] font-bold text-[#191C1A]">
+        <div className="flex items-center justify-between gap-4 border-b border-zinc-200/80 px-6 py-4">
+          <h2 id="judul-detail-barang" className="text-lg font-bold text-zinc-900">
             Riwayat {item.jenis === 'kemasan' ? 'Kemasan' : 'Label'}
           </h2>
           <button
             type="button"
             onClick={onClose}
             aria-label="Tutup dialog"
-            className="inline-flex h-9 w-9 items-center justify-center rounded-[10px] border border-[#E2E6E3] bg-white text-[#191C1A] hover:bg-[#F3F4F0]"
+            className="inline-flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full text-zinc-500 transition hover:bg-zinc-100"
           >
             <X className="h-5 w-5" aria-hidden="true" />
           </button>
@@ -201,21 +201,21 @@ export default function Riwayat({
 
         <div className="overflow-y-auto p-6">
           {pesanGagal && (
-            <p role="alert" className="mb-4 rounded-xl border border-red-300 bg-red-50 px-4 py-3 text-base text-red-700">
+            <p role="alert" className="mb-4 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-800">
               {pesanGagal}
             </p>
           )}
 
           <div className="mb-4 flex items-center justify-between gap-3">
-            <p className="text-lg">
-              Sisa <strong className="text-2xl tabular-nums">{formatNumberId(item.sisa)}</strong> {item.satuan}
+            <p className="text-base text-zinc-700">
+              Sisa <strong className="text-2xl tabular-nums text-zinc-900">{formatNumberId(item.sisa)}</strong> {item.satuan}
             </p>
             <StatusBadge status={status} />
           </div>
 
           {edit ? (
             <form
-              className="space-y-3"
+              className="space-y-4"
               onSubmit={(e) => {
                 e.preventDefault();
                 if (!nama.trim() || minimum === '') {
@@ -225,17 +225,17 @@ export default function Riwayat({
                 kirim('PATCH', { nama, ukuran, stok_minimum: Number(minimum) }, 'Data barang sudah diubah.');
               }}
             >
-              <label className="block text-base font-semibold">
+              <label className="block text-sm font-semibold text-zinc-900">
                 Nama barang
                 <input className={isian} value={nama} onChange={(e) => setNama(e.target.value)} />
               </label>
               {item.jenis === 'label' && (
-                <label className="block text-base font-semibold">
+                <label className="block text-sm font-semibold text-zinc-900">
                   Ukuran
                   <input className={isian} value={ukuran} onChange={(e) => setUkuran(e.target.value)} />
                 </label>
               )}
-              <label className="block text-base font-semibold">
+              <label className="block text-sm font-semibold text-zinc-900">
                 Stok minimum ({item.satuan})
                 <input
                   className={isian}
@@ -245,7 +245,7 @@ export default function Riwayat({
                 />
               </label>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-2 gap-2 pt-1 sm:flex sm:justify-end">
                 <button type="button" className={tombolPutih} onClick={batalEdit}>
                   Batal
                 </button>
@@ -256,7 +256,7 @@ export default function Riwayat({
             </form>
           ) : (
             <>
-              <dl className="divide-y divide-[#E2E6E3] rounded-xl border border-[#CBD4CF] bg-white px-4 text-base">
+              <dl className="divide-y divide-zinc-200/80 rounded-2xl border border-zinc-200/80 bg-white px-4 text-sm sm:text-base">
                 {[
                   ['Nama', item.nama],
                   ['Kode', item.kode],
@@ -265,24 +265,24 @@ export default function Riwayat({
                   ['Stok minimum', angka(item.stok_minimum)],
                 ].map(([judul, isi]) => (
                   <div key={judul} className="flex justify-between gap-4 py-2.5">
-                    <dt className="text-[#4F5B54]">{judul}</dt>
-                    <dd className="text-right font-semibold">{isi}</dd>
+                    <dt className="text-zinc-500">{judul}</dt>
+                    <dd className="text-right font-semibold text-zinc-900">{isi}</dd>
                   </div>
                 ))}
               </dl>
               {bolehKelola &&
                 (tahapHapus === 0 ? (
-                  <div className="mt-3 grid grid-cols-2 gap-3">
+                  <div className="mt-3 grid grid-cols-2 gap-2">
                     <button
                       type="button"
-                      className={`${tombol} border-[#F5BD28] bg-[#FEF3C7] text-[#172B27] transition-colors hover:bg-[#FCD34D]`}
+                      className={tombolPutih}
                       onClick={() => setEdit(true)}
                     >
                       Edit
                     </button>
                     <button
                       type="button"
-                      className={`${tombol} border-red-300 bg-red-100 text-red-700 transition-colors hover:border-red-400 hover:bg-red-300 hover:text-red-900`}
+                      className={`${tombol} border-rose-200 bg-white text-rose-700 hover:bg-rose-50`}
                       onClick={() => {
                         setPesanGagal('');
                         setTahapHapus(1);
@@ -293,36 +293,36 @@ export default function Riwayat({
                   </div>
                 ) : (
                   <div className="mt-3">
-                <div role="alert" className="rounded-xl border border-red-300 bg-red-50 p-4">
-                  <p className="text-base font-semibold text-red-700">
-                    Yakin mau hapus {item.nama}?
-                    {item.sisa > 0 && ` Masih ada sisa ${item.sisa} ${item.satuan}.`} Riwayatnya tetap
-                    tersimpan.
-                  </p>
-                  <div className="mt-3 grid grid-cols-2 gap-3">
-                    <button type="button" className={tombolPutih} disabled={proses} onClick={() => setTahapHapus(0)}>
-                      Tidak
-                    </button>
-                    <button
-                      type="button"
-                      className={tombolMerah}
-                      disabled={proses}
-                      onClick={(e) => {
-                        // Klik ganda pada tombol "Hapus" tidak langsung menghapus
-                        if (e.detail > 1) return;
-                        kirim('DELETE', {}, `${item.nama} sudah dihapus.`);
-                      }}
-                    >
-                      Ya, hapus
-                    </button>
-                  </div>
-                </div>
+                    <div role="alert" className="rounded-2xl border border-rose-200 bg-rose-50 p-4">
+                      <p className="text-sm font-semibold text-rose-800">
+                        Yakin mau hapus {item.nama}?
+                        {item.sisa > 0 && ` Masih ada sisa ${item.sisa} ${item.satuan}.`} Riwayatnya tetap
+                        tersimpan.
+                      </p>
+                      <div className="mt-3 grid grid-cols-2 gap-2 sm:flex sm:justify-end">
+                        <button type="button" className={tombolPutih} disabled={proses} onClick={() => setTahapHapus(0)}>
+                          Batal
+                        </button>
+                        <button
+                          type="button"
+                          className={tombolMerah}
+                          disabled={proses}
+                          onClick={(e) => {
+                            // Klik ganda pada tombol "Hapus" tidak langsung menghapus
+                            if (e.detail > 1) return;
+                            kirim('DELETE', {}, `${item.nama} sudah dihapus.`);
+                          }}
+                        >
+                          Ya, Hapus
+                        </button>
+                      </div>
+                    </div>
                   </div>
                 ))}
             </>
           )}
 
-          <h3 className="mb-2 mt-6 text-base font-bold text-[#191C1A]">Riwayat Stok</h3>
+          <h3 className="mb-2 mt-6 text-base font-bold text-zinc-900">Riwayat Stok</h3>
           <div className="mb-3 flex flex-wrap gap-2">
             {(
               [
@@ -338,8 +338,8 @@ export default function Riwayat({
                 type="button"
                 aria-pressed={saring === key}
                 onClick={() => setSaring(key)}
-                className={`rounded-xl border px-3 py-2 text-base font-medium ${
-                  saring === key ? 'border-[#075B46] bg-[#075B46] text-white' : 'border-[#E1E8E4] bg-white text-[#556B65]'
+                className={`min-h-[38px] cursor-pointer rounded-full border px-4 py-1.5 text-sm font-semibold transition ${
+                  saring === key ? 'border-[#155E3E] bg-[#155E3E] text-white' : 'border-zinc-200 bg-white text-zinc-600 hover:border-emerald-200 hover:text-[#155E3E]'
                 }`}
               >
                 {teks}
@@ -348,25 +348,25 @@ export default function Riwayat({
           </div>
 
           {loading ? (
-            <p className="text-center text-base text-[#4F5B54]">Memuat riwayat...</p>
+            <p className="text-center text-sm text-zinc-500">Memuat riwayat...</p>
           ) : error ? (
             <div
               role="alert"
-              className="rounded-xl border border-red-300 bg-red-50 px-4 py-4 text-center text-base text-red-700"
+              className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-4 text-center text-sm text-rose-800"
             >
               <p>{error}</p>
               <button
                 type="button"
                 onClick={() => void muatRiwayat()}
-                className="mt-3 inline-flex min-h-[40px] items-center rounded-lg border border-red-300 bg-white px-4 text-sm font-semibold text-red-800 hover:bg-red-50"
+                className="mt-3 inline-flex min-h-[40px] cursor-pointer items-center rounded-full border border-rose-300 bg-white px-4 text-sm font-semibold text-rose-800 transition hover:bg-rose-50"
               >
                 Coba lagi
               </button>
             </div>
           ) : tersaring.length === 0 ? (
-            <p className="text-center text-base text-[#4F5B54]">Belum ada riwayat.</p>
+            <p className="text-center text-sm text-zinc-500">Belum ada riwayat.</p>
           ) : (
-            <ul className="max-h-[360px] space-y-3 overflow-y-auto rounded-xl bg-[#F5F7F5] p-3">
+            <ul className="max-h-[360px] space-y-3 overflow-y-auto rounded-2xl bg-zinc-50 p-3">
               {tersaring.map((c, index) => {
                 const tipe = tipeCatatan(c);
                 const labelTipe =
@@ -380,27 +380,27 @@ export default function Riwayat({
                 return (
                   <li
                     key={c.id !== undefined ? `${tipe}-${c.id}` : `${tipe}-${index}`}
-                    className="rounded-xl border border-[#D5DDD8] bg-white p-4 shadow-sm"
+                    className="rounded-2xl border border-zinc-200/80 bg-white p-4 shadow-sm"
                   >
                     <div className="flex items-center justify-between gap-3">
-                      <span className={`rounded-full px-3 py-1 text-sm font-bold ${GAYA[tipe]}`}>
+                      <span className={`rounded-full px-3 py-1 text-xs font-bold ${GAYA[tipe]}`}>
                         {labelTipe}
                       </span>
-                      <span className="text-base text-[#4F5B54]">{formatWaktu(c)}</span>
+                      <span className="text-sm text-zinc-500">{formatWaktu(c)}</span>
                     </div>
                     {c.jumlah !== 0 && (
-                      <p className={`mt-2 text-2xl font-bold tabular-nums ${c.jumlah < 0 ? 'text-red-600' : 'text-[#075B46]'}`}>
+                      <p className={`mt-2 text-2xl font-bold tabular-nums ${c.jumlah < 0 ? 'text-rose-600' : 'text-[#155E3E]'}`}>
                         {c.jumlah > 0 ? '+' : ''}
                         {angka(c.jumlah)}
                       </p>
                     )}
-                    <dl className="mt-3 grid grid-cols-1 gap-x-6 gap-y-3 border-t border-[#E2E6E3] pt-3 sm:grid-cols-2">
+                    <dl className="mt-3 grid grid-cols-1 gap-x-6 gap-y-3 border-t border-zinc-100 pt-3 sm:grid-cols-2">
                       {rincian(c)
                         .filter(([, isi]) => isi)
                         .map(([judul, isi]) => (
                           <div key={judul} className={judul === 'Catatan' || judul === 'Alasan' ? 'sm:col-span-2' : ''}>
-                            <dt className="text-sm text-[#66736C]">{judul}</dt>
-                            <dd className="break-words text-base font-semibold text-[#172B27]">{isi}</dd>
+                            <dt className="text-xs text-zinc-500">{judul}</dt>
+                            <dd className="break-words text-sm font-semibold text-zinc-900">{isi}</dd>
                           </div>
                         ))}
                     </dl>

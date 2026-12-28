@@ -370,15 +370,15 @@ export function BahanBakuWorkspace() {
   };
 
   const tombolPutih =
-    'min-h-[44px] inline-flex items-center justify-center whitespace-nowrap px-4 py-2 rounded-xl text-base font-semibold shadow-sm transition-colors bg-white border border-[#E1E8E4] text-[#172B27] hover:bg-[#F5F7F5]';
+    'min-h-[44px] inline-flex cursor-pointer items-center justify-center whitespace-nowrap rounded-full border border-zinc-200 bg-white px-5 text-sm font-semibold text-zinc-900 transition hover:bg-zinc-50 sm:text-base';
   const tombolHijau =
-    'min-h-[44px] inline-flex items-center justify-center whitespace-nowrap px-4 py-2 rounded-xl text-base font-semibold shadow-sm transition-colors bg-[#075B46] text-white hover:bg-[#07966D]';
+    'min-h-[44px] inline-flex cursor-pointer items-center justify-center whitespace-nowrap rounded-full bg-[#155E3E] px-5 text-sm font-semibold text-white transition hover:bg-[#104A31] sm:text-base';
 
   return (
     <AppShell modeBadge={apiMode ?? undefined}>
       <div className="flex flex-col gap-6">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <h1 className="text-3xl font-bold tracking-tight text-[#172B27]">
+          <h1 className="text-2xl font-bold tracking-tight text-zinc-900 sm:text-3xl">
             Bahan Baku
           </h1>
           <div
@@ -410,14 +410,14 @@ export function BahanBakuWorkspace() {
         {apiError && (
           <div
             role="alert"
-            className="rounded-xl border border-[#BA1A1A]/30 bg-[#FFDAD6] px-4 py-4 text-base text-[#93000A]"
+            className="rounded-2xl border border-rose-200 bg-rose-50 px-5 py-4 text-base text-rose-900"
           >
             <p className="font-semibold">Gagal memuat data bahan baku</p>
             <p className="mt-1 text-sm">{apiError}</p>
             <button
               type="button"
               onClick={() => void refreshFromApi()}
-              className="mt-3 inline-flex min-h-[40px] items-center rounded-xl border border-[#BA1A1A]/40 bg-white px-4 text-sm font-semibold text-[#93000A] hover:bg-red-50"
+              className="mt-3 inline-flex min-h-[44px] cursor-pointer items-center rounded-full border border-rose-300 bg-white px-5 text-sm font-semibold text-rose-800 transition hover:bg-rose-100"
             >
               Coba lagi
             </button>
@@ -427,7 +427,7 @@ export function BahanBakuWorkspace() {
         {logsError && !apiError && (
           <div
             role="alert"
-            className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900"
+            className="rounded-2xl border border-amber-200 bg-amber-50 px-5 py-3 text-sm text-amber-900"
           >
             Riwayat aktivitas gagal dimuat: {logsError}
           </div>
@@ -436,7 +436,7 @@ export function BahanBakuWorkspace() {
         {detailError && !apiError && (
           <div
             role="alert"
-            className="rounded-xl border border-[#BA1A1A]/30 bg-[#FFDAD6] px-4 py-3 text-sm text-[#93000A]"
+            className="rounded-2xl border border-rose-200 bg-rose-50 px-5 py-3 text-sm text-rose-900"
           >
             {detailError}
           </div>
@@ -445,17 +445,17 @@ export function BahanBakuWorkspace() {
         {feedback && (
           <div
             role="status"
-            className="flex items-center justify-between gap-3 rounded-xl border border-[#075B46]/25 bg-[#E8F5F0] px-4 py-3 text-base text-[#075B46]"
+            className="flex items-center justify-between gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 px-5 py-3.5 text-sm font-medium text-emerald-900 sm:text-base"
           >
             <div className="flex items-center gap-2">
-              <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
-              <span className="font-medium">{feedback}</span>
+              <CheckCircle2 className="h-5 w-5 shrink-0 text-[#155E3E]" aria-hidden="true" />
+              <span>{feedback}</span>
             </div>
             <button
               type="button"
               onClick={() => setFeedback(null)}
               aria-label="Tutup notifikasi sukses"
-              className="rounded-md p-1 hover:bg-[#075B46]/10"
+              className="inline-flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full hover:bg-emerald-100"
             >
               <X className="h-4 w-4" aria-hidden="true" />
             </button>
@@ -463,7 +463,7 @@ export function BahanBakuWorkspace() {
         )}
 
         {loading && summaryRows.length === 0 ? (
-          <div className="rounded-2xl border border-[#E1E8E4] bg-white px-6 py-12 text-center text-base text-[#556B65]">
+          <div className="rounded-3xl border border-zinc-200/80 bg-white px-6 py-12 text-center text-base text-zinc-500">
             Memuat data bahan baku...
           </div>
         ) : !apiError || summaryRows.length > 0 ? (
@@ -512,6 +512,8 @@ export function BahanBakuWorkspace() {
       <DetailBahanModal
         open={modal?.type === 'detail'}
         material={detailMaterial}
+        loading={!activeDetail && !detailError}
+        loadError={detailError}
         masukList={activeDetail?.riwayat_masuk ?? []}
         pemakaianList={detailPemakaian}
         penyesuaianList={detailPenyesuaian}
@@ -533,6 +535,7 @@ export function BahanBakuWorkspace() {
       <RiwayatAktivitasModal
         open={modal?.type === 'riwayat'}
         logs={logs}
+        loadError={logsError ?? apiError}
         onClose={() => setModal(null)}
       />
     </AppShell>

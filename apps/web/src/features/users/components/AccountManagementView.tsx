@@ -21,7 +21,7 @@ import {
   X,
 } from 'lucide-react';
 import { ShowMoreControl } from '@/components/ShowMoreControl';
-import { useSessionQuery } from '@/features/auth';
+import { AUTH_ME_QUERY_KEY, useSessionQuery } from '@/features/auth';
 import {
   createUserApi,
   deleteUserApi,
@@ -130,6 +130,7 @@ export function AccountManagementView() {
   const [logs, setLogs] = useState<UserActivityLog[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [logsError, setLogsError] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
 
   const [search, setSearch] = useState('');
@@ -153,22 +154,30 @@ export function AccountManagementView() {
   const loadData = useCallback(async () => {
     setLoading(true);
     setError(null);
-    try {
-      const [userList, logList] = await Promise.all([
-        fetchUsers(),
-        fetchUserLogs().catch(() => []),
-      ]);
-      setUsers(userList);
-      setLogs(logList);
-    } catch (err) {
+    setLogsError(null);
+    const [userResult, logResult] = await Promise.allSettled([
+      fetchUsers(),
+      fetchUserLogs(),
+    ]);
+    if (userResult.status === 'fulfilled') {
+      setUsers(userResult.value);
+    } else {
       setError(
-        err instanceof Error
-          ? err.message
+        userResult.reason instanceof Error
+          ? userResult.reason.message
           : 'Gagal memuat daftar akun pengguna.',
       );
-    } finally {
-      setLoading(false);
     }
+    if (logResult.status === 'fulfilled') {
+      setLogs(logResult.value);
+    } else {
+      setLogsError(
+        logResult.reason instanceof Error
+          ? logResult.reason.message
+          : 'Gagal memuat riwayat perubahan akun.',
+      );
+    }
+    setLoading(false);
   }, []);
 
   useEffect(() => {
@@ -218,6 +227,9 @@ export function AccountManagementView() {
     }
     return { total: users.length, aktif, nonaktif: users.length - aktif, byRole };
   }, [users]);
+
+  // Jangan tampilkan angka 0 bila data belum atau gagal dimuat.
+  const summaryUnknown = users.length === 0 && (loading || error !== null);
 
   const openCreateModal = () => {
     setNama('');
@@ -308,7 +320,7 @@ export function AccountManagementView() {
         `Akun ${updated.nama} (@${updated.username}) berhasil diperbarui.`,
       );
       if (currentUser && updated.id === currentUser.id) {
-        await queryClient.invalidateQueries({ queryKey: ['auth', 'session'] });
+        await queryClient.invalidateQueries({ queryKey: AUTH_ME_QUERY_KEY });
       }
       await loadData();
     } catch (err) {
@@ -376,7 +388,7 @@ export function AccountManagementView() {
       >
         <div className="rounded-3xl bg-gradient-to-br from-[#0F5132] to-[#198754] p-5 text-white">
           <p className="text-sm font-medium text-emerald-100">Total Akun</p>
-          <p className="mt-2 text-3xl font-bold tabular-nums">{summary.total}</p>
+          <p className="mt-2 text-3xl font-bold tabular-nums">{summaryUnknown ? '–' : summary.total}</p>
           <p className="mt-1 text-xs text-emerald-100/90">
             {summary.aktif} aktif · {summary.nonaktif} nonaktif
           </p>
@@ -384,7 +396,7 @@ export function AccountManagementView() {
         <div className="rounded-3xl border border-zinc-200/80 bg-white p-5">
           <p className="text-sm font-medium text-emerald-800">Admin</p>
           <p className="mt-2 text-3xl font-bold tabular-nums text-zinc-900">
-            {summary.byRole.ADMIN}
+            {summaryUnknown ? '–' : summary.byRole.ADMIN}
           </p>
           <p className="mt-1 text-xs text-zinc-500">Pengelola sistem</p>
         </div>
@@ -393,7 +405,9 @@ export function AccountManagementView() {
             Operator &amp; Pengurus
           </p>
           <p className="mt-2 text-3xl font-bold tabular-nums text-zinc-900">
-            {summary.byRole.OPERATOR + summary.byRole.PENGURUS}
+            {summaryUnknown
+              ? '–'
+              : summary.byRole.OPERATOR + summary.byRole.PENGURUS}
           </p>
           <p className="mt-1 text-xs text-zinc-500">
             {summary.byRole.OPERATOR} operator · {summary.byRole.PENGURUS} pengurus
@@ -402,7 +416,7 @@ export function AccountManagementView() {
         <div className="rounded-3xl border border-zinc-200/80 bg-white p-5">
           <p className="text-sm font-medium text-purple-800">Pembina</p>
           <p className="mt-2 text-3xl font-bold tabular-nums text-zinc-900">
-            {summary.byRole.PEMBINA}
+            {summaryUnknown ? '–' : summary.byRole.PEMBINA}
           </p>
           <p className="mt-1 text-xs text-zinc-500">Akses monitoring &amp; laporan</p>
         </div>
@@ -434,6 +448,13 @@ export function AccountManagementView() {
           className="rounded-2xl border border-rose-200 bg-rose-50 px-5 py-4 text-base text-rose-900"
         >
           {error}
+          <button
+            type="button"
+            onClick={() => void loadData()}
+            className="ml-3 cursor-pointer font-semibold underline"
+          >
+            Coba lagi
+          </button>
         </div>
       )}
 
@@ -494,6 +515,10 @@ export function AccountManagementView() {
         {loading ? (
           <p className="p-10 text-center text-base text-zinc-500">
             Memuat daftar akun...
+          </p>
+        ) : error && users.length === 0 ? (
+          <p className="p-10 text-center text-base text-zinc-600">
+            Daftar akun belum bisa dimuat.
           </p>
         ) : filteredUsers.length === 0 ? (
           <div className="p-10 text-center">
@@ -692,7 +717,8 @@ export function AccountManagementView() {
       >
         <div className="border-b border-zinc-200/80 px-5 py-4 sm:px-6 sm:py-5">
           <h2 id="heading-riwayat-akun" className="text-lg font-bold text-zinc-900">
-            Riwayat Perubahan Akun ({logs.length})
+            Riwayat Perubahan Akun
+            {(logs.length > 0 || (!loading && !logsError)) && ` (${logs.length})`}
           </h2>
           <p className="mt-0.5 text-sm text-zinc-500">
             Setiap penambahan, perubahan nama/peran, dan penghapusan akun
@@ -700,7 +726,24 @@ export function AccountManagementView() {
           </p>
         </div>
 
-        {logs.length === 0 ? (
+        {logsError && (
+          <div role="alert" className="bg-rose-50 px-5 py-3 text-sm text-rose-900 sm:px-6">
+            Riwayat gagal dimuat: {logsError}
+            <button
+              type="button"
+              onClick={() => void loadData()}
+              className="ml-3 cursor-pointer font-semibold underline"
+            >
+              Coba lagi
+            </button>
+          </div>
+        )}
+
+        {logs.length === 0 && loading ? (
+          <p className="p-8 text-center text-base text-zinc-500">
+            Memuat riwayat...
+          </p>
+        ) : logs.length === 0 && logsError ? null : logs.length === 0 ? (
           <p className="p-8 text-center text-base text-zinc-500">
             Belum ada riwayat perubahan akun.
           </p>
@@ -845,7 +888,7 @@ export function AccountManagementView() {
                   value={nama}
                   onChange={(e) => setNama(e.target.value)}
                   placeholder="Contoh: Siti Aminah"
-                  className="min-h-[44px] w-full rounded-xl border border-zinc-300 bg-white px-4 text-base text-zinc-900 focus:border-emerald-600 focus:outline-none"
+                  className="min-h-[44px] w-full rounded-2xl border border-zinc-200 bg-white px-4 text-sm text-zinc-900 focus:border-[#155E3E] focus:outline-none sm:text-base"
                 />
               </div>
 
@@ -864,7 +907,7 @@ export function AccountManagementView() {
                   value={username}
                   onChange={(e) => setUsername(e.target.value)}
                   placeholder="Contoh: siti.operator"
-                  className="min-h-[44px] w-full rounded-xl border border-zinc-300 bg-white px-4 font-mono text-base text-zinc-900 focus:border-emerald-600 focus:outline-none disabled:bg-zinc-100 disabled:text-zinc-500"
+                  className="min-h-[44px] w-full rounded-2xl border border-zinc-200 bg-white px-4 font-mono text-sm text-zinc-900 focus:border-[#155E3E] focus:outline-none disabled:bg-zinc-100 disabled:text-zinc-500 sm:text-base"
                 />
               </div>
 
@@ -880,7 +923,7 @@ export function AccountManagementView() {
                   value={peran}
                   disabled={Boolean(isEditingSelf)}
                   onChange={(e) => setPeran(e.target.value as PeranType)}
-                  className="min-h-[44px] w-full rounded-xl border border-zinc-300 bg-white px-4 text-base text-zinc-900 focus:border-emerald-600 focus:outline-none disabled:bg-zinc-100 disabled:text-zinc-500"
+                  className="min-h-[44px] w-full rounded-2xl border border-zinc-200 bg-white px-4 text-sm text-zinc-900 focus:border-[#155E3E] focus:outline-none disabled:bg-zinc-100 disabled:text-zinc-500 sm:text-base"
                 >
                   {PERAN.map((p) => (
                     <option key={p} value={p}>
@@ -914,7 +957,7 @@ export function AccountManagementView() {
                         ? 'Minimal 6 karakter'
                         : 'Kosongkan jika tidak diubah'
                     }
-                    className="min-h-[44px] w-full rounded-xl border border-zinc-300 bg-white pl-4 pr-11 text-base text-zinc-900 focus:border-emerald-600 focus:outline-none"
+                    className="min-h-[44px] w-full rounded-2xl border border-zinc-200 bg-white pl-4 pr-11 text-sm text-zinc-900 focus:border-[#155E3E] focus:outline-none sm:text-base"
                   />
                   <button
                     type="button"

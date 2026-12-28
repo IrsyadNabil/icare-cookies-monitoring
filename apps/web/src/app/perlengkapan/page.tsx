@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Search, Trash2, X } from 'lucide-react';
 import { useKonfirmasi } from '@/components/Konfirmasi';
 import { AppShell } from '@/components/AppShell';
@@ -200,6 +200,8 @@ export default function PerlengkapanPage() {
   >([]);
 
   const [loading, setLoading] = useState(true);
+  const [logsError, setLogsError] = useState<string | null>(null);
+  const requestRef = useRef(0);
   const [error, setError] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -236,30 +238,45 @@ export default function PerlengkapanPage() {
   const [masterMin, setMasterMin] = useState('20');
 
   const loadAll = useCallback(async () => {
+    // Hanya respons dari request terbaru yang boleh mengubah tampilan.
+    const requestId = ++requestRef.current;
     setLoading(true);
     setError(null);
-    try {
-      const [mon, masuk, pemakaian, penyesuaian, logs] = await Promise.all([
+    setLogsError(null);
+    const [utama, logs] = await Promise.allSettled([
+      Promise.all([
         fetchPerlengkapan({ kategori, search }),
         fetchPerlengkapanMasuk(),
         fetchPerlengkapanPemakaian(),
         fetchPerlengkapanPenyesuaian(),
-        fetchPerlengkapanLogs().catch(() => []),
-      ]);
+      ]),
+      fetchPerlengkapanLogs(),
+    ]);
+    if (requestId !== requestRef.current) return;
+
+    if (utama.status === 'fulfilled') {
+      const [mon, masuk, pemakaian, penyesuaian] = utama.value;
       setMonitoring(mon);
       setRiwayatMasuk(masuk);
       setRiwayatPemakaian(pemakaian);
       setRiwayatPenyesuaian(penyesuaian);
-      setRiwayatAktivitas(logs);
-    } catch (err) {
+    } else {
       setError(
-        err instanceof Error
-          ? err.message
+        utama.reason instanceof Error
+          ? utama.reason.message
           : 'Gagal memuat data perlengkapan dari server.',
       );
-    } finally {
-      setLoading(false);
     }
+    if (logs.status === 'fulfilled') {
+      setRiwayatAktivitas(logs.value);
+    } else {
+      setLogsError(
+        logs.reason instanceof Error
+          ? logs.reason.message
+          : 'Riwayat perubahan gagal dimuat.',
+      );
+    }
+    setLoading(false);
   }, [kategori, search]);
 
   useEffect(() => {
@@ -554,17 +571,16 @@ export default function PerlengkapanPage() {
                 <button
                   type="button"
                   onClick={() => openMasukModal()}
-                  className="inline-flex min-h-[44px] cursor-pointer items-center justify-center rounded-2xl bg-[#155E3E] px-4 text-sm font-semibold text-white transition hover:bg-[#104A31] active:bg-[#0D3C27] sm:rounded-full sm:px-5 sm:text-base"
+                  className="inline-flex min-h-[44px] cursor-pointer items-center justify-center rounded-full bg-[#155E3E] px-5 text-sm font-semibold text-white transition hover:bg-[#104A31] active:bg-[#0D3C27] sm:text-base"
                 >
-                  <span className="sm:hidden">Catat Barang Masuk</span>
-                  <span className="hidden sm:inline">Catat Barang Masuk</span>
+                  Catat Barang Masuk
                 </button>
               )}
               {canManageMaster && (
                 <button
                   type="button"
                   onClick={() => openMasterModal()}
-                  className="inline-flex min-h-[44px] cursor-pointer items-center justify-center rounded-2xl border border-zinc-200 bg-white px-4 text-sm font-semibold text-zinc-900 transition hover:bg-zinc-50 active:bg-zinc-100 sm:rounded-full sm:px-5 sm:text-base"
+                  className="inline-flex min-h-[44px] cursor-pointer items-center justify-center rounded-full border border-zinc-200 bg-white px-5 text-sm font-semibold text-zinc-900 transition hover:bg-zinc-50 active:bg-zinc-100 sm:text-base"
                 >
                   Tambah Jenis
                 </button>
@@ -609,7 +625,7 @@ export default function PerlengkapanPage() {
               Total Jenis
             </span>
             <p className="mt-3 text-3xl font-bold tabular-nums sm:text-4xl">
-              {monitoring?.summary.totalJenis ?? 0}
+              {monitoring?.summary.totalJenis ?? '–'}
             </p>
           </div>
 
@@ -624,7 +640,7 @@ export default function PerlengkapanPage() {
                   : 'text-zinc-900'
               }`}
             >
-              {monitoring?.summary.stokMenipis ?? 0}
+              {monitoring?.summary.stokMenipis ?? '–'}
             </p>
           </div>
         </section>
@@ -641,7 +657,7 @@ export default function PerlengkapanPage() {
             <button
               type="button"
               onClick={() => void loadAll()}
-              className="mt-4 inline-flex min-h-[44px] cursor-pointer items-center rounded-2xl border border-rose-300 bg-white px-5 text-sm font-semibold text-rose-800 hover:bg-rose-100 sm:rounded-full"
+              className="mt-4 inline-flex min-h-[44px] cursor-pointer items-center rounded-full border border-rose-300 bg-white px-5 text-sm font-semibold text-rose-800 hover:bg-rose-100"
             >
               Coba lagi
             </button>
@@ -700,6 +716,10 @@ export default function PerlengkapanPage() {
             <p className="p-8 text-center text-base text-zinc-500">
               Memuat stok perlengkapan...
             </p>
+          ) : !monitoring ? (
+            <p className="p-8 text-center text-base text-zinc-500">
+              Data stok belum bisa dimuat.
+            </p>
           ) : allItems.length === 0 ? (
             <p className="p-8 text-center text-base text-zinc-500">
               Tidak ada perlengkapan yang sesuai dengan pencarian.
@@ -739,7 +759,7 @@ export default function PerlengkapanPage() {
                           <button
                             type="button"
                             onClick={() => openPenyesuaianModal(item)}
-                            className={`min-h-[44px] cursor-pointer rounded-xl border border-zinc-200 bg-white px-3 text-sm font-semibold text-zinc-900 transition hover:bg-zinc-50 active:bg-zinc-100 ${
+                            className={`min-h-[44px] cursor-pointer rounded-full border border-zinc-200 bg-white px-4 text-sm font-semibold text-zinc-900 transition hover:bg-zinc-50 active:bg-zinc-100 ${
                               !canManageMaster ? 'col-span-2' : ''
                             }`}
                           >
@@ -751,14 +771,14 @@ export default function PerlengkapanPage() {
                             <button
                               type="button"
                               onClick={() => openMasterModal(item)}
-                              className="min-h-[44px] cursor-pointer rounded-xl border border-zinc-200 bg-white px-3 text-sm font-medium text-zinc-600 transition hover:bg-zinc-50 active:bg-zinc-100"
+                              className="min-h-[44px] cursor-pointer rounded-full border border-zinc-200 bg-white px-4 text-sm font-semibold text-zinc-700 transition hover:bg-zinc-50 active:bg-zinc-100"
                             >
                               Edit Info
                             </button>
                             <button
                               type="button"
                               onClick={() => handleDeleteMaster(item)}
-                              className="col-span-2 min-h-[44px] w-full cursor-pointer rounded-xl border border-red-200 bg-white px-4 text-sm font-semibold text-red-700 transition hover:bg-red-50 active:bg-red-100"
+                              className="col-span-2 min-h-[44px] w-full cursor-pointer rounded-full border border-rose-200 bg-white px-4 text-sm font-semibold text-rose-700 transition hover:bg-rose-50 active:bg-rose-100"
                             >
                               Hapus
                             </button>
@@ -864,9 +884,9 @@ export default function PerlengkapanPage() {
                                     type="button"
                                     onClick={() => void handleDeleteMaster(item)}
                                     aria-label={`Hapus master ${item.kode_perlengkapan}`}
-                                    className="inline-flex min-h-[44px] items-center gap-1 rounded-lg border border-red-200 bg-white px-3 text-[14px] font-medium text-red-700 hover:bg-red-50"
+                                    className="inline-flex min-h-[40px] cursor-pointer items-center gap-1.5 rounded-full border border-rose-200 bg-white px-4 text-sm font-semibold text-rose-700 transition hover:bg-rose-50"
                                   >
-                                    <Trash2 className="h-4 w-4" aria-hidden="true" />
+                                    <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                                     Hapus
                                   </button>
                                 </>
@@ -948,10 +968,10 @@ export default function PerlengkapanPage() {
                     role="tab"
                     aria-selected={active}
                     onClick={() => setHistoryTab(tab.key)}
-                    className={`inline-flex min-h-[44px] cursor-pointer items-center justify-center rounded-2xl px-2 text-xs font-semibold whitespace-nowrap transition sm:rounded-full sm:px-4 sm:text-sm ${
+                    className={`inline-flex min-h-[44px] cursor-pointer items-center justify-center rounded-full px-3 text-xs font-semibold whitespace-nowrap transition sm:px-4 sm:text-sm ${
                       active
                         ? 'bg-[#155E3E] text-white'
-                        : 'border border-zinc-200 bg-white text-zinc-600 hover:border-emerald-200 hover:text-emerald-800'
+                        : 'border border-zinc-200 bg-white text-zinc-600 hover:border-emerald-200 hover:text-[#155E3E]'
                     }`}
                   >
                     <span className="sm:hidden">
@@ -967,6 +987,12 @@ export default function PerlengkapanPage() {
           </div>
 
           <div key={historyTab} className="animate-tab-enter min-h-[220px]">
+            {!monitoring ? (
+              <p className="p-8 text-center text-base text-zinc-500">
+                {loading ? 'Memuat riwayat...' : 'Riwayat belum bisa dimuat.'}
+              </p>
+            ) : (
+              <>
             {historyTab === 'masuk' &&
               (riwayatMasuk.length === 0 ? (
                 <p className="p-8 text-center text-base text-zinc-500">
@@ -1221,7 +1247,9 @@ export default function PerlengkapanPage() {
             {historyTab === 'aktivitas' &&
               (riwayatAktivitas.length === 0 ? (
                 <p className="p-8 text-center text-base text-zinc-500">
-                  Belum ada riwayat perubahan atau penghapusan.
+                  {logsError
+                    ? `Riwayat gagal dimuat: ${logsError}`
+                    : 'Belum ada riwayat perubahan atau penghapusan.'}
                 </p>
               ) : (
                 <>
@@ -1315,6 +1343,8 @@ export default function PerlengkapanPage() {
                   />
                 </>
               ))}
+              </>
+            )}
           </div>
         </section>
       </div>
@@ -1322,7 +1352,7 @@ export default function PerlengkapanPage() {
       {/* Modal Form */}
       {modal && (
         <div
-          className="fixed inset-0 z-50 flex items-end justify-center bg-black/30 p-4 sm:items-center"
+          className="fixed inset-0 z-50 flex items-end justify-center bg-black/35 p-4 sm:items-center"
           role="dialog"
           aria-modal="true"
           onClick={(e) => {
@@ -1452,14 +1482,14 @@ export default function PerlengkapanPage() {
                   <button
                     type="button"
                     onClick={() => setModal(null)}
-                    className="min-h-[44px] cursor-pointer rounded-2xl border border-zinc-200 px-5 text-sm font-medium text-zinc-800 hover:bg-zinc-50 sm:rounded-full sm:text-base"
+                    className="min-h-[44px] cursor-pointer rounded-full border border-zinc-200 bg-white px-5 text-sm font-semibold text-zinc-700 transition hover:bg-zinc-50"
                   >
                     Batal
                   </button>
                   <button
                     type="submit"
                     disabled={submitting}
-                    className="min-h-[44px] cursor-pointer rounded-2xl bg-[#155E3E] px-6 text-sm font-semibold text-white hover:bg-[#104A31] disabled:opacity-60 sm:rounded-full sm:text-base"
+                    className="min-h-[44px] cursor-pointer rounded-full bg-[#155E3E] px-6 text-sm font-semibold text-white transition hover:bg-[#104A31] disabled:opacity-50"
                   >
                     {submitting ? 'Menyimpan...' : 'Simpan'}
                   </button>
@@ -1564,14 +1594,14 @@ export default function PerlengkapanPage() {
                   <button
                     type="button"
                     onClick={() => setModal(null)}
-                    className="min-h-[44px] cursor-pointer rounded-2xl border border-zinc-200 px-5 text-sm font-medium text-zinc-800 hover:bg-zinc-50 sm:rounded-full sm:text-base"
+                    className="min-h-[44px] cursor-pointer rounded-full border border-zinc-200 bg-white px-5 text-sm font-semibold text-zinc-700 transition hover:bg-zinc-50"
                   >
                     Batal
                   </button>
                   <button
                     type="submit"
                     disabled={submitting}
-                    className="min-h-[44px] cursor-pointer rounded-2xl bg-[#155E3E] px-6 text-sm font-semibold text-white hover:bg-[#104A31] disabled:opacity-60 sm:rounded-full sm:text-base"
+                    className="min-h-[44px] cursor-pointer rounded-full bg-[#155E3E] px-6 text-sm font-semibold text-white transition hover:bg-[#104A31] disabled:opacity-50"
                   >
                     {submitting ? 'Menyimpan...' : 'Simpan'}
                   </button>
@@ -1702,14 +1732,14 @@ export default function PerlengkapanPage() {
                   <button
                     type="button"
                     onClick={() => setModal(null)}
-                    className="min-h-[44px] cursor-pointer rounded-2xl border border-zinc-200 px-5 text-sm font-medium text-zinc-800 hover:bg-zinc-50 sm:rounded-full sm:text-base"
+                    className="min-h-[44px] cursor-pointer rounded-full border border-zinc-200 bg-white px-5 text-sm font-semibold text-zinc-700 transition hover:bg-zinc-50"
                   >
                     Batal
                   </button>
                   <button
                     type="submit"
                     disabled={submitting}
-                    className="min-h-[44px] cursor-pointer rounded-2xl bg-[#155E3E] px-6 text-sm font-semibold text-white hover:bg-[#104A31] disabled:opacity-60 sm:rounded-full sm:text-base"
+                    className="min-h-[44px] cursor-pointer rounded-full bg-[#155E3E] px-6 text-sm font-semibold text-white transition hover:bg-[#104A31] disabled:opacity-50"
                   >
                     {submitting ? 'Menyimpan...' : 'Simpan'}
                   </button>
