@@ -231,9 +231,11 @@ export class BatchesService {
   async create(rawBody: unknown) {
     const parsed = createBatchSchema.safeParse(rawBody);
     if (!parsed.success) {
+      const errors = parsed.error.flatten().fieldErrors;
+      // Form web hanya menampilkan `message`, jadi alasan soal material ditaruh di sini
       throw new BadRequestException({
-        message: 'Validasi batch gagal',
-        errors: parsed.error.flatten().fieldErrors,
+        message: errors.material?.[0] ?? 'Validasi batch gagal',
+        errors,
       });
     }
 
@@ -276,8 +278,8 @@ export class BatchesService {
         }
 
         // Tolak pemakaian material yang akan membuat stok negatif.
-        await this.cekStokMaterial(tx, input.material ?? []);
-        await this.cekLotBahan(tx, input.material ?? []);
+        await this.cekStokMaterial(tx, input.material);
+        await this.cekLotBahan(tx, input.material);
 
         return tx.batchProduksi.create({
           data: {
@@ -290,18 +292,15 @@ export class BatchesService {
           status,
           pelaksana: input.pelaksana,
           catatan: input.catatan ?? null,
-          material:
-            input.material && input.material.length > 0
-              ? {
-                  create: input.material.map((item) => ({
-                    jenis: item.jenis,
-                    kode_material: item.kode_material,
-                    id_bahan_masuk: item.id_bahan_masuk ?? null,
-                    jumlah_terpakai: new Prisma.Decimal(item.jumlah_terpakai),
-                    jumlah_rusak: new Prisma.Decimal(item.jumlah_rusak ?? 0),
-                  })),
-                }
-              : undefined,
+          material: {
+            create: input.material.map((item) => ({
+              jenis: item.jenis,
+              kode_material: item.kode_material,
+              id_bahan_masuk: item.id_bahan_masuk ?? null,
+              jumlah_terpakai: new Prisma.Decimal(item.jumlah_terpakai),
+              jumlah_rusak: new Prisma.Decimal(item.jumlah_rusak ?? 0),
+            })),
+          },
         },
         include: {
           produk: true,
@@ -521,7 +520,7 @@ export class BatchesService {
     material: CreateBatchInput['material'],
   ) {
     const todayIso = this.todayJakartaIso();
-    for (const m of material ?? []) {
+    for (const m of material) {
       if (!m.id_bahan_masuk) continue;
       const lot = await tx.bahanMasuk.findFirst({
         where: { id: m.id_bahan_masuk, deleted_at: null },
@@ -539,6 +538,31 @@ export class BatchesService {
           );
         }
       }
+    }
+  }
+
+  // Barang yang sudah dihapus dari master bisa masih punya sisa stok
+  private async cekMasterMaterial(
+    tx: Prisma.TransactionClient,
+    jenis: CreateBatchInput['material'][number]['jenis'],
+    kode: string,
+  ) {
+    const master =
+      jenis === 'bahan'
+        ? await tx.masterBahan.findUnique({ where: { kode_bahan: kode } })
+        : jenis === 'kemasan'
+          ? await tx.masterKemasan.findUnique({
+              where: { kode_kemasan: kode },
+            })
+          : jenis === 'label'
+            ? await tx.masterLabel.findUnique({ where: { kode_label: kode } })
+            : await tx.masterPerlengkapan.findUnique({
+                where: { kode_perlengkapan: kode },
+              });
+    if (!master || master.deleted_at) {
+      throw new BadRequestException(
+        `${jenis === 'bahan' ? 'Bahan baku' : `Material ${jenis}`} ${kode} tidak ditemukan atau sudah dihapus.`,
+      );
     }
   }
 
@@ -568,6 +592,8 @@ export class BatchesService {
     }
 
     for (const { jenis, kode, jumlah } of dibutuhkan.values()) {
+      await this.cekMasterMaterial(tx, jenis, kode);
+
       const masuk =
         jenis === 'bahan'
           ? await tx.bahanMasuk.aggregate({

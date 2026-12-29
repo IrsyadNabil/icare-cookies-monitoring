@@ -20,6 +20,10 @@ describe('BatchesService', () => {
     masterProduk: {
       findUnique: jest.Mock;
     };
+    masterBahan: { findUnique: jest.Mock };
+    masterKemasan: { findUnique: jest.Mock };
+    masterLabel: { findUnique: jest.Mock };
+    masterPerlengkapan: { findUnique: jest.Mock };
     bahanMasuk: {
       aggregate: jest.Mock;
       findFirst: jest.Mock;
@@ -63,6 +67,18 @@ describe('BatchesService', () => {
       },
       masterProduk: {
         findUnique: jest.fn(),
+      },
+      masterBahan: {
+        findUnique: jest.fn().mockResolvedValue({ deleted_at: null }),
+      },
+      masterKemasan: {
+        findUnique: jest.fn().mockResolvedValue({ deleted_at: null }),
+      },
+      masterLabel: {
+        findUnique: jest.fn().mockResolvedValue({ deleted_at: null }),
+      },
+      masterPerlengkapan: {
+        findUnique: jest.fn().mockResolvedValue({ deleted_at: null }),
       },
       bahanMasuk: {
         aggregate: jest.fn().mockResolvedValue({ _sum: { jumlah: 100 } }),
@@ -124,6 +140,9 @@ describe('BatchesService', () => {
         kode_produk: 'CKJ-999',
         jumlah_diproduksi: 50,
         pelaksana: 'KWT Dahlia Indah',
+        material: [
+          { jenis: 'bahan', kode_material: 'BHN-01', jumlah_terpakai: 1 },
+        ],
       }),
     ).rejects.toThrow(NotFoundException);
   });
@@ -145,6 +164,9 @@ describe('BatchesService', () => {
         kode_produk: 'CKJ-250',
         jumlah_diproduksi: 50,
         pelaksana: 'KWT Dahlia Indah',
+        material: [
+          { jenis: 'bahan', kode_material: 'BHN-01', jumlah_terpakai: 1 },
+        ],
       }),
     ).rejects.toThrow(ConflictException);
   });
@@ -557,6 +579,89 @@ describe('BatchesService', () => {
         ],
       }),
     ).resolves.toMatchObject({ kode_batch: 'CKJ-261229-01' });
+  });
+
+  describe('validasi pemakaian bahan saat membuat batch', () => {
+    const bahan = {
+      jenis: 'bahan',
+      kode_material: 'BHN-01',
+      jumlah_terpakai: 1,
+    };
+    const body = (material?: unknown) => ({
+      tanggal_produksi: '2026-12-29',
+      kode_produk: 'CKJ-250',
+      jumlah_diproduksi: 10,
+      pelaksana: 'Operator',
+      material,
+    });
+    const harusGagal = async (material: unknown, pesan: string) => {
+      await expect(service.create(body(material))).rejects.toThrow(pesan);
+      expect(prismaMock.batchProduksi.create).not.toHaveBeenCalled();
+    };
+
+    beforeEach(() => {
+      prismaMock.masterProduk.findUnique.mockResolvedValue({
+        kode_produk: 'CKJ-250',
+        masa_simpan_hari: 30,
+      });
+      prismaMock.batchProduksi.findMany.mockResolvedValue([]);
+      prismaMock.batchProduksi.findUnique.mockResolvedValue(null);
+    });
+
+    it('menolak batch tanpa material sebelum membuka transaksi', async () => {
+      await harusGagal(undefined, 'Pemakaian bahan baku wajib diisi');
+      await harusGagal([], 'minimal satu bahan baku');
+      expect(prismaMock.$transaction).not.toHaveBeenCalled();
+    });
+
+    it('menolak bahan yang tidak ada di master', async () => {
+      prismaMock.masterBahan.findUnique.mockResolvedValue(null);
+      await harusGagal([bahan], 'tidak ditemukan atau sudah dihapus');
+    });
+
+    it('menolak bahan yang sudah dihapus walau stoknya masih ada', async () => {
+      prismaMock.masterBahan.findUnique.mockResolvedValue({
+        deleted_at: new Date(),
+      });
+      await harusGagal([bahan], 'tidak ditemukan atau sudah dihapus');
+    });
+
+    it('menolak lot yang tidak ditemukan', async () => {
+      prismaMock.bahanMasuk.findFirst.mockResolvedValue(null);
+      await harusGagal(
+        [{ ...bahan, id_bahan_masuk: 404 }],
+        'Lot bahan tidak sesuai',
+      );
+    });
+
+    it('membatalkan seluruh batch bila salah satu material tidak valid', async () => {
+      prismaMock.masterLabel.findUnique.mockResolvedValue(null);
+      await harusGagal(
+        [bahan, { jenis: 'label', kode_material: 'X', jumlah_terpakai: 1 }],
+        'Material label X tidak ditemukan',
+      );
+    });
+
+    it('menyimpan batch dan material dalam satu create Serializable', async () => {
+      prismaMock.batchProduksi.create.mockRejectedValue(
+        new Error('gagal simpan material'),
+      );
+      await expect(service.create(body([bahan]))).rejects.toThrow(
+        'gagal simpan material',
+      );
+      expect(prismaMock.batchProduksi.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            material: { create: [expect.objectContaining({ jenis: 'bahan' })] },
+          }),
+        }),
+      );
+      expect(prismaMock.pemakaianMaterialBatch.create).not.toHaveBeenCalled();
+      expect(prismaMock.$transaction).toHaveBeenCalledWith(
+        expect.any(Function),
+        { isolationLevel: 'Serializable' },
+      );
+    });
   });
 });
 

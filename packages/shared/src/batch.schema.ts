@@ -60,7 +60,7 @@ export const pemakaianMaterialItemSchema = z.object({
     .nullable(),
   jumlah_terpakai: z.coerce
     .number()
-    .nonnegative('Jumlah terpakai tidak boleh negatif'),
+    .positive('Jumlah terpakai harus lebih dari 0'),
   jumlah_rusak: z.coerce
     .number()
     .nonnegative('Jumlah rusak tidak boleh negatif')
@@ -104,7 +104,15 @@ export const createBatchSchema = z.object({
     .max(500, 'Catatan maksimal 500 karakter')
     .optional()
     .nullable(),
-  material: z.array(pemakaianMaterialItemSchema).optional().default([]),
+  material: z
+    .array(pemakaianMaterialItemSchema, {
+      required_error: 'Pemakaian bahan baku wajib diisi',
+      invalid_type_error: 'Pemakaian material harus berupa daftar',
+    })
+    .refine(
+      (items) => items.some((item) => item.jenis === 'bahan'),
+      'Batch wajib memiliki minimal satu bahan baku',
+    ),
 });
 
 export type TemplateMaterialItemInput = z.infer<
