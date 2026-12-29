@@ -9,6 +9,8 @@ import { DemoStore } from '../common/demo-store';
 import {
   calculateDaysRemaining,
   calculateStockBalance,
+  hitungSisaLot,
+  POLA_PEMUSNAHAN,
   getStockStatus,
   validateNonNegativeStock,
 } from '../common/stock-rules';
@@ -107,7 +109,7 @@ export class BahanBakuService {
 
   private buildFefoLots(
     masukList: BahanMasukRecord[],
-    totalConsumedNet: number,
+    sisaLot: Map<number, number>,
     warningDays: number,
     referenceDate: string,
   ): FefoLotAllocation[] {
@@ -119,11 +121,8 @@ export class BahanBakuService {
       return a.id - b.id;
     });
 
-    let remaining = Math.max(0, totalConsumedNet);
     return sorted.map((lot) => {
-      const used = Math.min(lot.jumlah, remaining);
-      remaining = this.round2(remaining - used);
-      const perkiraanSisa = this.round2(lot.jumlah - used);
+      const perkiraanSisa = sisaLot.get(lot.id) ?? lot.jumlah;
       const expInfo = this.getExpiryStatus(
         lot.tgl_kedaluwarsa,
         warningDays,
@@ -251,7 +250,7 @@ export class BahanBakuService {
               tanggal_produksi: batch?.tanggal_produksi ?? '-',
               nama_produk: batch?.nama_produk ?? '-',
               kode_material: p.kode_material,
-              id_bahan_masuk: null,
+              id_bahan_masuk: p.id_bahan_masuk ?? null,
               jumlah_terpakai: p.jumlah_terpakai,
               jumlah_rusak: p.jumlah_rusak,
             };
@@ -374,13 +373,18 @@ export class BahanBakuService {
         totalPenyesuaian,
       });
 
-      const totalConsumedNet = Math.max(
-        0,
-        totalTerpakai + totalRusak - totalPenyesuaian,
+      const sisaLot = hitungSisaLot(
+        masukRows,
+        pemakaianRows.map((p) => ({
+          tanggal: p.tanggal_produksi.slice(0, 10),
+          jumlah: p.jumlah_terpakai + p.jumlah_rusak,
+          idLot: p.id_bahan_masuk,
+        })),
+        penyesuaianRows,
       );
       const fefoLots = this.buildFefoLots(
         masukRows,
-        totalConsumedNet,
+        sisaLot,
         warningDays,
         referenceDate,
       );
@@ -1277,7 +1281,7 @@ export class BahanBakuService {
   async createPenyesuaian(dto: CreatePenyesuaianBahanDto) {
     const kode = dto.kode_bahan?.trim().toUpperCase();
     const selisih = Number(dto.selisih);
-    const alasan = dto.alasan?.trim();
+    let alasan = dto.alasan?.trim();
     const tanggalStr =
       dto.tanggal?.trim() || new Date().toISOString().slice(0, 10);
     const dicatatOleh = dto.dicatat_oleh ?? 3;
@@ -1299,6 +1303,19 @@ export class BahanBakuService {
     const currentItem = monitoring.items.find((i) => i.kode_bahan === kode);
     if (!currentItem) {
       throw new NotFoundException(`Bahan baku ${kode} tidak ditemukan.`);
+    }
+
+    if (dto.buang_kedaluwarsa) {
+      const maksimal = currentItem.stok_kedaluwarsa;
+      if (roundedSelisih >= 0 || -roundedSelisih > maksimal) {
+        throw new BadRequestException(
+          `Jumlah dibuang melebihi stok kedaluwarsa (${maksimal} ${currentItem.satuan}).`,
+        );
+      }
+      // Penanda supaya pengurangan diambil dari lot kedaluwarsa dan masuk laporan
+      if (!POLA_PEMUSNAHAN.test(alasan)) {
+        alasan = `Pemusnahan kedaluwarsa: ${alasan}`;
+      }
     }
 
     const check = validateNonNegativeStock(currentItem.sisa, roundedSelisih);

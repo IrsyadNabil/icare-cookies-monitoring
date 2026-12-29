@@ -21,6 +21,7 @@ interface BuangKedaluwarsaModalProps {
     kode_bahan: string;
     selisih: number;
     alasan: string;
+    buang_kedaluwarsa: boolean;
   }) => Promise<string | null | void> | string | null | void;
 }
 
@@ -68,7 +69,7 @@ export function BuangKedaluwarsaModal({
   const validJumlah =
     Number.isFinite(parsedJumlah) &&
     parsedJumlah > 0 &&
-    parsedJumlah <= material.sisa;
+    parsedJumlah <= stokKedaluwarsa;
   const roundedJumlah = validJumlah ? Math.round(parsedJumlah * 100) / 100 : 0;
   const sisaSetelah = Math.max(
     0,
@@ -96,9 +97,9 @@ export function BuangKedaluwarsaModal({
       return;
     }
 
-    if (parsedJumlah > material.sisa) {
+    if (parsedJumlah > stokKedaluwarsa) {
       setError(
-        `Jumlah melebihi sisa stok saat ini (${formatNumberId(material.sisa)} ${satuan}).`,
+        `Jumlah melebihi stok kedaluwarsa (${formatNumberId(stokKedaluwarsa)} ${satuan}).`,
       );
       return;
     }
@@ -130,6 +131,7 @@ export function BuangKedaluwarsaModal({
         kode_bahan: material.kode_bahan,
         selisih: -jumlahFinal,
         alasan: alasan.trim(),
+        buang_kedaluwarsa: true,
       });
       if (typeof err === 'string' && err) {
         setError(err);

@@ -248,11 +248,14 @@ export function round2(value: number): number {
  * Parsing angka desimal input pengguna Indonesia (mendukung koma `,` dan titik `.`, serta tanda `+`/`-`).
  */
 export function parseLocaleNumber(raw: string): number {
-  const normalized = raw.trim().replace(/\s+/g, '').replace(',', '.');
-  if (!normalized || normalized === '+' || normalized === '-') {
-    return Number.NaN;
+  const teks = raw.trim().replace(/\s/g, '');
+  if (!teks) return NaN;
+  // Titik sebagai pemisah ribuan (format Indonesia): 1.000 atau 1.250,5
+  if (/^[+-]?[1-9]\d{0,2}(\.\d{3})+(,\d+)?$/.test(teks)) {
+    return Number(teks.replace(/\./g, '').replace(',', '.'));
   }
-  return Number(normalized);
+  // Selain itu koma atau titik dianggap desimal: 2,5 atau 2.5
+  return Number(teks.replace(',', '.'));
 }
 
 export function formatNumberId(value: number): string {
