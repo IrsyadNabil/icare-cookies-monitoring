@@ -567,7 +567,7 @@ export class BahanBakuService {
       .filter((s) => s.kode_item === kode)
       .sort((a, b) => b.tanggal.localeCompare(a.tanggal) || b.id - a.id);
     const userMap = await this.loadUserMap(
-      rawPenyesuaian.map((s) => s.dicatat_oleh),
+      [...riwayatMasuk, ...rawPenyesuaian].map((r) => r.dicatat_oleh),
     );
     const riwayatPenyesuaian = rawPenyesuaian.map((s) => ({
       ...s,
@@ -580,7 +580,10 @@ export class BahanBakuService {
       warningDays,
       summary,
       fefo_lots,
-      riwayat_masuk: riwayatMasuk,
+      riwayat_masuk: riwayatMasuk.map((r) => ({
+        ...r,
+        nama_pencatat: userMap.get(r.dicatat_oleh)?.nama,
+      })),
       riwayat_pemakaian: riwayatPemakaian,
       riwayat_penyesuaian: riwayatPenyesuaian,
     };
