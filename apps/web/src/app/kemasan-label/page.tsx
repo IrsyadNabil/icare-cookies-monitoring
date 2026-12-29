@@ -121,7 +121,7 @@ export default function KemasanLabelPage() {
 
   // Habis dan menipis sama-sama perlu dicek, yang habis ditaruh paling atas
   const lowItems = items
-    .filter((i) => i.sisa <= 0 || i.sisa <= i.stok_minimum + 10)
+    .filter((i) => i.sisa <= 0 || i.sisa < i.stok_minimum)
     .sort((a, b) => Number(b.sisa <= 0) - Number(a.sisa <= 0));
   const diffBatches = batches.filter((b) => b.selisih !== 0);
   const hasAlerts = lowItems.length > 0 || diffBatches.length > 0;
@@ -194,7 +194,7 @@ export default function KemasanLabelPage() {
     if (filter === 'kemasan') return item.jenis === 'kemasan';
     if (filter === 'label') return item.jenis === 'label';
     if (filter === 'low') {
-      return item.sisa <= 0 || item.sisa <= item.stok_minimum + 10;
+      return item.sisa <= 0 || item.sisa < item.stok_minimum;
     }
     return true;
   });
@@ -613,7 +613,7 @@ export default function KemasanLabelPage() {
                   {itemsTampil.map((item) => {
                     const sisa = item.sisa;
                     const isHabis = sisa <= 0;
-                    const isLow = sisa <= item.stok_minimum + 10;
+                    const isLow = sisa < item.stok_minimum;
                     const status = isHabis
                       ? 'Habis'
                       : isLow
@@ -740,7 +740,7 @@ export default function KemasanLabelPage() {
                     {itemsTampil.map((item) => {
                       const sisa = item.sisa;
                       const isHabis = sisa <= 0;
-                      const isLow = sisa <= item.stok_minimum + 10;
+                      const isLow = sisa < item.stok_minimum;
                       return (
                         <tr
                           key={item.kode}

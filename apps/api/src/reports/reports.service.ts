@@ -68,7 +68,7 @@ export class ReportsService {
     const p = this.prisma;
     const active = { where: { deleted_at: null } };
     const [mb, mk, ml, mp, ib, ik, il, ip, pem, pen, bat, kel] = await Promise.all([
-      p.masterBahan.findMany(active), p.masterKemasan.findMany(active), p.masterLabel.findMany(active), p.masterPerlengkapan.findMany(active),
+      p.masterBahan.findMany(), p.masterKemasan.findMany(), p.masterLabel.findMany(), p.masterPerlengkapan.findMany(),
       p.bahanMasuk.findMany(active), p.kemasanMasuk.findMany(active), p.labelMasuk.findMany(active), p.perlengkapanMasuk.findMany(active),
       p.pemakaianMaterialBatch.findMany(active), p.penyesuaianStok.findMany(active),
       p.batchProduksi.findMany({ where: { deleted_at: null }, include: { produk: true } }), p.produkKeluar.findMany(active),
@@ -78,10 +78,10 @@ export class ReportsService {
       rows.map((r) => ({ jenis, kode: key(r as never), tanggal: day(r.tanggal), jumlah: n(r.jumlah) }));
     return {
       items: [
-        ...mb.map((m) => item('bahan', m.kode_bahan, m.nama_bahan, m.satuan, m.stok_minimum)),
-        ...mk.map((m) => item('kemasan', m.kode_kemasan, m.nama_ukuran, m.satuan, m.stok_minimum)),
-        ...ml.map((m) => item('label', m.kode_label, m.nama_varian, 'pcs', m.stok_minimum)),
-        ...mp.map((m) => item('perlengkapan', m.kode_perlengkapan, m.nama_perlengkapan, m.satuan, m.stok_minimum)),
+        ...mb.map((m) => item('bahan', m.kode_bahan, m.deleted_at ? `${m.nama_bahan} (Dihapus)` : m.nama_bahan, m.satuan, m.stok_minimum)),
+        ...mk.map((m) => item('kemasan', m.kode_kemasan, m.deleted_at ? `${m.nama_ukuran} (Dihapus)` : m.nama_ukuran, m.satuan, m.stok_minimum)),
+        ...ml.map((m) => item('label', m.kode_label, m.deleted_at ? `${m.nama_varian} (Dihapus)` : m.nama_varian, 'pcs', m.stok_minimum)),
+        ...mp.map((m) => item('perlengkapan', m.kode_perlengkapan, m.deleted_at ? `${m.nama_perlengkapan} (Dihapus)` : m.nama_perlengkapan, m.satuan, m.stok_minimum)),
       ],
       masuk: [
         ...masuk('bahan', ib, (r: { kode_bahan: string }) => r.kode_bahan),

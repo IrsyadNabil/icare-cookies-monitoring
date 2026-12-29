@@ -114,7 +114,7 @@ export default function Riwayat({
   const status =
     item.sisa <= 0
       ? ('Habis' as const)
-      : item.sisa <= item.stok_minimum + 10
+      : item.sisa < item.stok_minimum
         ? ('Stok menipis' as const)
         : ('Aman' as const);
   const tombol = 'inline-flex min-h-[44px] cursor-pointer items-center justify-center rounded-full border px-5 text-sm font-semibold transition disabled:opacity-50';

@@ -229,7 +229,7 @@ describe('BahanBakuService & BahanBakuController (A-01 s.d. A-12)', () => {
     expect(telurMixed?.sisa).toBe(20);
     expect(telurMixed?.stok_kedaluwarsa).toBe(10);
     expect(telurMixed?.stok_layak_pakai).toBe(10);
-    expect(telurMixed?.status).toBe('Stok menipis');
+    expect(telurMixed?.status).toBe('Aman');
 
     const onlyExpired = await service.getMonitoring({
       referenceDate: '2026-12-05',
@@ -249,7 +249,7 @@ describe('BahanBakuService & BahanBakuController (A-01 s.d. A-12)', () => {
     expect(telurAfter?.sisa).toBe(10);
     expect(telurAfter?.stok_kedaluwarsa).toBe(0);
     expect(telurAfter?.stok_layak_pakai).toBe(10);
-    expect(telurAfter?.status).toBe('Stok menipis');
+    expect(telurAfter?.status).toBe('Aman');
     expect(telurAfter?.expiry_status).toBe('aman');
   });
 });

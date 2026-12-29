@@ -474,6 +474,21 @@ export class PerlengkapanService {
         throw new NotFoundException(`Perlengkapan ${kode} tidak ditemukan.`);
       }
       const nextSatuan = dto.satuan?.trim() || target.satuan;
+      if (nextSatuan !== target.satuan) {
+        const hasTx =
+          this.demo.perlengkapanMasuk.some((r) => r.kode_perlengkapan === kode) ||
+          this.demo.pemakaianMaterial.some(
+            (r) => r.jenis === 'perlengkapan' && r.kode_material === kode,
+          ) ||
+          this.demo.penyesuaianStok.some(
+            (r) => r.jenis_item === 'perlengkapan' && r.kode_item === kode,
+          );
+        if (hasTx) {
+          throw new BadRequestException(
+            'Satuan tidak dapat diubah karena perlengkapan sudah memiliki riwayat transaksi.',
+          );
+        }
+      }
       const nextStokMin =
         dto.stok_minimum !== undefined
           ? Number(dto.stok_minimum)
@@ -500,6 +515,24 @@ export class PerlengkapanService {
     }
 
     const nextSatuan = dto.satuan?.trim() || existing.satuan;
+    if (nextSatuan !== existing.satuan) {
+      const [masukCount, pemakaianCount, penyesuaianCount] = await Promise.all([
+        this.prisma.perlengkapanMasuk.count({
+          where: { kode_perlengkapan: kode, deleted_at: null },
+        }),
+        this.prisma.pemakaianMaterialBatch.count({
+          where: { jenis: 'perlengkapan', kode_material: kode, deleted_at: null },
+        }),
+        this.prisma.penyesuaianStok.count({
+          where: { jenis_item: 'perlengkapan', kode_item: kode, deleted_at: null },
+        }),
+      ]);
+      if (masukCount + pemakaianCount + penyesuaianCount > 0) {
+        throw new BadRequestException(
+          'Satuan tidak dapat diubah karena perlengkapan sudah memiliki riwayat transaksi.',
+        );
+      }
+    }
     const nextStokMin =
       dto.stok_minimum !== undefined
         ? Number(dto.stok_minimum)

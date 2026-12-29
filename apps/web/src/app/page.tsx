@@ -104,12 +104,25 @@ function DashboardContent({
   const [statusFilter, setStatusFilter] = useState('semua');
   const [produkFilter, setProdukFilter] = useState('semua');
   const [kategoriPerlengkapan, setKategoriPerlengkapan] = useState('semua');
+  const [periodeBahan, setPeriodeBahan] = useState<'semua' | '7d' | '30d' | 'bulan_ini'>('semua');
+  const [jenisKemasan, setJenisKemasan] = useState('semua');
+  const [jenisLabel, setJenisLabel] = useState('semua');
+  const [jenisPerlengkapan, setJenisPerlengkapan] = useState('semua');
   const [activeTab, setActiveTab] = useState<StockSectionTab>('bahan');
   const [tabVisible, setTabVisible] = useState(DASHBOARD_PAGE_SIZE);
 
   useEffect(() => {
     setTabVisible(DASHBOARD_PAGE_SIZE);
-  }, [activeTab, statusFilter, produkFilter, kategoriPerlengkapan]);
+  }, [
+    activeTab,
+    statusFilter,
+    produkFilter,
+    kategoriPerlengkapan,
+    periodeBahan,
+    jenisKemasan,
+    jenisLabel,
+    jenisPerlengkapan,
+  ]);
 
   const requestRef = useRef(0);
 
@@ -503,13 +516,51 @@ function DashboardContent({
       window.removeEventListener('icare:open-stock-tab', handleOpenEvent);
   }, [openStockTab]);
 
-  const activeSimpleMaterials: MaterialSummaryRow[] = data
-    ? activeTab === 'kemasan'
-      ? data.kemasan
-      : activeTab === 'label'
+  const activeSimpleMaterials: MaterialSummaryRow[] = useMemo(() => {
+    if (!data) return [];
+    if (activeTab === 'kemasan') {
+      return jenisKemasan === 'semua'
+        ? data.kemasan
+        : data.kemasan.filter((item) => item.kode === jenisKemasan);
+    }
+    if (activeTab === 'label') {
+      return jenisLabel === 'semua'
         ? data.label
-        : data.bahanBaku
-    : [];
+        : data.label.filter((item) => item.kode === jenisLabel);
+    }
+    if (periodeBahan === 'semua') return data.bahanBaku;
+    const refDate = new Date(`${data.meta.referenceDate}T00:00:00`);
+    return data.bahanBaku.filter((item) => {
+      const hasExpiry = data.peringatan.bahanMendekatiKedaluwarsa.find(
+        (b) => b.kode_bahan === item.kode,
+      );
+      if (!hasExpiry) return true;
+      const expDate = new Date(`${hasExpiry.tanggal_kedaluwarsa}T00:00:00`);
+      if (periodeBahan === '7d') {
+        const limit = new Date(refDate);
+        limit.setDate(limit.getDate() + 7);
+        return expDate <= limit;
+      }
+      if (periodeBahan === '30d') {
+        const limit = new Date(refDate);
+        limit.setDate(limit.getDate() + 30);
+        return expDate <= limit;
+      }
+      return (
+        expDate.getFullYear() === refDate.getFullYear() &&
+        expDate.getMonth() === refDate.getMonth()
+      );
+    });
+  }, [data, activeTab, jenisKemasan, jenisLabel, periodeBahan]);
+
+  const filteredPerlengkapan = useMemo(() => {
+    if (!data) return [];
+    return jenisPerlengkapan === 'semua'
+      ? data.perlengkapan
+      : data.perlengkapan.filter(
+          (item) => item.kode_perlengkapan === jenisPerlengkapan,
+        );
+  }, [data, jenisPerlengkapan]);
 
   return (
     <div className="space-y-6">
@@ -917,6 +968,58 @@ function DashboardContent({
                 activeTab === 'kemasan' ||
                 activeTab === 'label') && (
                 <>
+                  <div className="grid grid-cols-1 gap-2 border-b border-zinc-100 px-5 py-4 sm:flex sm:flex-wrap sm:items-center sm:justify-between sm:gap-2.5 sm:px-6">
+                    {activeTab === 'bahan' && (
+                      <select
+                        aria-label="Filter periode bahan baku"
+                        value={periodeBahan}
+                        onChange={(e) =>
+                          setPeriodeBahan(
+                            e.target.value as 'semua' | '7d' | '30d' | 'bulan_ini',
+                          )
+                        }
+                        className="min-h-[44px] w-full rounded-2xl border border-zinc-200 bg-white px-4 text-sm text-zinc-900 focus:border-emerald-600 focus:outline-none sm:w-auto sm:rounded-full"
+                      >
+                        <option value="semua">Semua periode</option>
+                        <option value="7d">7 hari ke depan</option>
+                        <option value="30d">30 hari ke depan</option>
+                        <option value="bulan_ini">Bulan ini</option>
+                      </select>
+                    )}
+
+                    {activeTab === 'kemasan' && (
+                      <select
+                        aria-label="Filter jenis kemasan"
+                        value={jenisKemasan}
+                        onChange={(e) => setJenisKemasan(e.target.value)}
+                        className="min-h-[44px] w-full rounded-2xl border border-zinc-200 bg-white px-4 text-sm text-zinc-900 focus:border-emerald-600 focus:outline-none sm:w-auto sm:rounded-full"
+                      >
+                        <option value="semua">Semua jenis kemasan</option>
+                        {data.kemasan.map((item) => (
+                          <option key={item.kode} value={item.kode}>
+                            {item.nama}
+                          </option>
+                        ))}
+                      </select>
+                    )}
+
+                    {activeTab === 'label' && (
+                      <select
+                        aria-label="Filter jenis label"
+                        value={jenisLabel}
+                        onChange={(e) => setJenisLabel(e.target.value)}
+                        className="min-h-[44px] w-full rounded-2xl border border-zinc-200 bg-white px-4 text-sm text-zinc-900 focus:border-emerald-600 focus:outline-none sm:w-auto sm:rounded-full"
+                      >
+                        <option value="semua">Semua jenis label</option>
+                        {data.label.map((item) => (
+                          <option key={item.kode} value={item.kode}>
+                            {item.nama}
+                          </option>
+                        ))}
+                      </select>
+                    )}
+                  </div>
+
                   {activeSimpleMaterials.length === 0 ? (
                     <p className="p-8 text-center text-base text-zinc-500">
                       Belum ada data pada kategori ini.
@@ -1247,18 +1350,37 @@ function DashboardContent({
               {activeTab === 'perlengkapan' && (
                 <div>
                   <div className="grid grid-cols-1 gap-2 border-b border-zinc-100 px-5 py-4 sm:flex sm:flex-wrap sm:items-center sm:justify-between sm:gap-2.5 sm:px-6">
-                    <select
-                      aria-label="Filter kategori perlengkapan"
-                      value={kategoriPerlengkapan}
-                      onChange={(e) => setKategoriPerlengkapan(e.target.value)}
-                      className="min-h-[44px] w-full rounded-2xl border border-zinc-200 bg-white px-4 text-sm text-zinc-900 focus:border-emerald-600 focus:outline-none sm:w-auto sm:rounded-full"
-                    >
-                      <option value="semua">Semua kategori</option>
-                      <option value="APD/higiene">APD / Higiene</option>
-                      <option value="pendukung produksi">
-                        Pendukung produksi
-                      </option>
-                    </select>
+                    <div className="grid grid-cols-1 gap-2 sm:flex sm:flex-wrap sm:items-center sm:gap-2.5">
+                      <select
+                        aria-label="Filter kategori perlengkapan"
+                        value={kategoriPerlengkapan}
+                        onChange={(e) => setKategoriPerlengkapan(e.target.value)}
+                        className="min-h-[44px] w-full rounded-2xl border border-zinc-200 bg-white px-4 text-sm text-zinc-900 focus:border-emerald-600 focus:outline-none sm:w-auto sm:rounded-full"
+                      >
+                        <option value="semua">Semua kategori</option>
+                        <option value="APD/higiene">APD / Higiene</option>
+                        <option value="pendukung produksi">
+                          Pendukung produksi
+                        </option>
+                      </select>
+
+                      <select
+                        aria-label="Filter jenis perlengkapan"
+                        value={jenisPerlengkapan}
+                        onChange={(e) => setJenisPerlengkapan(e.target.value)}
+                        className="min-h-[44px] w-full rounded-2xl border border-zinc-200 bg-white px-4 text-sm text-zinc-900 focus:border-emerald-600 focus:outline-none sm:w-auto sm:rounded-full"
+                      >
+                        <option value="semua">Semua jenis perlengkapan</option>
+                        {data.perlengkapan.map((item) => (
+                          <option
+                            key={item.kode_perlengkapan}
+                            value={item.kode_perlengkapan}
+                          >
+                            {item.nama_perlengkapan}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
 
                     <Link
                       href="/perlengkapan"
@@ -1268,7 +1390,7 @@ function DashboardContent({
                     </Link>
                   </div>
 
-                  {data.perlengkapan.length === 0 ? (
+                  {filteredPerlengkapan.length === 0 ? (
                     <p className="p-8 text-center text-base text-zinc-500">
                       Belum ada data perlengkapan untuk kategori ini.
                     </p>
@@ -1276,7 +1398,7 @@ function DashboardContent({
                     <>
                       {/* Mobile */}
                       <ul className="divide-y divide-zinc-100 md:hidden">
-                        {data.perlengkapan.slice(0, tabVisible).map((item) => (
+                        {filteredPerlengkapan.slice(0, tabVisible).map((item) => (
                           <li
                             key={item.kode_perlengkapan}
                             className="space-y-2 p-5"
@@ -1326,7 +1448,7 @@ function DashboardContent({
                             </tr>
                           </thead>
                           <tbody className="divide-y divide-zinc-100">
-                            {data.perlengkapan.slice(0, tabVisible).map((item) => (
+                            {filteredPerlengkapan.slice(0, tabVisible).map((item) => (
                               <tr
                                 key={item.kode_perlengkapan}
                                 className="transition hover:bg-emerald-50/35"
@@ -1362,9 +1484,9 @@ function DashboardContent({
                       <ShowMoreControl
                         shownCount={Math.min(
                           tabVisible,
-                          data.perlengkapan.length,
+                          filteredPerlengkapan.length,
                         )}
-                        totalCount={data.perlengkapan.length}
+                        totalCount={filteredPerlengkapan.length}
                         pageSize={DASHBOARD_PAGE_SIZE}
                         itemLabel="perlengkapan"
                         onShowMore={() =>

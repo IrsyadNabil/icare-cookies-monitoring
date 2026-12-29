@@ -313,11 +313,9 @@ export class KemasanLabelService {
     });
 
     return batches
-      .filter((b) => {
-        const totalKeluar = b.keluar.reduce((sum, k) => sum + k.jumlah, 0);
-        return b.jumlah_diproduksi - totalKeluar > 0;
-      })
       .map((b) => {
+        const totalKeluar = b.keluar.reduce((sum, k) => sum + k.jumlah, 0);
+        const sisaBatch = b.jumlah_diproduksi - totalKeluar;
         const kemasanTerisi = b.material
           .filter((m) => m.jenis === 'kemasan')
           .reduce((sum, m) => sum + Number(m.jumlah_terpakai), 0);
@@ -327,6 +325,7 @@ export class KemasanLabelService {
         const selisih = labelTerpakai - kemasanTerisi;
 
         return {
+          sisaBatch,
           kode_batch: b.kode_batch,
           tanggal_produksi: b.tanggal_produksi,
           produk: b.produk.nama_produk,
@@ -338,10 +337,16 @@ export class KemasanLabelService {
           selisih,
           status: selisih === 0 ? 'Sesuai' : 'Perlu dicek',
         };
-      });
+      })
+      .filter((row) => row.sisaBatch > 0 || row.selisih !== 0)
+      .map(({ sisaBatch: _sisaBatch, ...row }) => row);
   }
 
-  async createMasterKemasan(role: UserRole, dto: CreateMasterKemasanDto) {
+  async createMasterKemasan(
+    role: UserRole,
+    dto: CreateMasterKemasanDto,
+    userId?: number,
+  ) {
     this.assertRole(role, ['ADMIN']);
     if (!dto.kode_kemasan?.trim() || !dto.nama_ukuran?.trim()) {
       throw new BadRequestException('kode_kemasan dan nama_ukuran wajib diisi.');
@@ -350,17 +355,38 @@ export class KemasanLabelService {
     const semua = await this.prisma.masterKemasan.findMany({ select: { kode_kemasan: true } });
     const kode = this.kodeBaru('KMS', dto.kode_kemasan.trim().toUpperCase(), semua.map((b) => b.kode_kemasan));
 
-    return this.prisma.masterKemasan.create({
-      data: {
-        kode_kemasan: kode,
-        nama_ukuran: dto.nama_ukuran.trim(),
-        satuan: dto.satuan?.trim() || 'pcs',
-        stok_minimum: Math.max(0, Number(dto.stok_minimum) || 0),
-      },
+    return this.prisma.$transaction(async (tx) => {
+      const created = await tx.masterKemasan.create({
+        data: {
+          kode_kemasan: kode,
+          nama_ukuran: dto.nama_ukuran.trim(),
+          satuan: dto.satuan?.trim() || 'pcs',
+          stok_minimum: Math.max(0, Number(dto.stok_minimum) || 0),
+        },
+      });
+      if (userId !== undefined) {
+        await tx.logAktivitas.create({
+          data: {
+            pengguna: userId,
+            aksi: 'TAMBAH_MASTER_KEMASAN',
+            data_baru: {
+              kode: created.kode_kemasan,
+              nama: created.nama_ukuran,
+              satuan: created.satuan,
+              stok_minimum: Number(created.stok_minimum),
+            },
+          },
+        });
+      }
+      return created;
     });
   }
 
-  async createMasterLabel(role: UserRole, dto: CreateMasterLabelDto) {
+  async createMasterLabel(
+    role: UserRole,
+    dto: CreateMasterLabelDto,
+    userId?: number,
+  ) {
     this.assertRole(role, ['ADMIN']);
     if (!dto.kode_label?.trim() || !dto.nama_varian?.trim()) {
       throw new BadRequestException('kode_label dan nama_varian wajib diisi.');
@@ -369,13 +395,30 @@ export class KemasanLabelService {
     const semua = await this.prisma.masterLabel.findMany({ select: { kode_label: true } });
     const kode = this.kodeBaru('LBL', dto.kode_label.trim().toUpperCase(), semua.map((b) => b.kode_label));
 
-    return this.prisma.masterLabel.create({
-      data: {
-        kode_label: kode,
-        nama_varian: dto.nama_varian.trim(),
-        ukuran: dto.ukuran?.trim() || '-',
-        stok_minimum: Math.max(0, Number(dto.stok_minimum) || 0),
-      },
+    return this.prisma.$transaction(async (tx) => {
+      const created = await tx.masterLabel.create({
+        data: {
+          kode_label: kode,
+          nama_varian: dto.nama_varian.trim(),
+          ukuran: dto.ukuran?.trim() || '-',
+          stok_minimum: Math.max(0, Number(dto.stok_minimum) || 0),
+        },
+      });
+      if (userId !== undefined) {
+        await tx.logAktivitas.create({
+          data: {
+            pengguna: userId,
+            aksi: 'TAMBAH_MASTER_LABEL',
+            data_baru: {
+              kode: created.kode_label,
+              nama: created.nama_varian,
+              ukuran: created.ukuran,
+              stok_minimum: Number(created.stok_minimum),
+            },
+          },
+        });
+      }
+      return created;
     });
   }
 
