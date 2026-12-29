@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { X } from 'lucide-react';
 import { useKonfirmasi } from '@/components/Konfirmasi';
-import { parseLocaleNumber, REFERENCE_DATE } from '../rules';
+import { formatDateId, parseLocaleNumber, REFERENCE_DATE } from '../rules';
 import type { MasterBahan } from '../types';
 
 interface StokMasukModalProps {
@@ -22,8 +22,6 @@ interface StokMasukModalProps {
     catatan?: string;
   }) => Promise<string | null | void> | string | null | void;
 }
-
-const PERISHABLE_CODES = new Set(['BHN-04', 'BHN-03', 'BHN-05']);
 
 export function StokMasukModal({
   open,
@@ -73,7 +71,8 @@ export function StokMasukModal({
   const selectedMaster =
     masterBahan.find((m) => m.kode_bahan === kodeBahan) ?? masterBahan[0];
   const satuan = selectedMaster?.satuan ?? 'kg';
-  const isPerishable = PERISHABLE_CODES.has(kodeBahan);
+  const sudahKedaluwarsa =
+    tglKedaluwarsa !== '' && tglKedaluwarsa <= REFERENCE_DATE;
   const isTepung =
     kodeBahan === 'BHN-01' ||
     Boolean(selectedMaster?.nama_bahan.toLowerCase().includes('tepung'));
@@ -101,6 +100,11 @@ export function StokMasukModal({
       return;
     }
 
+    if (!tglKedaluwarsa) {
+      setError('Tanggal kedaluwarsa wajib diisi.');
+      return;
+    }
+
     const jumlah = Math.round(parsedJumlah * 100) / 100;
     const setuju = await konfirmasi({
       judul: 'Simpan stok masuk?',
@@ -109,7 +113,11 @@ export function StokMasukModal({
         ['Tanggal', tanggal],
         ['Jumlah masuk', `${jumlah.toLocaleString('id-ID')} ${satuan}`],
         ['Sumber', sumber],
+        ['Kedaluwarsa', formatDateId(tglKedaluwarsa)],
       ],
+      catatan: sudahKedaluwarsa
+        ? 'Tanggal ini sudah kedaluwarsa, jadi stoknya tidak bisa dipakai untuk produksi. Cek lagi tanggalnya.'
+        : undefined,
     });
     if (!setuju) return;
 
@@ -186,9 +194,14 @@ export function StokMasukModal({
             </select>
           </label>
           <label className={label}>
-            Tanggal Kedaluwarsa {isPerishable && <span className="text-amber-700">(sebaiknya diisi)</span>}
-            <input type="date" value={tglKedaluwarsa} onChange={(e) => setTglKedaluwarsa(e.target.value)} className={isian} />
+            Tanggal Kedaluwarsa (wajib)
+            <input type="date" required value={tglKedaluwarsa} onChange={(e) => setTglKedaluwarsa(e.target.value)} className={isian} />
           </label>
+          {sudahKedaluwarsa && (
+            <p role="alert" className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+              Tanggal ini sudah kedaluwarsa. Cek lagi sebelum menyimpan.
+            </p>
+          )}
           <label className={label}>
             Catatan
             <input type="text" placeholder="Keterangan" value={catatan} onChange={(e) => setCatatan(e.target.value)} className={isian} />

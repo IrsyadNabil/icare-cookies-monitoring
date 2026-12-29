@@ -59,6 +59,30 @@ export class BahanBakuService {
     return { warningDays, referenceDate };
   }
 
+  // Nama dibandingkan tanpa membedakan huruf besar/kecil dan spasi berlebih
+  private cekNamaDobel(
+    nama: string,
+    daftar: Array<{
+      kode_bahan: string;
+      nama_bahan?: string;
+      deleted_at?: Date | string | null;
+    }>,
+    kodeSendiri?: string,
+  ) {
+    const rapikan = (v: string) => v.trim().replace(/\s+/g, ' ').toLowerCase();
+    const dobel = daftar.find(
+      (m) =>
+        !m.deleted_at &&
+        m.kode_bahan !== kodeSendiri &&
+        rapikan(m.nama_bahan ?? '') === rapikan(nama),
+    );
+    if (dobel) {
+      throw new ConflictException(
+        `Bahan "${dobel.nama_bahan}" sudah ada (${dobel.kode_bahan}).`,
+      );
+    }
+  }
+
   private round2(value: number): number {
     return Math.round(value * 100) / 100;
   }
@@ -635,6 +659,7 @@ export class BahanBakuService {
       if (this.demo.masterBahan.some((m) => m.kode_bahan === kode)) {
         throw new ConflictException(`Kode bahan ${kode} sudah terdaftar.`);
       }
+      this.cekNamaDobel(nama, this.demo.masterBahan);
       const created = {
         kode_bahan: kode,
         nama_bahan: nama,
@@ -648,8 +673,9 @@ export class BahanBakuService {
 
     // Ambil semua, termasuk yang sudah dihapus, karena kodenya tidak boleh dipakai lagi
     const semua = await this.prisma.masterBahan.findMany({
-      select: { kode_bahan: true, deleted_at: true },
+      select: { kode_bahan: true, nama_bahan: true, deleted_at: true },
     });
+    this.cekNamaDobel(nama, semua);
     const kodeBaru = this.pilihKodeBaru(kode, semua);
 
     const created = await this.prisma.$transaction(async (tx) => {
@@ -706,6 +732,9 @@ export class BahanBakuService {
       if (!target) {
         throw new NotFoundException(`Bahan baku ${kode} tidak ditemukan.`);
       }
+      if (dto.nama_bahan?.trim()) {
+        this.cekNamaDobel(dto.nama_bahan, this.demo.masterBahan, kode);
+      }
       const oldData = { ...target };
       if (dto.nama_bahan?.trim()) target.nama_bahan = dto.nama_bahan.trim();
       if (dto.satuan?.trim()) target.satuan = dto.satuan.trim();
@@ -723,6 +752,16 @@ export class BahanBakuService {
     });
     if (!existing || existing.deleted_at) {
       throw new NotFoundException(`Bahan baku ${kode} tidak ditemukan.`);
+    }
+
+    // Hanya dicek kalau namanya diganti, supaya data lama yang sudah dobel tetap bisa diedit
+    const namaBaru = dto.nama_bahan?.trim();
+    if (namaBaru && namaBaru !== existing.nama_bahan) {
+      const semua = await this.prisma.masterBahan.findMany({
+        where: { deleted_at: null },
+        select: { kode_bahan: true, nama_bahan: true },
+      });
+      this.cekNamaDobel(namaBaru, semua, kode);
     }
 
     const updated = await this.prisma.$transaction(async (tx) => {
@@ -921,6 +960,10 @@ export class BahanBakuService {
       throw new BadRequestException(
         'Sumber bahan (pembelian / hasil penepungan) wajib diisi.',
       );
+    }
+
+    if (!dto.tgl_kedaluwarsa?.trim()) {
+      throw new BadRequestException('Tanggal kedaluwarsa wajib diisi.');
     }
 
     const roundedJumlah = this.round2(jumlah);
