@@ -4,7 +4,7 @@ Dokumen ini merangkum implementasi kebutuhan **N-02 (Keamanan & backup)** sesuai
 
 ## 1. Keamanan Autentikasi & Hak Akses Server
 - **Kata sandi**: disimpan dalam bentuk hash `bcrypt` (12 salt rounds) di kolom `Pengguna.password_hash`.
-- **Sesi**: Passport Local + `express-session` dengan cookie `icare.sid` bertipe `httpOnly`, `sameSite: 'lax'`, dan `secure: true` di production.
+- **Sesi**: Passport Local + `express-session` dengan cookie `icare.sid` bertipe `httpOnly`, `sameSite: 'lax'`, dan `secure: true` di production. Sesi disimpan di Redis, berlaku 7 hari sejak login.
 - **Pembatasan percobaan login**: `LoginThrottlerGuard` membatasi maksimal 10 percobaan login per menit per IP pada `POST /auth/login`.
 - **Pemeriksaan peran di server**: seluruh controller bisnis dilindungi `AuthenticatedGuard` + `RolesGuard`:
   - `GET /dashboard`, `GET /dashboard/notifications`: semua peran yang login.

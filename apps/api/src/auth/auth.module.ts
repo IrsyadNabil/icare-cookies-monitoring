@@ -9,6 +9,7 @@ import { LoginThrottlerGuard } from './guards/login-throttler.guard';
 import { RolesGuard } from './guards/roles.guard';
 import { SessionSerializer } from './serializers/session.serializer';
 import { AuthService } from './services/auth.service';
+import { sessionRedisProvider } from './session-redis';
 import { LocalStrategy } from './strategies/local.strategy';
 
 @Module({
@@ -24,6 +25,7 @@ import { LocalStrategy } from './strategies/local.strategy';
   ],
   controllers: [AuthController],
   providers: [
+    sessionRedisProvider,
     AuthService,
     LocalStrategy,
     SessionSerializer,
