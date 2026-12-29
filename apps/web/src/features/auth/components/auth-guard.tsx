@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect } from 'react';
-import { usePathname, useRouter } from 'next/navigation';
+import { useRouter } from 'next/navigation';
 import { PERAN_LABELS, type PeranType } from '@cookies/shared';
 import { AlertCircle, Loader2, ShieldAlert } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -21,15 +21,13 @@ interface AuthGuardProps {
 
 export function AuthGuard({ children, allowedRoles }: AuthGuardProps) {
   const router = useRouter();
-  const pathname = usePathname();
   const { data: user, isLoading, isError, refetch } = useSessionQuery();
 
   useEffect(() => {
     if (!isLoading && !isError && user === null) {
-      const target = pathname && pathname !== '/login' ? pathname : '/';
-      router.replace(`/login?redirect=${encodeURIComponent(target)}`);
+      router.replace('/login');
     }
-  }, [isError, isLoading, pathname, router, user]);
+  }, [isError, isLoading, router, user]);
 
   if (isLoading) {
     return (

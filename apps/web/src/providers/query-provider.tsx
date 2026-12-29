@@ -26,6 +26,8 @@ export function QueryProvider({ children }: { children: React.ReactNode }) {
   useEffect(
     () =>
       onUnauthorized(() => {
+        void queryClient.cancelQueries();
+        queryClient.clear();
         queryClient.setQueryData(AUTH_ME_QUERY_KEY, null);
       }),
     [queryClient],

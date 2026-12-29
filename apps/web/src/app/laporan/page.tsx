@@ -59,14 +59,17 @@ type Baris = ReportData['baris'][number];
 
 const istilah = (t: string) =>
   t
-    .replace('Mendekati expired', 'Mendekati kedaluwarsa')
-    .replace('Expired', 'Kedaluwarsa')
-    .replace('expired', 'kedaluwarsa');
+    .replace(/\(expired\s+/gi, '(tanggal kedaluwarsa ')
+    .replace(/Mendekati expired/g, 'Mendekati kedaluwarsa')
+    .replace(/mendekati expired/g, 'mendekati kedaluwarsa')
+    .replace(/\bExpired\b/g, 'Kedaluwarsa')
+    .replace(/\bexpired\b/g, 'kedaluwarsa')
+    .replace(/\bExp\b/g, 'Tanggal kedaluwarsa');
 
 function isi(key: string, v: string | number) {
   if (key === 'tanggal' || key === 'expired') return v ? formatDateId(String(v)) : '–';
   if (KOLOM_NOL_KOSONG.includes(key) && v === 0) return '–';
-  if (key === 'status') return istilah(String(v));
+  if (key === 'status' || key === 'keterangan') return istilah(String(v));
   return v;
 }
 

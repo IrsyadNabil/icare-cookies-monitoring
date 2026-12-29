@@ -66,15 +66,35 @@ describe('ReportsService (mode demo)', () => {
     expect(r.baris.every((b) => b.jenis === 'label')).toBe(true);
   });
 
-  it('laporan kedaluwarsa-pemusnahan memuat item kedaluwarsa & bisa diekspor XLSX/PDF', async () => {
+  it('laporan kedaluwarsa-pemusnahan memuat item kedaluwarsa, semua bahan dipisahkan, & semua produk rusak, serta bisa diekspor XLSX/PDF', async () => {
     const demo = new DemoStore();
-    demo.penyesuaianStok.push({
-      id: 99,
+    demo.penyesuaianStok.push(
+      {
+        id: 99,
+        tanggal: '2026-12-05',
+        jenis_item: 'bahan',
+        kode_item: 'BHN-04',
+        selisih: -10,
+        alasan: 'Pemusnahan bahan kedaluwarsa (expired 30 Nov 2026)',
+        dicatat_oleh: 1,
+      },
+      {
+        id: 100,
+        tanggal: '2026-12-05',
+        jenis_item: 'bahan',
+        kode_item: 'BHN-02',
+        selisih: -1,
+        alasan: 'Dipisahkan karena basi',
+        dicatat_oleh: 1,
+      },
+    );
+    demo.produkKeluar.push({
+      id: 101,
       tanggal: '2026-12-05',
-      jenis_item: 'bahan',
-      kode_item: 'BHN-04',
-      selisih: -10,
-      alasan: 'Pemusnahan bahan kedaluwarsa (expired 30 Nov 2026)',
+      kode_batch: 'CKJ-261116-01',
+      jumlah: 5,
+      tujuan: 'rusak',
+      keterangan: null,
       dicatat_oleh: 1,
     });
     const svc = new ReportsService({ useDemoMode: true } as PrismaService, demo);
@@ -87,10 +107,39 @@ describe('ReportsService (mode demo)', () => {
         (b) =>
           b.kategori === 'Bahan baku' &&
           b.kode === 'BHN-04' &&
-          b.status === 'Dimusnahkan' &&
-          b.jumlah === 10,
+          b.status === 'Dipisahkan / Dimusnahkan' &&
+          b.jumlah === 10 &&
+          String(b.keterangan).includes('tanggal kedaluwarsa'),
       ),
     ).toBe(true);
+    expect(
+      report.baris.some(
+        (b) =>
+          b.kategori === 'Bahan baku' &&
+          b.kode === 'BHN-02' &&
+          b.status === 'Dipisahkan / Dimusnahkan' &&
+          b.jumlah === 1,
+      ),
+    ).toBe(true);
+    expect(
+      report.baris.some(
+        (b) =>
+          b.kategori === 'Produk jadi' &&
+          b.kode === 'CKJ-261116-01' &&
+          b.status === 'Dimusnahkan (Rusak)' &&
+          b.jumlah === 5 &&
+          b.keterangan === 'Pemusnahan produk rusak',
+      ),
+    ).toBe(true);
+    // Pada tanggal sama (2026-12-05), id 101 tampil lebih dulu daripada id 100 dan id 99
+    const disposedOnDec5 = report.baris
+      .filter((b) => b.tanggal === '2026-12-05')
+      .map((b) => b.kode);
+    expect(disposedOnDec5).toEqual([
+      'CKJ-261116-01',
+      'BHN-02',
+      'BHN-04',
+    ]);
     expect(
       report.baris.some(
         (b) =>

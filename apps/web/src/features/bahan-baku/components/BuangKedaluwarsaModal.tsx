@@ -41,8 +41,14 @@ export function BuangKedaluwarsaModal({
   useEffect(() => {
     if (!open || !material) return;
     const defaultJumlah = material.stok_kedaluwarsa ?? 0;
-    const defaultAlasan = material.nearest_expiry
-      ? `Pemusnahan bahan kedaluwarsa (expired ${formatDateId(material.nearest_expiry)})`
+    const expiredDatesLabel =
+      material.expired_expiries && material.expired_expiries.length > 0
+        ? material.expired_expiries.map((d) => formatDateId(d)).join(', ')
+        : material.nearest_expiry
+          ? formatDateId(material.nearest_expiry)
+          : '';
+    const defaultAlasan = expiredDatesLabel
+      ? `Pemusnahan bahan kedaluwarsa (tanggal kedaluwarsa ${expiredDatesLabel})`
       : 'Pemusnahan bahan kedaluwarsa';
     setTanggal(REFERENCE_DATE);
     setJumlahStr(defaultJumlah > 0 ? String(defaultJumlah) : '');
@@ -195,11 +201,15 @@ export function BuangKedaluwarsaModal({
                 {formatNumberId(stokLayakPakai)} {satuan}
               </p>
             </div>
-            {material.nearest_expiry && (
+            {(material.expired_expiries?.length || material.nearest_expiry) && (
               <p className="col-span-2 border-t border-zinc-200/80 pt-2 text-xs text-zinc-600">
-                Kedaluwarsa terdekat:{' '}
+                {material.expired_expiries && material.expired_expiries.length > 1
+                  ? 'Tanggal kedaluwarsa aktif: '
+                  : 'Tanggal kedaluwarsa: '}
                 <strong className="font-semibold text-zinc-900">
-                  {formatDateId(material.nearest_expiry)}
+                  {material.expired_expiries && material.expired_expiries.length > 0
+                    ? material.expired_expiries.map((d) => formatDateId(d)).join(', ')
+                    : formatDateId(material.nearest_expiry!)}
                 </strong>
               </p>
             )}

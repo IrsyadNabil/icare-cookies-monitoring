@@ -28,7 +28,7 @@ import { Input } from '@/components/ui/input';
 import { AuthApiError } from '../api/auth.api';
 import { useLoginMutation } from '../hooks/use-auth';
 
-export function LoginForm({ redirectTo = '/' }: { redirectTo?: string }) {
+export function LoginForm() {
   const router = useRouter();
   const [showPassword, setShowPassword] = useState(false);
   const loginMutation = useLoginMutation();
@@ -58,7 +58,7 @@ export function LoginForm({ redirectTo = '/' }: { redirectTo?: string }) {
   const onSubmit = (values: LoginInput) => {
     loginMutation.mutate(values, {
       onSuccess: () => {
-        router.replace(redirectTo);
+        router.replace('/');
       },
       onError: (err) => {
         if (err instanceof AuthApiError && err.fieldErrors) {

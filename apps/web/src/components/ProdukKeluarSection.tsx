@@ -90,7 +90,7 @@ export function ProdukKeluarSection() {
     setOk(null);
     const keteranganFinal =
       isBatchExpired && !keterangan.trim()
-        ? `Pemusnahan produk kedaluwarsa (expired ${terpilih!.tanggal_expired})`
+        ? `Pemusnahan produk kedaluwarsa (tanggal kedaluwarsa ${formatDateId(terpilih!.tanggal_expired)})`
         : keterangan;
     const setuju = await konfirmasi({
       judul: isBatchExpired
@@ -146,7 +146,7 @@ export function ProdukKeluarSection() {
         </div>
 
         <label className="block space-y-1.5 text-base font-semibold text-zinc-800">
-          <span>Batch (expired terdekat di atas)</span>
+          <span>Batch (tanggal kedaluwarsa terdekat di atas)</span>
           <select
             className={field}
             value={kode}
@@ -160,7 +160,7 @@ export function ProdukKeluarSection() {
               .filter((b) => b.sisa > 0)
               .map((b) => (
                 <option key={b.kode_batch} value={b.kode_batch}>
-                  {b.kode_batch} · sisa {b.sisa} pcs · exp {b.tanggal_expired}
+                  {b.kode_batch} · sisa {b.sisa} pcs · tanggal kedaluwarsa {formatDateId(b.tanggal_expired)}
                   {b.status === 'Expired' ? ' · KEDALUWARSA' : ''}
                 </option>
               ))}
@@ -173,7 +173,8 @@ export function ProdukKeluarSection() {
             className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-900"
           >
             Batch <strong>{terpilih?.kode_batch}</strong> sudah{' '}
-            <strong>kedaluwarsa</strong> ({terpilih?.tanggal_expired}). Batch
+            <strong>kedaluwarsa</strong> (tanggal kedaluwarsa{' '}
+            {terpilih ? formatDateId(terpilih.tanggal_expired) : '-'}). Batch
             kedaluwarsa dilarang dijual/diberikan dan hanya bisa dikeluarkan
             dengan tujuan <strong>rusak (pemusnahan)</strong>.
           </div>
@@ -311,7 +312,7 @@ export function ProdukKeluarSection() {
                     {b.kode_batch}
                   </p>
                   <p className="text-base text-zinc-600">
-                    Exp {formatDateId(b.tanggal_expired)}
+                    Tanggal kedaluwarsa {formatDateId(b.tanggal_expired)}
                   </p>
                 </div>
                 <StatusBadge status={b.status} />
@@ -343,7 +344,7 @@ export function ProdukKeluarSection() {
                 </th>
                 <th className="px-4 py-4 text-right font-semibold">Keluar</th>
                 <th className="px-4 py-4 text-right font-semibold">Sisa</th>
-                <th className="px-4 py-4 font-semibold">Expired</th>
+                <th className="px-4 py-4 font-semibold">Tanggal Kedaluwarsa</th>
                 <th className="px-4 py-4 font-semibold">Status</th>
                 <th className="px-6 py-4 font-semibold">Aksi</th>
               </tr>

@@ -11,6 +11,7 @@ export function useSessionQuery() {
     queryFn: getMeApi,
     retry: false,
     staleTime: 60_000,
+    refetchOnWindowFocus: true,
   });
 }
 
@@ -20,6 +21,7 @@ export function useLoginMutation() {
   return useMutation({
     mutationFn: loginApi,
     onSuccess: (data) => {
+      queryClient.clear();
       queryClient.setQueryData(AUTH_ME_QUERY_KEY, data.user);
     },
   });
@@ -31,8 +33,9 @@ export function useLogoutMutation() {
   return useMutation({
     mutationFn: logoutApi,
     onSuccess: () => {
-      queryClient.setQueryData(AUTH_ME_QUERY_KEY, null);
+      void queryClient.cancelQueries();
       queryClient.clear();
+      queryClient.setQueryData(AUTH_ME_QUERY_KEY, null);
     },
   });
 }

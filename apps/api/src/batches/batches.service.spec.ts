@@ -38,15 +38,18 @@ describe('BatchesService', () => {
       aggregate: jest.Mock;
       count: jest.Mock;
       create: jest.Mock;
+      findMany: jest.Mock;
     };
     produkKeluar: {
       count: jest.Mock;
     };
     penyesuaianStok: {
       aggregate: jest.Mock;
+      findMany: jest.Mock;
     };
     logAktivitas: {
       create: jest.Mock;
+      findMany: jest.Mock;
     };
     $transaction: jest.Mock;
   };
@@ -86,15 +89,18 @@ describe('BatchesService', () => {
         }),
         count: jest.fn().mockResolvedValue(0),
         create: jest.fn().mockResolvedValue({ id: 99 }),
+        findMany: jest.fn().mockResolvedValue([]),
       },
       produkKeluar: {
         count: jest.fn().mockResolvedValue(0),
       },
       penyesuaianStok: {
         aggregate: jest.fn().mockResolvedValue({ _sum: { selisih: 0 } }),
+        findMany: jest.fn().mockResolvedValue([]),
       },
       logAktivitas: {
         create: jest.fn().mockResolvedValue({ id: 1 }),
+        findMany: jest.fn().mockResolvedValue([]),
       },
       $transaction: jest.fn(async (cb: (tx: typeof prismaMock) => unknown) =>
         cb(prismaMock),

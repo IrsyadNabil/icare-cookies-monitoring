@@ -281,7 +281,6 @@ export default function BatchDetailPage() {
   async function handleMusnahkanBatch() {
     if (!batch || batch.sisa_stok <= 0) return;
     const tanggal = getTodayJakartaIso();
-    const expiredIso = batch.tanggal_expired.slice(0, 10);
     const setuju = await konfirmasi({
       judul: `Tarik & musnahkan batch ${batch.kode_batch}?`,
       rincian: [
@@ -305,7 +304,7 @@ export default function BatchDetailPage() {
         kode_batch: batch.kode_batch,
         jumlah: batch.sisa_stok,
         tujuan: 'rusak',
-        keterangan: `Pemusnahan produk kedaluwarsa (expired ${expiredIso})`,
+        keterangan: `Pemusnahan produk kedaluwarsa (tanggal kedaluwarsa ${formatTanggalID(batch.tanggal_expired)})`,
       });
       setSaveMessage(
         `Batch ${batch.kode_batch} (${batch.sisa_stok} pcs) telah ditarik dan dicatat keluar sebagai produk rusak.`,
@@ -396,7 +395,7 @@ export default function BatchDetailPage() {
                     {batch.kode_batch}
                   </h1>
                   <p className="text-base text-zinc-700">
-                    Produksi {formatTanggalID(batch.tanggal_produksi)} · Expired{' '}
+                    Produksi {formatTanggalID(batch.tanggal_produksi)} · Tanggal kedaluwarsa{' '}
                     <span className="font-semibold text-zinc-900">
                       {formatTanggalID(batch.tanggal_expired)}
                     </span>{' '}

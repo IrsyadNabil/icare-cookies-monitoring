@@ -115,7 +115,7 @@ export function BahanBakuTable({
               { key: 'semua', label: 'Semua', mobileLabel: 'Semua', count: counts.semua },
               { key: 'menipis', label: 'Stok Menipis', mobileLabel: 'Menipis', count: counts.menipis },
               { key: 'habis', label: 'Habis', mobileLabel: 'Habis', count: counts.habis },
-              { key: 'kedaluwarsa', label: 'Kedaluwarsa', mobileLabel: 'Expired', count: counts.kedaluwarsa },
+              { key: 'kedaluwarsa', label: 'Kedaluwarsa', mobileLabel: 'Kedaluwarsa', count: counts.kedaluwarsa },
             ] as const
           ).map((tab) => (
             <button

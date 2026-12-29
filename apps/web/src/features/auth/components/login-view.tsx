@@ -2,32 +2,20 @@
 
 import { useEffect } from 'react';
 import Image from 'next/image';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { useRouter } from 'next/navigation';
 import { Loader2 } from 'lucide-react';
 import { useSessionQuery } from '../hooks/use-auth';
 import { LoginForm } from './login-form';
 
-function getSafeRedirect(raw: string | null): string {
-  if (!raw || !raw.startsWith('/') || raw.startsWith('//')) {
-    return '/';
-  }
-  if (raw.startsWith('/login')) {
-    return '/';
-  }
-  return raw;
-}
-
 export function LoginView() {
   const router = useRouter();
-  const searchParams = useSearchParams();
-  const safeRedirect = getSafeRedirect(searchParams.get('redirect'));
   const { data: user, isLoading } = useSessionQuery();
 
   useEffect(() => {
     if (!isLoading && user) {
-      router.replace(safeRedirect);
+      router.replace('/');
     }
-  }, [isLoading, router, safeRedirect, user]);
+  }, [isLoading, router, user]);
 
   if (user) {
     return (
@@ -181,7 +169,7 @@ export function LoginView() {
               </p>
             </div>
 
-            <LoginForm redirectTo={safeRedirect} />
+            <LoginForm />
           </div>
 
           <p className="mt-6 text-center text-[14px] text-[#6C7D74] lg:hidden">

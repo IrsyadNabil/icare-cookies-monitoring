@@ -248,4 +248,80 @@ describe('BahanBakuService & BahanBakuController (A-01 s.d. A-12)', () => {
     expect(telurAfter?.status).toBe('Stok menipis');
     expect(telurAfter?.expiry_status).toBe('tidak_ada');
   });
+
+  it('chronological FEFO preserves new lot expiry (10 Nov) after old lot (30 Nov) is disposed on the same day', async () => {
+    // 1. Buang lot lama BHN-04 (sisa 10 kg, exp 2026-11-30) pada 2026-12-29
+    await service.createPenyesuaian({
+      kode_bahan: 'BHN-04',
+      tanggal: '2026-12-29',
+      selisih: -10,
+      alasan: 'Pemusnahan bahan kedaluwarsa (expired 30 Nov 2026)',
+    });
+
+    // 2. Catat lot baru pada hari yang sama dengan tgl_kedaluwarsa 2026-11-10
+    await service.createMasuk({
+      kode_bahan: 'BHN-04',
+      tanggal: '2026-12-29',
+      jumlah: 10,
+      sumber: 'Pembelian',
+      tgl_kedaluwarsa: '2026-11-10',
+    });
+
+    const mon = await service.getMonitoring({ referenceDate: '2026-12-29' });
+    const telur = mon.items.find((i) => i.kode_bahan === 'BHN-04');
+    expect(telur?.sisa).toBe(10);
+    expect(telur?.stok_kedaluwarsa).toBe(10);
+    expect(telur?.nearest_expiry).toBe('2026-11-10');
+    expect(telur?.expired_expiries).toEqual(['2026-11-10']);
+
+    const detail = await service.getDetail('BHN-04', {
+      referenceDate: '2026-12-29',
+    });
+    const oldLot = detail.fefo_lots.find(
+      (l) => l.tgl_kedaluwarsa === '2026-11-30',
+    );
+    const newLot = detail.fefo_lots.find(
+      (l) => l.tgl_kedaluwarsa === '2026-11-10',
+    );
+    expect(oldLot?.perkiraan_sisa).toBe(0);
+    expect(newLot?.perkiraan_sisa).toBe(10);
+  });
+
+  it('chronological FEFO keeps disposed old lot (30 Nov) at 0 even when new entry has backdated tanggal', async () => {
+    // 1. Buang lot lama BHN-04 (sisa 10 kg, exp 2026-11-30) pada 2026-12-29
+    await service.createPenyesuaian({
+      kode_bahan: 'BHN-04',
+      tanggal: '2026-12-29',
+      selisih: -10,
+      alasan: 'Pemusnahan bahan kedaluwarsa (tanggal kedaluwarsa 30 Nov 2026)',
+    });
+
+    // 2. Tambah lot baru dengan tanggal mundur (2026-11-01) dan tgl_kedaluwarsa 2026-10-10
+    await service.createMasuk({
+      kode_bahan: 'BHN-04',
+      tanggal: '2026-11-01',
+      jumlah: 10,
+      sumber: 'Pembelian',
+      tgl_kedaluwarsa: '2026-10-10',
+    });
+
+    const mon = await service.getMonitoring({ referenceDate: '2026-12-29' });
+    const telur = mon.items.find((i) => i.kode_bahan === 'BHN-04');
+    expect(telur?.sisa).toBe(10);
+    expect(telur?.stok_kedaluwarsa).toBe(10);
+    expect(telur?.nearest_expiry).toBe('2026-10-10');
+    expect(telur?.expired_expiries).toEqual(['2026-10-10']);
+
+    const detail = await service.getDetail('BHN-04', {
+      referenceDate: '2026-12-29',
+    });
+    const oldLot = detail.fefo_lots.find(
+      (l) => l.tgl_kedaluwarsa === '2026-11-30',
+    );
+    const newLot = detail.fefo_lots.find(
+      (l) => l.tgl_kedaluwarsa === '2026-10-10',
+    );
+    expect(oldLot?.perkiraan_sisa).toBe(0);
+    expect(newLot?.perkiraan_sisa).toBe(10);
+  });
 });

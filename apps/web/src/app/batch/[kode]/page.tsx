@@ -61,7 +61,7 @@ export default function JejakBatchPage({ params }: { params: Promise<{ kode: str
         {!loading && !error && b && data && (
           <>
             <dl className="grid max-w-xl grid-cols-2 gap-x-4 gap-y-1 text-sm">
-              {[['Produk', b.produk], ['Pelaksana', b.pelaksana], ['Tanggal produksi', formatDateId(String(b.tanggal_produksi))], ['Expired', formatDateId(String(b.tanggal_expired))],
+              {[['Produk', b.produk], ['Pelaksana', b.pelaksana], ['Tanggal produksi', formatDateId(String(b.tanggal_produksi))], ['Tanggal kedaluwarsa', formatDateId(String(b.tanggal_expired))],
                 ['Diproduksi', b.jumlah_diproduksi], ['Reject', b.jumlah_reject], ['Keluar', b.jumlah_keluar], ['Sisa', b.sisa]].map(([k, v]) => (
                 <div key={String(k)} className="contents"><dt className="font-semibold">{k}</dt><dd>{v}</dd></div>
               ))}

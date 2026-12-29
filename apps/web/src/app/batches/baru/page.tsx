@@ -473,7 +473,7 @@ export default function NewBatchPage() {
                 1. Info Batch
               </h2>
               <p className="text-sm text-zinc-500">
-                Kode batch dan tanggal expired dibuat otomatis oleh sistem.
+                Kode batch dan tanggal kedaluwarsa dibuat otomatis oleh sistem.
               </p>
             </div>
 
@@ -486,7 +486,7 @@ export default function NewBatchPage() {
               </div>
               <div className="border-l-2 border-emerald-600 pl-4">
                 <p className="text-sm text-zinc-500">
-                  Perkiraan Expired (
+                  Perkiraan Tanggal Kedaluwarsa (
                   {selectedProduk ? `${selectedProduk.masa_simpan_hari} hari` : '-'})
                 </p>
                 <p className="text-base font-semibold text-zinc-900">
@@ -809,9 +809,9 @@ export default function NewBatchPage() {
                             >
                               {formatTanggalID(l.tanggal)} · {l.no_lot || l.sumber}
                               {isExpiredLot && l.tgl_kedaluwarsa
-                                ? ` · KEDALUWARSA (exp ${formatTanggalID(l.tgl_kedaluwarsa)}) — tidak dapat dipakai`
+                                ? ` · KEDALUWARSA (tanggal kedaluwarsa ${formatTanggalID(l.tgl_kedaluwarsa)}) — tidak dapat dipakai`
                                 : l.tgl_kedaluwarsa
-                                  ? ` · exp ${formatTanggalID(l.tgl_kedaluwarsa)}`
+                                  ? ` · tanggal kedaluwarsa ${formatTanggalID(l.tgl_kedaluwarsa)}`
                                   : ''}
                             </option>
                           );

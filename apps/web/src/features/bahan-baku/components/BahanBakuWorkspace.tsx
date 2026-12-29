@@ -556,9 +556,11 @@ export function BahanBakuWorkspace() {
                         )}{' '}
                         {row.satuan}
                       </strong>
-                      {row.nearest_expiry
-                        ? ` · Exp ${formatDateId(row.nearest_expiry)}`
-                        : ''}
+                      {row.expired_expiries && row.expired_expiries.length > 0
+                        ? ` · Tanggal kedaluwarsa ${row.expired_expiries.map((d) => formatDateId(d)).join(', ')}`
+                        : row.nearest_expiry
+                          ? ` · Tanggal kedaluwarsa ${formatDateId(row.nearest_expiry)}`
+                          : ''}
                     </p>
                   </div>
                   {allowAdjust ? (

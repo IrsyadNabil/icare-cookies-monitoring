@@ -7,6 +7,10 @@ import {
 import { JenisMaterial, Prisma } from '@prisma/client';
 import { DemoStore } from '../common/demo-store';
 import {
+  allocateFefoLots,
+  extractBahanLogOrder,
+} from '../common/fefo-allocation';
+import {
   calculateDaysRemaining,
   calculateStockBalance,
   getStockStatus,
@@ -199,6 +203,7 @@ export class BahanBakuService {
       jumlah_rusak: number;
     }>;
     penyesuaianList: PenyesuaianBahanRecord[];
+    logOrder: ReturnType<typeof extractBahanLogOrder>;
   }> {
     if (this.prisma.useDemoMode) {
       return {
@@ -243,10 +248,11 @@ export class BahanBakuService {
             alasan: s.alasan,
             dicatat_oleh: s.dicatat_oleh,
           })),
+        logOrder: extractBahanLogOrder(this.demoLogs),
       };
     }
 
-    const [masters, masukRows, pemakaianRows, penyesuaianRows] =
+    const [masters, masukRows, pemakaianRows, penyesuaianRows, logRows] =
       await Promise.all([
         this.prisma.masterBahan.findMany({
           where: { deleted_at: null },
@@ -264,6 +270,11 @@ export class BahanBakuService {
         this.prisma.penyesuaianStok.findMany({
           where: { jenis_item: JenisMaterial.bahan, deleted_at: null },
           orderBy: [{ tanggal: 'desc' }, { id: 'desc' }],
+        }),
+        this.prisma.logAktivitas.findMany({
+          where: { aksi: { in: ['CATAT_BAHAN_MASUK', 'PENYESUAIAN_STOK'] } },
+          select: { id: true, waktu: true, aksi: true, data_baru: true },
+          orderBy: { id: 'asc' },
         }),
       ]);
 
@@ -310,6 +321,7 @@ export class BahanBakuService {
         alasan: s.alasan,
         dicatat_oleh: s.dicatat_oleh,
       })),
+      logOrder: extractBahanLogOrder(logRows),
     };
   }
 
@@ -350,16 +362,39 @@ export class BahanBakuService {
         totalPenyesuaian,
       });
 
-      const totalConsumedNet = Math.max(
-        0,
-        totalTerpakai + totalRusak - totalPenyesuaian,
-      );
-      const fefoLots = this.buildFefoLots(
-        masukRows,
-        totalConsumedNet,
+      const fefoLots = allocateFefoLots({
+        masukList: masukRows.map((r) => ({
+          id: r.id,
+          tanggal: r.tanggal,
+          jumlah: r.jumlah,
+          sumber: r.sumber,
+          no_lot: r.no_lot ?? null,
+          tgl_sangrai: r.tgl_sangrai ?? null,
+          tgl_kedaluwarsa: r.tgl_kedaluwarsa ?? null,
+          orderKey: raw.logOrder.masukOrder.get(r.id),
+        })),
+        pemakaianList: pemakaianRows.map((p) => ({
+          id: p.id,
+          tanggal: p.tanggal_produksi,
+          id_bahan_masuk: p.id_bahan_masuk,
+          jumlah_terpakai: p.jumlah_terpakai,
+          jumlah_rusak: p.jumlah_rusak,
+        })),
+        penyesuaianList: penyesuaianRows.map((s) => ({
+          id: s.id,
+          tanggal: s.tanggal,
+          selisih: s.selisih,
+          alasan: s.alasan,
+          orderKey: raw.logOrder.getPenyesuaianOrder({
+            id: s.id,
+            kode_item: s.kode_item,
+            selisih: s.selisih,
+            alasan: s.alasan,
+          }),
+        })),
         warningDays,
         referenceDate,
-      );
+      });
 
       const expiredActiveLots = fefoLots.filter(
         (l) => l.perkiraan_sisa > 0 && l.expiry_status === 'kedaluwarsa',
@@ -369,6 +404,13 @@ export class BahanBakuService {
       );
       const stokLayakPakai = Math.max(0, this.round2(sisa - stokKedaluwarsa));
       const jumlahLotKedaluwarsa = expiredActiveLots.length;
+      const expiredExpiries = Array.from(
+        new Set(
+          expiredActiveLots
+            .map((l) => l.tgl_kedaluwarsa)
+            .filter((d): d is string => Boolean(d)),
+        ),
+      ).sort();
       const status = getStockStatus(stokLayakPakai, m.stok_minimum);
 
       const activeLotWithExpiry = fefoLots.find(
@@ -404,6 +446,7 @@ export class BahanBakuService {
         stok_kedaluwarsa: stokKedaluwarsa,
         stok_layak_pakai: stokLayakPakai,
         jumlah_lot_kedaluwarsa: jumlahLotKedaluwarsa,
+        expired_expiries: expiredExpiries,
         status,
         nearest_expiry: nearestExpiry,
         nearest_expiry_days: expiryInfo.daysRemaining,
@@ -1242,6 +1285,7 @@ export class BahanBakuService {
         'PENYESUAIAN_STOK',
         { kode_item: kode, sisa: currentItem.sisa },
         {
+          id: created.id,
           kode_item: kode,
           selisih: roundedSelisih,
           sisa: check.nextBalance,
@@ -1297,7 +1341,13 @@ export class BahanBakuService {
           pengguna: dicatatOleh,
           aksi: 'PENYESUAIAN_STOK',
           data_lama: { kode_item: kode, sisa },
-          data_baru: { kode_item: kode, selisih: roundedSelisih, sisa: sisaBaru, alasan },
+          data_baru: {
+            id: row.id,
+            kode_item: kode,
+            selisih: roundedSelisih,
+            sisa: sisaBaru,
+            alasan,
+          },
         },
       });
       return row;

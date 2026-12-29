@@ -26,8 +26,8 @@ const PAGE_SIZE = 10;
 const STATUS_TABS: { value: StatusTabValue; label: string }[] = [
   { value: 'aktif', label: 'Aktif' },
   { value: 'Aman', label: 'Aman' },
-  { value: 'Mendekati expired', label: 'Mendekati expired' },
-  { value: 'Expired', label: 'Expired' },
+  { value: 'Mendekati expired', label: 'Mendekati kedaluwarsa' },
+  { value: 'Expired', label: 'Kedaluwarsa' },
   { value: 'Habis', label: 'Habis' },
 ];
 
@@ -130,7 +130,6 @@ export default function BatchesPage() {
   async function handleMusnahkan(batch: BatchProduksi) {
     if (batch.sisa_stok <= 0) return;
     const tanggal = getTodayJakartaIso();
-    const expiredIso = batch.tanggal_expired.slice(0, 10);
     const setuju = await konfirmasi({
       judul: `Musnahkan batch kedaluwarsa ${batch.kode_batch}?`,
       rincian: [
@@ -154,7 +153,7 @@ export default function BatchesPage() {
         kode_batch: batch.kode_batch,
         jumlah: batch.sisa_stok,
         tujuan: 'rusak',
-        keterangan: `Pemusnahan produk kedaluwarsa (expired ${expiredIso})`,
+        keterangan: `Pemusnahan produk kedaluwarsa (tanggal kedaluwarsa ${formatTanggalID(batch.tanggal_expired)})`,
       });
       setActionMessage(
         `Batch ${batch.kode_batch} (${batch.sisa_stok} pcs) dicatat keluar sebagai produk rusak.`,
@@ -182,7 +181,7 @@ export default function BatchesPage() {
               Batch Produksi
             </h1>
             <p className="mt-1 text-base text-zinc-600">
-              Urutan FEFO — tanggal expired terdekat tampil paling atas.
+              Urutan FEFO — tanggal kedaluwarsa terdekat tampil paling atas.
             </p>
           </div>
           {canCreateBatch && (
@@ -209,7 +208,7 @@ export default function BatchesPage() {
           </div>
           <div className="rounded-3xl border border-zinc-200/80 bg-white p-5">
             <p className="text-sm font-medium text-amber-700">
-              Mendekati expired
+              Mendekati kedaluwarsa
             </p>
             <p className="mt-2 text-3xl font-bold tabular-nums text-zinc-900">
               {counts['Mendekati expired']}
@@ -217,7 +216,7 @@ export default function BatchesPage() {
             <p className="mt-1 text-xs text-zinc-500">Prioritaskan keluar</p>
           </div>
           <div className="rounded-3xl border border-zinc-200/80 bg-white p-5">
-            <p className="text-sm font-medium text-rose-700">Expired</p>
+            <p className="text-sm font-medium text-rose-700">Kedaluwarsa</p>
             <p className="mt-2 text-3xl font-bold tabular-nums text-zinc-900">
               {counts.Expired}
             </p>
@@ -250,7 +249,7 @@ export default function BatchesPage() {
               ? ', serta '
               : ''}
             {counts['Mendekati expired'] > 0
-              ? `${counts['Mendekati expired']} batch mendekati expired (prioritaskan urutan FEFO)`
+              ? `${counts['Mendekati expired']} batch mendekati kedaluwarsa (prioritaskan urutan FEFO)`
               : ''}
             .
           </div>
@@ -412,7 +411,7 @@ export default function BatchesPage() {
                   </dl>
 
                   <div className="mt-3 flex items-center justify-between text-sm text-zinc-600">
-                    <span>Exp {formatTanggalID(batch.tanggal_expired)}</span>
+                    <span>Tanggal kedaluwarsa {formatTanggalID(batch.tanggal_expired)}</span>
                     <span className="font-medium text-zinc-800">
                       {batch.sisa_hari < 0
                         ? `Lewat ${Math.abs(batch.sisa_hari)} hari`
@@ -461,7 +460,7 @@ export default function BatchesPage() {
                         Keluar
                       </th>
                       <th className="px-4 py-4 text-right font-medium">Sisa</th>
-                      <th className="px-4 py-4 font-medium">Expired</th>
+                      <th className="px-4 py-4 font-medium">Tanggal Kedaluwarsa</th>
                       <th className="px-4 py-4 font-medium">Status</th>
                       <th className="px-6 py-4 text-center font-medium">Aksi</th>
                     </tr>

@@ -8,6 +8,10 @@ import { Prisma } from '@prisma/client';
 import { CreateBatchInput, createBatchSchema } from '@cookies/shared';
 import { z } from 'zod';
 import {
+  allocateFefoLots,
+  extractBahanLogOrder,
+} from '../common/fefo-allocation';
+import {
   calculateDaysRemaining,
   calculateStockBalance,
 } from '../common/stock-rules';
@@ -609,43 +613,90 @@ export class BatchesService {
       });
 
       if (jenis === 'bahan') {
-        const lotMasuk =
-          (await tx.bahanMasuk.findMany({
-            where: { kode_bahan: kode, deleted_at: null },
-          })) ?? [];
-        const sortedLots = [...lotMasuk].sort((a, b) => {
-          const expA = a.tgl_kedaluwarsa
-            ? a.tgl_kedaluwarsa.toISOString().slice(0, 10)
-            : '9999-12-31';
-          const expB = b.tgl_kedaluwarsa
-            ? b.tgl_kedaluwarsa.toISOString().slice(0, 10)
-            : '9999-12-31';
-          if (expA !== expB) return expA.localeCompare(expB);
-          const tglA = a.tanggal.toISOString().slice(0, 10);
-          const tglB = b.tanggal.toISOString().slice(0, 10);
-          if (tglA !== tglB) return tglA.localeCompare(tglB);
-          return a.id - b.id;
-        });
+        const [lotMasuk, pemakaianRows, penyesuaianRows, logRows] =
+          await Promise.all([
+            tx.bahanMasuk.findMany({
+              where: { kode_bahan: kode, deleted_at: null },
+            }),
+            tx.pemakaianMaterialBatch.findMany({
+              where: {
+                jenis: 'bahan',
+                kode_material: kode,
+                deleted_at: null,
+              },
+              select: {
+                id: true,
+                id_bahan_masuk: true,
+                jumlah_terpakai: true,
+                jumlah_rusak: true,
+                batch: { select: { tanggal_produksi: true } },
+              },
+            }),
+            tx.penyesuaianStok.findMany({
+              where: {
+                jenis_item: 'bahan',
+                kode_item: kode,
+                deleted_at: null,
+              },
+              select: {
+                id: true,
+                kode_item: true,
+                tanggal: true,
+                selisih: true,
+                alasan: true,
+              },
+            }),
+            tx.logAktivitas.findMany({
+              where: {
+                aksi: { in: ['CATAT_BAHAN_MASUK', 'PENYESUAIAN_STOK'] },
+              },
+              select: { id: true, waktu: true, aksi: true, data_baru: true },
+              orderBy: { id: 'asc' },
+            }),
+          ]);
 
+        const logOrder = extractBahanLogOrder(logRows ?? []);
         const round2 = (v: number) => Math.round(v * 100) / 100;
         const todayIso = this.todayJakartaIso();
-        let remaining = Math.max(
-          0,
-          round2(totalTerpakai + totalRusak - totalPenyesuaian),
-        );
-        let stokKedaluwarsa = 0;
+        const fefoLots = allocateFefoLots({
+          masukList: (lotMasuk ?? []).map((lot) => ({
+            id: lot.id,
+            tanggal: lot.tanggal.toISOString().slice(0, 10),
+            jumlah: Number(lot.jumlah),
+            tgl_kedaluwarsa: lot.tgl_kedaluwarsa
+              ? lot.tgl_kedaluwarsa.toISOString().slice(0, 10)
+              : null,
+            orderKey: logOrder.masukOrder.get(lot.id),
+          })),
+          pemakaianList: (pemakaianRows ?? []).map((p) => ({
+            id: p.id,
+            tanggal: p.batch.tanggal_produksi.toISOString().slice(0, 10),
+            id_bahan_masuk: p.id_bahan_masuk,
+            jumlah_terpakai: Number(p.jumlah_terpakai),
+            jumlah_rusak: Number(p.jumlah_rusak),
+          })),
+          penyesuaianList: (penyesuaianRows ?? []).map((s) => ({
+            id: s.id,
+            tanggal: s.tanggal.toISOString().slice(0, 10),
+            selisih: Number(s.selisih),
+            alasan: s.alasan,
+            orderKey: logOrder.getPenyesuaianOrder({
+              id: s.id,
+              kode_item: s.kode_item,
+              selisih: Number(s.selisih),
+              alasan: s.alasan,
+            }),
+          })),
+          referenceDate: todayIso,
+        });
 
-        for (const lot of sortedLots) {
-          const jumlahAwal = Number(lot.jumlah);
-          const used = Math.min(jumlahAwal, remaining);
-          remaining = round2(remaining - used);
-          const perkiraanSisa = round2(jumlahAwal - used);
-          if (!lot.tgl_kedaluwarsa || perkiraanSisa <= 0) continue;
-          const expStr = lot.tgl_kedaluwarsa.toISOString().slice(0, 10);
-          if (calculateDaysRemaining(expStr, todayIso) <= 0) {
-            stokKedaluwarsa = round2(stokKedaluwarsa + perkiraanSisa);
-          }
-        }
+        const stokKedaluwarsa = round2(
+          fefoLots
+            .filter(
+              (l) => l.perkiraan_sisa > 0 && l.expiry_status === 'kedaluwarsa',
+            )
+            .reduce((acc, l) => acc + l.perkiraan_sisa, 0),
+        );
 
         const stokLayakPakai = Math.max(0, round2(sisa - stokKedaluwarsa));
         if (stokKedaluwarsa > 0 && jumlah > stokLayakPakai) {
