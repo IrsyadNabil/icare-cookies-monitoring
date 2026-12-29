@@ -79,11 +79,10 @@ export class KemasanLabelService {
       db.penyesuaianStok.findMany({
         where: { jenis_item: { in: ['kemasan', 'label'] }, deleted_at: null },
       }),
-      denganLog
-        ? db.logAktivitas.findMany({
-            where: { OR: [{ aksi: { endsWith: 'KEMASAN' } }, { aksi: { endsWith: 'LABEL' } }] },
-          })
-        : [],
+      db.logAktivitas.findMany({
+          where: { OR: [{ aksi: { endsWith: 'KEMASAN' } }, { aksi: { endsWith: 'LABEL' } }] },
+          take: denganLog ? undefined : 0, // 0 = tidak perlu log
+}),
     ]);
 
     // Kapan stok satu barang terakhir berubah (null kalau belum pernah)
