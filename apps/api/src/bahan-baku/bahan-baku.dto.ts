@@ -36,6 +36,7 @@ export interface CreatePenyesuaianBahanDto {
   kode_bahan: string;
   selisih: number;
   alasan: string;
+  buang_kedaluwarsa?: boolean;
   dicatat_oleh?: number;
 }
 

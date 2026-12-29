@@ -124,3 +124,73 @@ export function sortBatchesFefo<T extends BatchSortable>(batches: T[]): T[] {
     return a.kode_batch.localeCompare(b.kode_batch);
   });
 }
+
+export const POLA_PEMUSNAHAN = /kedaluwarsa|expired|musnah/i;
+
+export interface LotStok {
+  id: number;
+  tanggal: string;
+  jumlah: number;
+  tgl_kedaluwarsa?: string | null;
+}
+
+/**
+ * Perkiraan sisa tiap lot. Pengurangan diproses urut tanggal, jadi lot yang saat itu
+ * belum masuk atau sudah kedaluwarsa tidak ikut menanggung pemakaian.
+ */
+export function hitungSisaLot(
+  lots: LotStok[],
+  pemakaian: Array<{ tanggal: string; jumlah: number; idLot?: number | null }>,
+  penyesuaian: Array<{ tanggal: string; selisih: number; alasan: string }>,
+): Map<number, number> {
+  const round2 = (v: number) => Math.round(v * 100) / 100;
+  const urut = [...lots].sort(
+    (a, b) =>
+      (a.tgl_kedaluwarsa ?? '9999-12-31').localeCompare(
+        b.tgl_kedaluwarsa ?? '9999-12-31',
+      ) ||
+      a.tanggal.localeCompare(b.tanggal) ||
+      a.id - b.id,
+  );
+  const sisa = new Map(urut.map((l) => [l.id, l.jumlah]));
+  const riwayat: Array<{ id: number; jumlah: number }> = [];
+  const kejadian = [
+    ...pemakaian.map((p) => ({ ...p, buang: false })),
+    ...penyesuaian.map((s) => ({
+      tanggal: s.tanggal,
+      jumlah: -s.selisih,
+      idLot: null,
+      buang: s.selisih < 0 && POLA_PEMUSNAHAN.test(s.alasan),
+    })),
+  ].sort((a, b) => a.tanggal.localeCompare(b.tanggal));
+
+  for (const k of kejadian) {
+    // Selisih positif: kembalikan ke lot yang terakhir dikurangi
+    let tambah = -k.jumlah;
+    while (tambah > 0 && riwayat.length > 0) {
+      const akhir = riwayat[riwayat.length - 1];
+      const n = Math.min(akhir.jumlah, tambah);
+      sisa.set(akhir.id, round2(sisa.get(akhir.id)! + n));
+      akhir.jumlah = round2(akhir.jumlah - n);
+      tambah = round2(tambah - n);
+      if (akhir.jumlah <= 0) riwayat.pop();
+    }
+
+    const peringkat = (l: LotStok) => {
+      if (l.id === k.idLot) return 0;
+      const expired = !!l.tgl_kedaluwarsa && l.tgl_kedaluwarsa <= k.tanggal;
+      const sudahMasuk = l.tanggal <= k.tanggal;
+      if (sudahMasuk && expired === k.buang) return 1;
+      return expired === k.buang ? 2 : 3;
+    };
+    let butuh = Math.max(0, k.jumlah);
+    for (const l of [...urut].sort((a, b) => peringkat(a) - peringkat(b))) {
+      const n = Math.min(sisa.get(l.id)!, butuh);
+      if (n <= 0) continue;
+      sisa.set(l.id, round2(sisa.get(l.id)! - n));
+      butuh = round2(butuh - n);
+      riwayat.push({ id: l.id, jumlah: n });
+    }
+  }
+  return sisa;
+}
