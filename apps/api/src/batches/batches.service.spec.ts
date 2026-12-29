@@ -40,6 +40,7 @@ describe('BatchesService', () => {
     };
     pemakaianMaterialBatch: {
       aggregate: jest.Mock;
+      findMany: jest.Mock;
       count: jest.Mock;
       create: jest.Mock;
     };
@@ -48,6 +49,7 @@ describe('BatchesService', () => {
     };
     penyesuaianStok: {
       aggregate: jest.Mock;
+      findMany: jest.Mock;
     };
     logAktivitas: {
       create: jest.Mock;
@@ -85,7 +87,16 @@ describe('BatchesService', () => {
         findFirst: jest
           .fn()
           .mockResolvedValue({ id: 1, kode_bahan: 'BHN-01' }),
-        findMany: jest.fn().mockResolvedValue([]),
+        findMany: jest.fn().mockResolvedValue([
+          {
+            id: 1,
+            kode_bahan: 'BHN-01',
+            no_lot: 'LOT-DEFAULT',
+            tanggal: new Date(Date.UTC(2026, 11, 1)),
+            tgl_kedaluwarsa: new Date(Date.UTC(2030, 0, 1)),
+            jumlah: 100,
+          },
+        ]),
       },
       kemasanMasuk: {
         aggregate: jest.fn().mockResolvedValue({ _sum: { jumlah: 100 } }),
@@ -100,6 +111,7 @@ describe('BatchesService', () => {
         aggregate: jest.fn().mockResolvedValue({
           _sum: { jumlah_terpakai: 0, jumlah_rusak: 0 },
         }),
+        findMany: jest.fn().mockResolvedValue([]),
         count: jest.fn().mockResolvedValue(0),
         create: jest.fn().mockResolvedValue({ id: 99 }),
       },
@@ -108,6 +120,7 @@ describe('BatchesService', () => {
       },
       penyesuaianStok: {
         aggregate: jest.fn().mockResolvedValue({ _sum: { selisih: 0 } }),
+        findMany: jest.fn().mockResolvedValue([]),
       },
       logAktivitas: {
         create: jest.fn().mockResolvedValue({ id: 1 }),
@@ -235,9 +248,16 @@ describe('BatchesService', () => {
     });
     prismaMock.batchProduksi.findMany.mockResolvedValue([]);
     prismaMock.batchProduksi.findUnique.mockResolvedValue(null);
-    prismaMock.bahanMasuk.aggregate.mockResolvedValue({
-      _sum: { jumlah: 10 },
-    });
+    prismaMock.bahanMasuk.findMany.mockResolvedValue([
+      {
+        id: 1,
+        kode_bahan: 'BHN-01',
+        no_lot: 'LOT-A',
+        tanggal: new Date(Date.UTC(2026, 11, 1)),
+        tgl_kedaluwarsa: new Date(Date.UTC(2030, 0, 1)),
+        jumlah: 10,
+      },
+    ]);
 
     await expect(
       service.create({
@@ -436,12 +456,16 @@ describe('BatchesService', () => {
     });
     prismaMock.batchProduksi.findMany.mockResolvedValue([]);
     prismaMock.batchProduksi.findUnique.mockResolvedValue(null);
-    prismaMock.bahanMasuk.findFirst.mockResolvedValue({
-      id: 7,
-      kode_bahan: 'BHN-04',
-      no_lot: 'LOT-EXP',
-      tgl_kedaluwarsa: new Date(Date.UTC(2020, 0, 1)),
-    });
+    prismaMock.bahanMasuk.findMany.mockResolvedValue([
+      {
+        id: 7,
+        kode_bahan: 'BHN-04',
+        no_lot: 'LOT-EXP',
+        tanggal: new Date(Date.UTC(2019, 11, 1)),
+        tgl_kedaluwarsa: new Date(Date.UTC(2020, 0, 1)),
+        jumlah: 10,
+      },
+    ]);
 
     await expect(
       service.create({
@@ -627,10 +651,34 @@ describe('BatchesService', () => {
     });
 
     it('menolak lot yang tidak ditemukan', async () => {
-      prismaMock.bahanMasuk.findFirst.mockResolvedValue(null);
+      prismaMock.bahanMasuk.findMany.mockResolvedValue([]);
       await harusGagal(
         [{ ...bahan, id_bahan_masuk: 404 }],
         'Lot bahan tidak sesuai',
+      );
+    });
+
+    it('menolak lot yang digunakan pada material non-bahan', async () => {
+      await harusGagal(
+        [bahan, { jenis: 'label', kode_material: 'LBL-01', id_bahan_masuk: 1, jumlah_terpakai: 1 }],
+        'Lot bahan tidak sesuai untuk LBL-01',
+      );
+    });
+
+    it('menolak lot milik bahan lain', async () => {
+      prismaMock.bahanMasuk.findMany.mockResolvedValue([
+        {
+          id: 2,
+          kode_bahan: 'BHN-01',
+          no_lot: 'LOT-MILIK-BHN-01',
+          tanggal: new Date(Date.UTC(2026, 11, 1)),
+          tgl_kedaluwarsa: new Date(Date.UTC(2030, 0, 1)),
+          jumlah: 50,
+        },
+      ]);
+      await harusGagal(
+        [{ ...bahan, id_bahan_masuk: 99 }],
+        'Lot bahan tidak sesuai untuk BHN-01',
       );
     });
 
@@ -661,6 +709,312 @@ describe('BatchesService', () => {
         expect.any(Function),
         { isolationLevel: 'Serializable' },
       );
+    });
+  });
+
+  describe('validasi saldo aktual per lot & concurrency', () => {
+    const mockProduk = () =>
+      prismaMock.masterProduk.findUnique.mockResolvedValue({
+        kode_produk: 'CKJ-250',
+        nama_produk: 'Cookies jagung 250 g',
+        masa_simpan_hari: 30,
+        deleted_at: null,
+      });
+
+    const mockCreatedBatch = (kodeBatch = 'CKJ-261229-01') =>
+      prismaMock.batchProduksi.create.mockImplementation(
+        async ({ data }: { data: Record<string, unknown> }) => ({
+          ...data,
+          kode_batch: kodeBatch,
+          produk: {
+            kode_produk: 'CKJ-250',
+            nama_produk: 'Cookies jagung 250 g',
+            masa_simpan_hari: 30,
+          },
+          material: [],
+          keluar: [],
+        }),
+      );
+
+    const lotAAndB = [
+      {
+        id: 10,
+        kode_bahan: 'BHN-01',
+        no_lot: 'LOT-A',
+        tanggal: new Date(Date.UTC(2026, 11, 1)),
+        tgl_kedaluwarsa: new Date(Date.UTC(2030, 0, 10)),
+        jumlah: 2,
+      },
+      {
+        id: 20,
+        kode_bahan: 'BHN-01',
+        no_lot: 'LOT-B',
+        tanggal: new Date(Date.UTC(2026, 11, 5)),
+        tgl_kedaluwarsa: new Date(Date.UTC(2030, 5, 10)),
+        jumlah: 100,
+      },
+    ];
+
+    beforeEach(() => {
+      mockProduk();
+      prismaMock.batchProduksi.findMany.mockResolvedValue([]);
+      prismaMock.batchProduksi.findUnique.mockResolvedValue(null);
+      prismaMock.bahanMasuk.findMany.mockResolvedValue(lotAAndB);
+      prismaMock.pemakaianMaterialBatch.findMany.mockResolvedValue([]);
+      prismaMock.penyesuaianStok.findMany.mockResolvedValue([]);
+      mockCreatedBatch();
+    });
+
+    it('menerima pemakaian LOT-A 1 kg dan 2 kg (sama dengan saldo lot) serta LOT-B 50 kg', async () => {
+      await expect(
+        service.create({
+          tanggal_produksi: '2026-12-29',
+          kode_produk: 'CKJ-250',
+          jumlah_diproduksi: 10,
+          pelaksana: 'Operator',
+          material: [
+            { jenis: 'bahan', kode_material: 'BHN-01', id_bahan_masuk: 10, jumlah_terpakai: 1 },
+          ],
+        }),
+      ).resolves.toMatchObject({ kode_batch: 'CKJ-261229-01' });
+
+      await expect(
+        service.create({
+          tanggal_produksi: '2026-12-29',
+          kode_produk: 'CKJ-250',
+          jumlah_diproduksi: 10,
+          pelaksana: 'Operator',
+          material: [
+            { jenis: 'bahan', kode_material: 'BHN-01', id_bahan_masuk: 10, jumlah_terpakai: 1.2 },
+            { jenis: 'bahan', kode_material: 'BHN-01', id_bahan_masuk: 10, jumlah_terpakai: 0.8 },
+          ],
+        }),
+      ).resolves.toMatchObject({ kode_batch: 'CKJ-261229-01' });
+
+      await expect(
+        service.create({
+          tanggal_produksi: '2026-12-29',
+          kode_produk: 'CKJ-250',
+          jumlah_diproduksi: 10,
+          pelaksana: 'Operator',
+          material: [
+            { jenis: 'bahan', kode_material: 'BHN-01', id_bahan_masuk: 20, jumlah_terpakai: 50 },
+          ],
+        }),
+      ).resolves.toMatchObject({ kode_batch: 'CKJ-261229-01' });
+    });
+
+    it('menolak LOT-A 3 kg walau total stok material 102 kg', async () => {
+      await expect(
+        service.create({
+          tanggal_produksi: '2026-12-29',
+          kode_produk: 'CKJ-250',
+          jumlah_diproduksi: 10,
+          pelaksana: 'Operator',
+          material: [
+            { jenis: 'bahan', kode_material: 'BHN-01', id_bahan_masuk: 10, jumlah_terpakai: 3 },
+          ],
+        }),
+      ).rejects.toThrow('LOT-A');
+      expect(prismaMock.batchProduksi.create).not.toHaveBeenCalled();
+    });
+
+    it('menolak akumulasi dua baris (termasuk rusak) yang melebihi saldo lot', async () => {
+      await expect(
+        service.create({
+          tanggal_produksi: '2026-12-29',
+          kode_produk: 'CKJ-250',
+          jumlah_diproduksi: 10,
+          pelaksana: 'Operator',
+          material: [
+            { jenis: 'bahan', kode_material: 'BHN-01', id_bahan_masuk: 10, jumlah_terpakai: 1.2 },
+            { jenis: 'bahan', kode_material: 'BHN-01', id_bahan_masuk: 10, jumlah_terpakai: 0.5, jumlah_rusak: 0.4 },
+          ],
+        }),
+      ).rejects.toThrow('Dibutuhkan 2.1, tersedia 2');
+      expect(prismaMock.batchProduksi.create).not.toHaveBeenCalled();
+    });
+
+    it('menolak LOT-A bila stok lot sudah habis dipakai transaksi aktual sebelumnya', async () => {
+      prismaMock.pemakaianMaterialBatch.findMany.mockResolvedValue([
+        {
+          id: 1,
+          jenis: 'bahan',
+          kode_material: 'BHN-01',
+          id_bahan_masuk: 10,
+          jumlah_terpakai: 2,
+          jumlah_rusak: 0,
+          batch: { tanggal_produksi: new Date(Date.UTC(2026, 11, 20)) },
+        },
+      ]);
+
+      await expect(
+        service.create({
+          tanggal_produksi: '2026-12-29',
+          kode_produk: 'CKJ-250',
+          jumlah_diproduksi: 10,
+          pelaksana: 'Operator',
+          material: [
+            { jenis: 'bahan', kode_material: 'BHN-01', id_bahan_masuk: 10, jumlah_terpakai: 0.5 },
+          ],
+        }),
+      ).rejects.toThrow('habis (sisa 0)');
+      expect(prismaMock.batchProduksi.create).not.toHaveBeenCalled();
+    });
+
+    it('menolak LOT-A bila penyesuaian positif tanpa lot tidak menambah saldo fisik LOT-A', async () => {
+      prismaMock.penyesuaianStok.findMany.mockResolvedValue([
+        {
+          id: 1,
+          tanggal: new Date(Date.UTC(2026, 11, 10)),
+          jenis_item: 'bahan',
+          kode_item: 'BHN-01',
+          selisih: 5,
+          alasan: 'Koreksi fisik umum',
+        },
+      ]);
+
+      await expect(
+        service.create({
+          tanggal_produksi: '2026-12-29',
+          kode_produk: 'CKJ-250',
+          jumlah_diproduksi: 10,
+          pelaksana: 'Operator',
+          material: [
+            { jenis: 'bahan', kode_material: 'BHN-01', id_bahan_masuk: 10, jumlah_terpakai: 3 },
+          ],
+        }),
+      ).rejects.toThrow('tersedia 2');
+    });
+
+    it('menangani dua transaksi bersamaan pada lot yang sama dengan retry Serializable (P2034)', async () => {
+      const committedUsages: Array<Record<string, unknown>> = [];
+      let version = 0;
+      let txAttempts = 0;
+      let releaseFirstCommit!: () => void;
+      let bothReadSnapshot!: () => void;
+      let reads = 0;
+      const barrier = new Promise<void>((resolve) => {
+        bothReadSnapshot = resolve;
+      });
+      const firstCommitted = new Promise<void>((resolve) => {
+        releaseFirstCommit = resolve;
+      });
+
+      prismaMock.$transaction.mockImplementation(
+        async (cb: (tx: typeof prismaMock) => unknown) => {
+          txAttempts += 1;
+          const attempt = txAttempts;
+          const startVersion = version;
+          const snapshot = committedUsages.map((u) => ({ ...u }));
+          const pendingUsages: Array<Record<string, unknown>> = [];
+
+          // Setiap transaksi memakai client tx terisolasi seperti koneksi DB nyata.
+          const tx = {
+            ...prismaMock,
+            pemakaianMaterialBatch: {
+              ...prismaMock.pemakaianMaterialBatch,
+              findMany: jest.fn(async () => {
+                if (attempt <= 2) {
+                  reads += 1;
+                  if (reads === 2) bothReadSnapshot();
+                  await barrier;
+                }
+                return snapshot;
+              }),
+            },
+            batchProduksi: {
+              ...prismaMock.batchProduksi,
+              create: jest.fn(
+                async ({
+                  data,
+                }: {
+                  data: {
+                    kode_batch: string;
+                    material: { create: Array<Record<string, unknown>> };
+                  };
+                }) => {
+                  for (const m of data.material.create) {
+                    pendingUsages.push({
+                      ...m,
+                      batch: {
+                        tanggal_produksi: new Date(Date.UTC(2026, 11, 29)),
+                      },
+                    });
+                  }
+                  return {
+                    ...data,
+                    produk: {
+                      kode_produk: 'CKJ-250',
+                      nama_produk: 'Cookies jagung 250 g',
+                      masa_simpan_hari: 30,
+                    },
+                    material: [],
+                    keluar: [],
+                  };
+                },
+              ),
+            },
+          } as unknown as typeof prismaMock;
+
+          const result = await cb(tx);
+
+          // Pastikan tx1 commit dulu sebelum tx2 mengecek konflik serializable.
+          if (attempt === 2) {
+            await firstCommitted;
+          }
+
+          if (version !== startVersion) {
+            const err = new Error('Serialization failure') as Error & {
+              code: string;
+            };
+            err.code = 'P2034';
+            throw err;
+          }
+
+          version += 1;
+          committedUsages.push(...pendingUsages);
+          if (attempt === 1) {
+            releaseFirstCommit();
+          }
+          return result;
+        },
+      );
+
+      const payload = (kodeBatch: string) => ({
+        kode_batch: kodeBatch,
+        tanggal_produksi: '2026-12-29',
+        kode_produk: 'CKJ-250',
+        jumlah_diproduksi: 10,
+        pelaksana: 'Operator',
+        material: [
+          {
+            jenis: 'bahan',
+            kode_material: 'BHN-01',
+            id_bahan_masuk: 10,
+            jumlah_terpakai: 1.5,
+          },
+        ],
+      });
+
+      const [first, second] = await Promise.allSettled([
+        service.create(payload('CKJ-261229-01')),
+        service.create(payload('CKJ-261229-02')),
+      ]);
+
+      const fulfilled = [first, second].filter((r) => r.status === 'fulfilled');
+      const rejected = [first, second].filter((r) => r.status === 'rejected');
+
+      expect(fulfilled).toHaveLength(1);
+      expect(rejected).toHaveLength(1);
+      expect((rejected[0] as PromiseRejectedResult).reason).toBeInstanceOf(
+        BadRequestException,
+      );
+      expect(
+        String((rejected[0] as PromiseRejectedResult).reason.message),
+      ).toContain('Dibutuhkan 1.5, tersedia 0.5');
+      expect(committedUsages).toHaveLength(1);
+      expect(txAttempts).toBe(3); // tx1 commit, tx2 P2034 -> retry tx3 membaca sisa 0.5 -> ditolak
     });
   });
 });
