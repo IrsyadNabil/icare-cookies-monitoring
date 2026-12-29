@@ -40,6 +40,8 @@ export interface StokMaterial {
   nama: string;
   jenis: 'bahan' | 'kemasan' | 'label' | 'perlengkapan';
   sisa: number;
+  stokLayakPakai?: number;
+  stokKedaluwarsa?: number;
   satuan: string;
 }
 
@@ -73,10 +75,22 @@ export function hitungMaterial(
     // stok disimpan 2 desimal; dibulatkan ke atas agar pemakaian tidak kurang
     const jumlah = Math.ceil(total * 100 - 1e-6) / 100;
     baris.push({ ...item, jumlah });
-    if (jumlah > item.sisa) {
-      masalah.push(
-        `${item.nama} kurang: perlu ${jumlah} ${item.satuan}, sisa ${item.sisa}.`,
-      );
+    const sisaLayak = item.stokLayakPakai ?? item.sisa;
+    const kedaluwarsa = item.stokKedaluwarsa ?? 0;
+    if (jumlah > sisaLayak) {
+      if (kedaluwarsa > 0 && sisaLayak <= 0) {
+        masalah.push(
+          `${item.nama} sudah kedaluwarsa (${kedaluwarsa} ${item.satuan}) dan tidak boleh dipakai untuk produksi. Pisahkan/buang stok kedaluwarsa lalu tambah stok baru.`,
+        );
+      } else if (kedaluwarsa > 0 && sisaLayak > 0) {
+        masalah.push(
+          `${item.nama} layak pakai tidak cukup: perlu ${jumlah} ${item.satuan}, layak pakai ${sisaLayak} ${item.satuan} (${kedaluwarsa} ${item.satuan} sudah kedaluwarsa).`,
+        );
+      } else {
+        masalah.push(
+          `${item.nama} kurang: perlu ${jumlah} ${item.satuan}, sisa ${item.sisa}.`,
+        );
+      }
     }
   };
 

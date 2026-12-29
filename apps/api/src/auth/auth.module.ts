@@ -1,7 +1,6 @@
 import { Module } from '@nestjs/common';
 import { PassportModule } from '@nestjs/passport';
 import { ThrottlerModule } from '@nestjs/throttler';
-import { DemoStore } from '../common/demo-store';
 import { PrismaModule } from '../prisma/prisma.module';
 import { AuthController } from './controllers/auth.controller';
 import { AuthenticatedGuard } from './guards/authenticated.guard';
@@ -25,7 +24,6 @@ import { LocalStrategy } from './strategies/local.strategy';
   ],
   controllers: [AuthController],
   providers: [
-    DemoStore,
     AuthService,
     LocalStrategy,
     SessionSerializer,

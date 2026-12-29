@@ -1,6 +1,11 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { DemoStore } from '../common/demo-store';
-import { calculateBatchStatus, calculateStockBalance, sortBatchesFefo } from '../common/stock-rules';
+import {
+  calculateBatchStatus,
+  calculateDaysRemaining,
+  calculateStockBalance,
+  sortBatchesFefo,
+} from '../common/stock-rules';
 import { PrismaService } from '../prisma/prisma.service';
 
 type Jenis = 'bahan' | 'kemasan' | 'label' | 'perlengkapan';
@@ -45,7 +50,15 @@ export class ReportsService {
           ...d.labelMasuk.map((r) => ({ jenis: 'label' as Jenis, kode: r.kode_label, tanggal: r.tanggal, jumlah: r.jumlah })),
           ...d.perlengkapanMasuk.map((r) => ({ jenis: 'perlengkapan' as Jenis, kode: r.kode_perlengkapan, tanggal: r.tanggal, jumlah: r.jumlah })),
         ],
-        lot: d.bahanMasuk.map((l) => ({ id: l.id, kode_bahan: l.kode_bahan, no_lot: l.no_lot ?? null, tgl_sangrai: l.tgl_sangrai ?? null, tgl_kedaluwarsa: l.tgl_kedaluwarsa ?? null })),
+        lot: d.bahanMasuk.map((l) => ({
+          id: l.id,
+          kode_bahan: l.kode_bahan,
+          tanggal: l.tanggal,
+          jumlah: l.jumlah,
+          no_lot: l.no_lot ?? null,
+          tgl_sangrai: l.tgl_sangrai ?? null,
+          tgl_kedaluwarsa: l.tgl_kedaluwarsa ?? null,
+        })),
         pemakaian: d.pemakaianMaterial,
         penyesuaian: d.penyesuaianStok,
         batches: d.batches,
@@ -76,7 +89,15 @@ export class ReportsService {
         ...masuk('label', il, (r: { kode_label: string }) => r.kode_label),
         ...masuk('perlengkapan', ip, (r: { kode_perlengkapan: string }) => r.kode_perlengkapan),
       ],
-      lot: ib.map((l) => ({ id: l.id, kode_bahan: l.kode_bahan, no_lot: l.no_lot, tgl_sangrai: l.tgl_sangrai && day(l.tgl_sangrai), tgl_kedaluwarsa: l.tgl_kedaluwarsa && day(l.tgl_kedaluwarsa) })),
+      lot: ib.map((l) => ({
+        id: l.id,
+        kode_bahan: l.kode_bahan,
+        tanggal: day(l.tanggal),
+        jumlah: n(l.jumlah),
+        no_lot: l.no_lot,
+        tgl_sangrai: l.tgl_sangrai && day(l.tgl_sangrai),
+        tgl_kedaluwarsa: l.tgl_kedaluwarsa && day(l.tgl_kedaluwarsa),
+      })),
       pemakaian: pem.map((r) => ({ ...r, jumlah_terpakai: n(r.jumlah_terpakai), jumlah_rusak: n(r.jumlah_rusak) })),
       penyesuaian: pen.map((r) => ({ ...r, tanggal: day(r.tanggal), selisih: n(r.selisih) })),
       batches: bat.map((b) => ({ ...b, nama_produk: b.produk.nama_produk, tanggal_produksi: day(b.tanggal_produksi), tanggal_expired: day(b.tanggal_expired) })),
@@ -165,6 +186,142 @@ export class ReportsService {
       };
     }
 
+    if (jenis === 'kedaluwarsa-pemusnahan') {
+      const refDate = f.tanggal_acuan ?? day(new Date());
+      const round2 = (v: number) => Math.round(v * 100) / 100;
+      const baris: Report['baris'] = [];
+
+      // 1. Bahan baku yang sudah dipisahkan/dimusnahkan lewat penyesuaian stok
+      for (const p of s.penyesuaian) {
+        if (
+          p.jenis_item !== 'bahan' ||
+          p.selisih >= 0 ||
+          !/kedaluwarsa|expired|musnah|buang/i.test(p.alasan) ||
+          !inRange(p.tanggal)
+        ) {
+          continue;
+        }
+        const info = s.items.find(
+          (i) => i.jenis === 'bahan' && i.kode === p.kode_item,
+        );
+        baris.push({
+          tanggal: p.tanggal,
+          kategori: 'Bahan baku',
+          kode: p.kode_item,
+          nama: info?.nama ?? p.kode_item,
+          status: 'Dimusnahkan',
+          jumlah: round2(Math.abs(p.selisih)),
+          satuan: info?.satuan ?? '-',
+          keterangan: p.alasan,
+        });
+      }
+
+      // 2. Produk jadi yang dimusnahkan (tujuan rusak kedaluwarsa)
+      for (const k of s.keluar) {
+        if (k.tujuan !== 'rusak' || !inRange(k.tanggal)) continue;
+        const batch = s.batches.find((b) => b.kode_batch === k.kode_batch);
+        const batchExpired = batch ? day(batch.tanggal_expired) : '';
+        const isExpiredDisposal =
+          /kedaluwarsa|expired|musnah/i.test(k.keterangan ?? '') ||
+          (batchExpired !== '' && batchExpired < k.tanggal);
+        if (!isExpiredDisposal) continue;
+        baris.push({
+          tanggal: k.tanggal,
+          kategori: 'Produk jadi',
+          kode: k.kode_batch,
+          nama: batch?.nama_produk ?? k.kode_batch,
+          status: 'Dimusnahkan (Rusak)',
+          jumlah: k.jumlah,
+          satuan: 'pcs',
+          keterangan: k.keterangan || 'Pemusnahan produk kedaluwarsa',
+        });
+      }
+
+      // 3. Bahan baku kedaluwarsa yang masih tersisa (alokasi FEFO)
+      for (const item of s.items.filter((i) => i.jenis === 'bahan')) {
+        const lotRows = s.lot
+          .filter((l) => l.kode_bahan === item.kode)
+          .sort((a, b) => {
+            const expA = a.tgl_kedaluwarsa ?? '9999-12-31';
+            const expB = b.tgl_kedaluwarsa ?? '9999-12-31';
+            if (expA !== expB) return expA.localeCompare(expB);
+            if (a.tanggal !== b.tanggal) return a.tanggal.localeCompare(b.tanggal);
+            return a.id - b.id;
+          });
+        const pemakaianRows = s.pemakaian.filter(
+          (p) => p.jenis === 'bahan' && p.kode_material === item.kode,
+        );
+        const terpakai = pemakaianRows.reduce((a, p) => a + p.jumlah_terpakai, 0);
+        const rusak = pemakaianRows.reduce((a, p) => a + p.jumlah_rusak, 0);
+        const penyesuaian = s.penyesuaian
+          .filter((p) => p.jenis_item === 'bahan' && p.kode_item === item.kode)
+          .reduce((a, p) => a + p.selisih, 0);
+        let remaining = Math.max(0, round2(terpakai + rusak - penyesuaian));
+
+        for (const l of lotRows) {
+          const used = Math.min(l.jumlah, remaining);
+          remaining = round2(remaining - used);
+          const perkiraanSisa = round2(l.jumlah - used);
+          if (!l.tgl_kedaluwarsa || perkiraanSisa <= 0) continue;
+          if (calculateDaysRemaining(l.tgl_kedaluwarsa, refDate) > 0) continue;
+          if (f.to && l.tgl_kedaluwarsa > f.to) continue;
+          baris.push({
+            tanggal: l.tgl_kedaluwarsa,
+            kategori: 'Bahan baku',
+            kode: item.kode,
+            nama: item.nama,
+            status: 'Belum dipisahkan',
+            jumlah: perkiraanSisa,
+            satuan: item.satuan,
+            keterangan: `Lot ${l.no_lot ?? `#${l.id}`} melewati kedaluwarsa — jangan dicampur stok bagus`,
+          });
+        }
+      }
+
+      // 4. Produk jadi kedaluwarsa yang masih tersisa
+      for (const b of s.batches) {
+        const sisa = b.jumlah_diproduksi - keluarOf(b.kode_batch);
+        if (sisa <= 0) continue;
+        const expDate = day(b.tanggal_expired);
+        const { status } = calculateBatchStatus(sisa, expDate, 10, refDate);
+        if (status !== 'Expired') continue;
+        if (f.to && expDate > f.to) continue;
+        baris.push({
+          tanggal: expDate,
+          kategori: 'Produk jadi',
+          kode: b.kode_batch,
+          nama: b.nama_produk,
+          status: 'Belum dimusnahkan',
+          jumlah: sisa,
+          satuan: 'pcs',
+          keterangan: 'Batch melewati masa simpan — tarik dan musnahkan (rusak)',
+        });
+      }
+
+      baris.sort((a, b) => {
+        const aPending = String(a.status).startsWith('Belum') ? 0 : 1;
+        const bPending = String(b.status).startsWith('Belum') ? 0 : 1;
+        if (aPending !== bPending) return aPending - bPending;
+        return String(b.tanggal).localeCompare(String(a.tanggal));
+      });
+
+      return {
+        jenis,
+        judul: 'Kedaluwarsa & pemusnahan',
+        baris,
+        kolom: [
+          ['tanggal', 'Tanggal'],
+          ['kategori', 'Kategori'],
+          ['kode', 'Kode / Batch'],
+          ['nama', 'Nama'],
+          ['status', 'Status'],
+          ['jumlah', 'Jumlah'],
+          ['satuan', 'Satuan'],
+          ['keterangan', 'Keterangan'],
+        ].map(([key, label]) => ({ key, label })),
+      };
+    }
+
     if (jenis === 'ketertelusuran') {
       if (!f.kode_batch) throw new BadRequestException('Kode batch wajib diisi.');
       const j = await this.jejak(f.kode_batch);
@@ -197,7 +354,13 @@ export class ReportsService {
       },
       material: s.pemakaian.filter((p) => p.kode_batch === kode).map((p) => ({
         // D-09: lot hanya ditampilkan bila tercatat di id_bahan_masuk, tidak ditebak.
-        lot: (p.jenis === 'bahan' && s.lot.find((l) => l.id === p.id && l.kode_bahan === p.kode_material)) || null,
+        lot:
+          (p.jenis === 'bahan' &&
+            p.id_bahan_masuk != null &&
+            s.lot.find(
+              (l) => l.id === p.id_bahan_masuk && l.kode_bahan === p.kode_material,
+            )) ||
+          null,
         jenis: p.jenis, kode_material: p.kode_material, nama: s.items.find((i) => i.jenis === p.jenis && i.kode === p.kode_material)?.nama ?? p.kode_material,
         jumlah_terpakai: p.jumlah_terpakai, jumlah_rusak: p.jumlah_rusak,
       })),

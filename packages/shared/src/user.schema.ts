@@ -20,7 +20,11 @@ export const createUserSchema = z.object({
   password: z
     .string()
     .min(6, 'Kata sandi minimal 6 karakter')
-    .max(128, 'Kata sandi maksimal 128 karakter'),
+    .max(128, 'Kata sandi maksimal 128 karakter')
+    .refine(
+      (val) => val.trim().length >= 6,
+      'Kata sandi minimal 6 karakter dan tidak boleh hanya berisi spasi',
+    ),
   peran: z.enum(PERAN, {
     errorMap: () => ({ message: 'Peran tidak valid' }),
   }),
@@ -44,10 +48,12 @@ export const updateUserSchema = z.object({
   status_aktif: z.boolean().optional(),
   password: z
     .string()
-    .min(6, 'Kata sandi baru minimal 6 karakter')
     .max(128, 'Kata sandi maksimal 128 karakter')
-    .optional()
-    .or(z.literal('')),
+    .refine(
+      (val) => val === '' || val.trim().length >= 6,
+      'Kata sandi baru minimal 6 karakter dan tidak boleh hanya berisi spasi',
+    )
+    .optional(),
 });
 
 export type UpdateUserInput = z.infer<typeof updateUserSchema>;

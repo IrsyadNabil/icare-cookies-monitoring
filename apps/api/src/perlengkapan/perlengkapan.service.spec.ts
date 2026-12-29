@@ -244,4 +244,72 @@ describe('PerlengkapanService (F-01 s.d. F-05)', () => {
       }),
     ).rejects.toThrow(BadRequestException);
   });
+
+  it('restores a soft-deleted master perlengkapan when re-created in DB mode', async () => {
+    const deletedAt = new Date('2026-12-20T00:00:00.000Z');
+    const txMock = {
+      masterPerlengkapan: {
+        findUnique: jest.fn().mockResolvedValue({
+          kode_perlengkapan: 'APR-01',
+          nama_perlengkapan: 'Apron lama',
+          kategori: 'APD/higiene',
+          satuan: 'pcs',
+          stok_minimum: 5,
+          deleted_at: deletedAt,
+          deleted_by: 2,
+        }),
+        update: jest.fn().mockResolvedValue({
+          kode_perlengkapan: 'APR-01',
+          nama_perlengkapan: 'Apron baru',
+          kategori: 'APD/higiene',
+          satuan: 'pcs',
+          stok_minimum: 10,
+          deleted_at: null,
+          deleted_by: null,
+        }),
+      },
+      logAktivitas: { create: jest.fn().mockResolvedValue({ id: 1 }) },
+    };
+    const dbPrisma = {
+      useDemoMode: false,
+      masterPerlengkapan: txMock.masterPerlengkapan,
+      $transaction: jest.fn(async (cb: (tx: typeof txMock) => unknown) =>
+        cb(txMock),
+      ),
+    } as unknown as PrismaService;
+    const dbService = new PerlengkapanService(dbPrisma, new DemoStore());
+
+    const result = await dbService.createMaster(
+      {
+        kode_perlengkapan: 'APR-01',
+        nama_perlengkapan: 'Apron baru',
+        kategori: 'APD/higiene',
+        satuan: 'pcs',
+        stok_minimum: 10,
+      },
+      1,
+    );
+
+    expect(txMock.masterPerlengkapan.update).toHaveBeenCalledWith({
+      where: { kode_perlengkapan: 'APR-01' },
+      data: {
+        nama_perlengkapan: 'Apron baru',
+        kategori: 'APD/higiene',
+        satuan: 'pcs',
+        stok_minimum: 10,
+        deleted_at: null,
+        deleted_by: null,
+      },
+    });
+    expect(txMock.logAktivitas.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          pengguna: 1,
+          aksi: 'TAMBAH_MASTER_PERLENGKAPAN',
+        }),
+      }),
+    );
+    expect(result.nama_perlengkapan).toBe('Apron baru');
+    expect(result.stok_minimum).toBe(10);
+  });
 });

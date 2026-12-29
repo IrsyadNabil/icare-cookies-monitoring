@@ -161,7 +161,7 @@ function DashboardContent({
     }
 
     for (const bahan of data.peringatan.bahanMendekatiKedaluwarsa) {
-      const isExpired = bahan.sisa_hari < 0;
+      const isExpired = bahan.sisa_hari <= 0;
       rows.push({
         id: `bahan-exp-${bahan.id_masuk}`,
         priority: isExpired ? 0 : 1,
@@ -169,10 +169,10 @@ function DashboardContent({
         subLabel: isExpired ? 'Kedaluwarsa' : 'Hampir kedaluwarsa',
         sisa: `${formatNumberId(bahan.jumlah)} ${bahan.satuan}`,
         batasAtauTanggal: formatDateId(bahan.tanggal_kedaluwarsa),
-        tindakan: isExpired ? 'Pisahkan bahan' : 'Pakai lebih dulu',
+        tindakan: isExpired ? 'Pisahkan / buang bahan' : 'Pakai lebih dulu',
         statusLevel: isExpired ? 'kritis' : 'mendesak',
-        href: '#stok-utama',
-        tab: 'bahan',
+        href: isExpired ? '/bahan-baku' : '#stok-utama',
+        tab: isExpired ? undefined : 'bahan',
       });
     }
 
@@ -304,10 +304,10 @@ function DashboardContent({
     if (!data) return empty;
 
     const bahanExpired = data.peringatan.bahanMendekatiKedaluwarsa.filter(
-      (b) => b.sisa_hari < 0,
+      (b) => b.sisa_hari <= 0,
     );
     const bahanNearExp = data.peringatan.bahanMendekatiKedaluwarsa.filter(
-      (b) => b.sisa_hari >= 0,
+      (b) => b.sisa_hari > 0,
     );
     const lowStockByJenis = (jenis: string) =>
       data.peringatan.stokMenipis.filter((i) => i.jenis === jenis);
@@ -865,7 +865,7 @@ function DashboardContent({
                 {tabAlerts[activeTab].notes.length > 0 && (
                   <div
                     role="status"
-                    className={`border-b px-5 py-3 sm:px-6 ${
+                    className={`flex flex-col gap-3 border-b px-5 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-6 ${
                       tabAlerts[activeTab].level === 'kritis'
                         ? 'border-rose-100 bg-rose-50/70'
                         : tabAlerts[activeTab].level === 'mendesak'
@@ -899,6 +899,17 @@ function DashboardContent({
                         </li>
                       ))}
                     </ul>
+                    {activeTab === 'bahan' &&
+                      data.peringatan.bahanMendekatiKedaluwarsa.some(
+                        (b) => b.sisa_hari <= 0,
+                      ) && (
+                        <Link
+                          href="/bahan-baku"
+                          className="inline-flex min-h-[38px] shrink-0 items-center justify-center whitespace-nowrap rounded-full bg-rose-700 px-4 text-xs font-semibold text-white transition hover:bg-rose-800"
+                        >
+                          Pisahkan / Buang di Bahan Baku
+                        </Link>
+                      )}
                   </div>
                 )}
               {/* Tab: Bahan / Kemasan / Label */}

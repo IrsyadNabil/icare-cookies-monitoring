@@ -1,4 +1,4 @@
-import { ConflictException } from '@nestjs/common';
+import { ConflictException, NotFoundException } from '@nestjs/common';
 import type { AuthUser } from '@cookies/shared';
 import { PrismaService } from '../prisma/prisma.service';
 import { KemasanLabelService } from './kemasan-label.service';
@@ -109,6 +109,91 @@ describe('KemasanLabelService deletions', () => {
         data: expect.objectContaining({
           aksi: 'HAPUS_STOK_MASUK_KEMASAN',
         }),
+      }),
+    );
+    expect(tx.kemasanMasuk.aggregate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { kode_kemasan: 'KMS-01', deleted_at: null },
+      }),
+    );
+    expect(tx.pemakaianMaterialBatch.aggregate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          jenis: 'kemasan',
+          kode_material: 'KMS-01',
+          deleted_at: null,
+        },
+      }),
+    );
+    expect(tx.penyesuaianStok.aggregate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          jenis_item: 'kemasan',
+          kode_item: 'KMS-01',
+          deleted_at: null,
+        },
+      }),
+    );
+  });
+
+  it('rejects deleting an already soft-deleted receipt with NotFoundException', async () => {
+    tx.kemasanMasuk.findUnique.mockResolvedValue({
+      id: 7,
+      kode_kemasan: 'KMS-01',
+      jumlah: 10,
+      deleted_at: new Date('2026-12-20T00:00:00.000Z'),
+    });
+
+    await expect(
+      service.deleteReceipt('ADMIN', 'kemasan', 7, user),
+    ).rejects.toThrow(NotFoundException);
+    expect(tx.kemasanMasuk.update).not.toHaveBeenCalled();
+  });
+
+  it('filters deleted_at: null when finding and aggregating in deleteAdjustment', async () => {
+    tx.penyesuaianStok.findFirst.mockResolvedValue(null);
+
+    await expect(
+      service.deleteAdjustment('ADMIN', 'kemasan', 9, user),
+    ).rejects.toThrow(NotFoundException);
+    expect(tx.penyesuaianStok.findFirst).toHaveBeenCalledWith({
+      where: { id: 9, jenis_item: 'kemasan', deleted_at: null },
+    });
+
+    tx.penyesuaianStok.findFirst.mockResolvedValue({
+      id: 10,
+      kode_item: 'KMS-01',
+      selisih: 5,
+      alasan: 'Uji',
+      deleted_at: null,
+    });
+    tx.kemasanMasuk.aggregate.mockResolvedValue({ _sum: { jumlah: 20 } });
+    tx.penyesuaianStok.aggregate.mockResolvedValue({ _sum: { selisih: 5 } });
+
+    await expect(
+      service.deleteAdjustment('ADMIN', 'kemasan', 10, user),
+    ).resolves.toEqual({ id: 10, deleted: true });
+    expect(tx.kemasanMasuk.aggregate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { kode_kemasan: 'KMS-01', deleted_at: null },
+      }),
+    );
+    expect(tx.pemakaianMaterialBatch.aggregate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          jenis: 'kemasan',
+          kode_material: 'KMS-01',
+          deleted_at: null,
+        },
+      }),
+    );
+    expect(tx.penyesuaianStok.aggregate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          jenis_item: 'kemasan',
+          kode_item: 'KMS-01',
+          deleted_at: null,
+        },
       }),
     );
   });

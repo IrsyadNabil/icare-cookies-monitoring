@@ -373,7 +373,52 @@ export class PerlengkapanService {
       where: { kode_perlengkapan: kode },
     });
     if (existing) {
-      throw new ConflictException(`Kode perlengkapan ${kode} sudah terdaftar.`);
+      if (!existing.deleted_at) {
+        throw new ConflictException(
+          `Kode perlengkapan ${kode} sudah terdaftar.`,
+        );
+      }
+
+      const previousDeletedAt = existing.deleted_at;
+      const restored = await this.prisma.$transaction(async (tx) => {
+        const row = await tx.masterPerlengkapan.update({
+          where: { kode_perlengkapan: kode },
+          data: {
+            nama_perlengkapan: nama,
+            kategori,
+            satuan,
+            stok_minimum: stokMin,
+            deleted_at: null,
+            deleted_by: null,
+          },
+        });
+        await tx.logAktivitas.create({
+          data: {
+            pengguna: userId,
+            aksi: 'TAMBAH_MASTER_PERLENGKAPAN',
+            data_lama: {
+              kode_perlengkapan: existing.kode_perlengkapan,
+              nama_perlengkapan: existing.nama_perlengkapan,
+              kategori: existing.kategori,
+              satuan: existing.satuan,
+              stok_minimum: Number(existing.stok_minimum),
+              deleted_at: previousDeletedAt.toISOString(),
+              deleted_by: existing.deleted_by,
+            },
+            data_baru: {
+              kode_perlengkapan: kode,
+              nama_perlengkapan: nama,
+              kategori,
+              satuan,
+              stok_minimum: stokMin,
+              deleted_at: null,
+              deleted_by: null,
+            },
+          },
+        });
+        return row;
+      });
+      return { ...restored, stok_minimum: Number(restored.stok_minimum) };
     }
 
     const created = await this.prisma.$transaction(async (tx) => {

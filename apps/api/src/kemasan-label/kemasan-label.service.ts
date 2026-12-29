@@ -585,11 +585,19 @@ export class KemasanLabelService {
                 _sum: { jumlah: true },
               }),
           tx.pemakaianMaterialBatch.aggregate({
-            where: { jenis: jenis as JenisMaterial, kode_material: kode, deleted_at: null },
+            where: {
+              jenis: jenis as JenisMaterial,
+              kode_material: kode,
+              deleted_at: null,
+            },
             _sum: { jumlah_terpakai: true, jumlah_rusak: true },
           }),
           tx.penyesuaianStok.aggregate({
-            where: { jenis_item: jenis as JenisMaterial, kode_item: kode, deleted_at: null },
+            where: {
+              jenis_item: jenis as JenisMaterial,
+              kode_item: kode,
+              deleted_at: null,
+            },
             _sum: { selisih: true },
           }),
         ]);
@@ -652,7 +660,7 @@ export class KemasanLabelService {
     return this.prisma.$transaction(
       async (tx) => {
         const existing = await tx.penyesuaianStok.findFirst({
-          where: { id, jenis_item: jenis as JenisMaterial },
+          where: { id, jenis_item: jenis as JenisMaterial, deleted_at: null },
         });
         if (!existing || existing.deleted_at) {
           throw new NotFoundException(`Penyesuaian stok #${id} tidak ditemukan.`);

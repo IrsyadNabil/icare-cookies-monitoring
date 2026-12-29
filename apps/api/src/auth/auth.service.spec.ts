@@ -32,6 +32,13 @@ describe('AuthService (demo mode)', () => {
     expect('password_hash' in user).toBe(false);
   });
 
+  it('mengizinkan login secara case-insensitive terhadap username', async () => {
+    const user1 = await service.validateUser('  OPERATOR  ', 'operator123');
+    const user2 = await service.validateUser('Operator', 'operator123');
+    expect(user1.username).toBe('operator');
+    expect(user2.username).toBe('operator');
+  });
+
   it('menolak kata sandi salah dengan UnauthorizedException', async () => {
     await expect(service.validateUser('operator', 'salah123')).rejects.toThrow(
       UnauthorizedException,

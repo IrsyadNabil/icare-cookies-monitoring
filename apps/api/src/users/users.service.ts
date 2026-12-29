@@ -119,7 +119,9 @@ export class UsersService {
       );
       if (duplicate) {
         throw new ConflictException(
-          `Username "${input.username}" sudah digunakan.`,
+          duplicate.deleted_at
+            ? `Username "${input.username}" pernah digunakan oleh akun yang sudah dihapus. Gunakan username lain.`
+            : `Username "${input.username}" sudah digunakan.`,
         );
       }
       const nextId =
@@ -145,7 +147,9 @@ export class UsersService {
     });
     if (existing) {
       throw new ConflictException(
-        `Username "${input.username}" sudah digunakan.`,
+        existing.deleted_at
+          ? `Username "${input.username}" pernah digunakan oleh akun yang sudah dihapus. Gunakan username lain.`
+          : `Username "${input.username}" sudah digunakan.`,
       );
     }
 
@@ -198,7 +202,8 @@ export class UsersService {
     }
 
     const input = parsed.data;
-    const newPassword = input.password?.trim() ? input.password : undefined;
+    const newPassword =
+      input.password && input.password.length > 0 ? input.password : undefined;
     if (
       input.nama === undefined &&
       input.peran === undefined &&

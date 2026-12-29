@@ -21,6 +21,8 @@ interface DetailBahanModalProps {
   pemakaianList: PemakaianBahanBatch[];
   penyesuaianList: PenyesuaianStok[];
   canManage: boolean;
+  canAdjust?: boolean;
+  onOpenBuangKedaluwarsa?: (kodeBahan: string) => void;
   onClose: () => void;
   onSaveMaster: (item: MasterBahan, isEdit: boolean) => Promise<string | null>;
   onDeleteMaster: (kodeBahan: string) => Promise<string | null>;
@@ -52,6 +54,8 @@ export function DetailBahanModal({
   pemakaianList,
   penyesuaianList,
   canManage,
+  canAdjust,
+  onOpenBuangKedaluwarsa,
   onClose,
   onSaveMaster,
   onDeleteMaster,
@@ -83,6 +87,14 @@ export function DetailBahanModal({
 
   if (!open || !material) return null;
   const { kode_bahan: kode, satuan } = material;
+  const expiredQty =
+    material.stok_kedaluwarsa !== undefined
+      ? material.stok_kedaluwarsa
+      : material.sisa > 0 && material.expiry_status === 'kedaluwarsa'
+        ? material.sisa
+        : 0;
+  const layakQty =
+    material.stok_layak_pakai ?? Math.max(0, material.sisa - expiredQty);
 
   const angka = (n: number) => `${formatNumberId(n)} ${satuan}`;
   const tgl = (t?: string | null) => (t ? formatDateId(t) : null);
@@ -169,6 +181,30 @@ export function DetailBahanModal({
             </p>
             <StatusBadge status={material.status} />
           </div>
+
+          {expiredQty > 0 && (
+            <div
+              role="alert"
+              className="mb-4 rounded-2xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-900"
+            >
+              <p className="font-bold">
+                Ada {formatNumberId(expiredQty)} {satuan} stok kedaluwarsa
+              </p>
+              <p className="mt-0.5 text-xs text-rose-800">
+                Layak pakai: {formatNumberId(layakQty)} {satuan}. Pisahkan agar
+                tidak tercampur dengan stok yang masih bagus.
+              </p>
+              {canAdjust && onOpenBuangKedaluwarsa && (
+                <button
+                  type="button"
+                  onClick={() => onOpenBuangKedaluwarsa(kode)}
+                  className="mt-3 inline-flex min-h-[40px] cursor-pointer items-center justify-center rounded-full bg-rose-700 px-4 text-xs font-semibold text-white transition hover:bg-rose-800"
+                >
+                  Pisahkan / Buang Kedaluwarsa
+                </button>
+              )}
+            </div>
+          )}
 
           {edit ? (
             <form

@@ -7,6 +7,7 @@ import { AppShell } from '@/components/AppShell';
 import { ConfirmDeleteDialog } from '@/components/ConfirmDeleteDialog';
 import { ProdukKeluarSection } from '@/components/ProdukKeluarSection';
 import { ShowMoreControl } from '@/components/ShowMoreControl';
+import { useSessionQuery } from '@/features/auth';
 import { fetchDashboard, formatNumberId } from '@/lib/api';
 import {
   createProduct,
@@ -38,6 +39,8 @@ interface TemplateRowDraft {
 function ProdukPageContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
+  const { data: user } = useSessionQuery();
+  const canManageProducts = user?.peran === 'ADMIN';
   const initialTab: ProdukTab =
     searchParams.get('tab') === 'keluar' ? 'keluar' : 'varian';
 
@@ -313,8 +316,9 @@ function ProdukPageContent() {
           Produk
         </h1>
         <p className="mt-1 text-base text-zinc-600">
-          Kelola varian produk beserta masa simpan dan catat pengeluaran produk
-          per batch.
+          {canManageProducts
+            ? 'Kelola varian produk beserta masa simpan dan catat pengeluaran produk per batch.'
+            : 'Lihat daftar varian produk dan catat pengeluaran produk per batch.'}
         </p>
       </div>
 
@@ -354,11 +358,12 @@ function ProdukPageContent() {
 
       {activeTab === 'varian' ? (
         <div className="space-y-6">
-          {/* Form tambah / ubah ringkas */}
-          <section
-            ref={formSectionRef}
-            className="rounded-3xl border border-zinc-200/80 bg-white p-5 sm:p-8"
-          >
+          {/* Form tambah / ubah ringkas (khusus Admin) */}
+          {canManageProducts && (
+            <section
+              ref={formSectionRef}
+              className="rounded-3xl border border-zinc-200/80 bg-white p-5 sm:p-8"
+            >
             <div className="flex items-center justify-between gap-2">
               <h2 className="text-lg font-semibold text-zinc-900">
                 {editingKode
@@ -618,6 +623,7 @@ function ProdukPageContent() {
               </div>
             </form>
           </section>
+          )}
 
           {/* Daftar varian produk */}
           <section className="overflow-hidden rounded-3xl border border-zinc-200/80 bg-white">
@@ -650,8 +656,9 @@ function ProdukPageContent() {
               </div>
             ) : produkList.length === 0 ? (
               <p className="px-5 py-10 text-center text-base text-zinc-500 sm:px-8">
-                Belum ada varian produk terdaftar. Tambahkan varian pertama
-                melalui formulir di atas.
+                {canManageProducts
+                  ? 'Belum ada varian produk terdaftar. Tambahkan varian pertama melalui formulir di atas.'
+                  : 'Belum ada varian produk terdaftar. Hubungi Admin untuk menambahkan varian produk.'}
               </p>
             ) : (
               <>
@@ -716,25 +723,27 @@ function ProdukPageContent() {
                         )}
                       </div>
 
-                      <div className="flex shrink-0 gap-2">
-                        <button
-                          type="button"
-                          onClick={() => startEdit(produk)}
-                          className="inline-flex min-h-[44px] flex-1 cursor-pointer items-center justify-center rounded-full border border-emerald-200 bg-white px-5 text-sm font-semibold text-[#155E3E] transition hover:bg-emerald-50 sm:flex-initial sm:text-base"
-                        >
-                          Ubah &amp; Template
-                        </button>
-                        <button
-                          type="button"
-                          disabled={deletingKode === produk.kode_produk}
-                          onClick={() => handleDelete(produk)}
-                          className="inline-flex min-h-[44px] flex-1 cursor-pointer items-center justify-center rounded-full border border-rose-200 bg-white px-5 text-sm font-semibold text-rose-700 transition hover:bg-rose-50 disabled:opacity-60 sm:flex-initial sm:text-base"
-                        >
-                          {deletingKode === produk.kode_produk
-                            ? 'Menghapus...'
-                            : 'Hapus'}
-                        </button>
-                      </div>
+                      {canManageProducts && (
+                        <div className="flex shrink-0 gap-2">
+                          <button
+                            type="button"
+                            onClick={() => startEdit(produk)}
+                            className="inline-flex min-h-[44px] flex-1 cursor-pointer items-center justify-center rounded-full border border-emerald-200 bg-white px-5 text-sm font-semibold text-[#155E3E] transition hover:bg-emerald-50 sm:flex-initial sm:text-base"
+                          >
+                            Ubah &amp; Template
+                          </button>
+                          <button
+                            type="button"
+                            disabled={deletingKode === produk.kode_produk}
+                            onClick={() => handleDelete(produk)}
+                            className="inline-flex min-h-[44px] flex-1 cursor-pointer items-center justify-center rounded-full border border-rose-200 bg-white px-5 text-sm font-semibold text-rose-700 transition hover:bg-rose-50 disabled:opacity-60 sm:flex-initial sm:text-base"
+                          >
+                            {deletingKode === produk.kode_produk
+                              ? 'Menghapus...'
+                              : 'Hapus'}
+                          </button>
+                        </div>
+                      )}
                     </li>
                   ))}
                 </ul>

@@ -123,7 +123,7 @@ export class DashboardService {
       allBatches,
       rawBahanExpiryWarnings,
     ] = await Promise.all([
-      this.getBahanSummary(),
+      this.getBahanSummary(referenceDate),
       this.getKemasanSummary(),
       this.getLabelSummary(),
       this.perlengkapanService.getMonitoring({
@@ -328,12 +328,46 @@ export class DashboardService {
     return list;
   }
 
-  private async getBahanSummary(): Promise<MaterialSummaryRow[]> {
+  private async getBahanSummary(
+    referenceDate: string,
+  ): Promise<MaterialSummaryRow[]> {
+    const round2 = (v: number) => Math.round(v * 100) / 100;
+    const calcExpiredQty = (
+      lots: Array<{
+        id: number;
+        tanggal: string;
+        tgl_kedaluwarsa: string | null;
+        jumlah: number;
+      }>,
+      consumedNet: number,
+    ) => {
+      const sorted = [...lots].sort((a, b) => {
+        const expA = a.tgl_kedaluwarsa ?? '9999-12-31';
+        const expB = b.tgl_kedaluwarsa ?? '9999-12-31';
+        if (expA !== expB) return expA.localeCompare(expB);
+        if (a.tanggal !== b.tanggal) return a.tanggal.localeCompare(b.tanggal);
+        return a.id - b.id;
+      });
+      let remaining = Math.max(0, round2(consumedNet));
+      let expiredQty = 0;
+      for (const lot of sorted) {
+        const used = Math.min(lot.jumlah, remaining);
+        remaining = round2(remaining - used);
+        const perkiraanSisa = round2(lot.jumlah - used);
+        if (!lot.tgl_kedaluwarsa || perkiraanSisa <= 0) continue;
+        if (calculateDaysRemaining(lot.tgl_kedaluwarsa, referenceDate) <= 0) {
+          expiredQty = round2(expiredQty + perkiraanSisa);
+        }
+      }
+      return expiredQty;
+    };
+
     if (this.prisma.useDemoMode) {
       return this.demo.masterBahan.map((m) => {
-        const masuk = this.demo.bahanMasuk
-          .filter((r) => r.kode_bahan === m.kode_bahan)
-          .reduce((a, b) => a + b.jumlah, 0);
+        const masukRows = this.demo.bahanMasuk.filter(
+          (r) => r.kode_bahan === m.kode_bahan,
+        );
+        const masuk = masukRows.reduce((a, b) => a + b.jumlah, 0);
         const pemakaian = this.demo.pemakaianMaterial.filter(
           (p) => p.jenis === 'bahan' && p.kode_material === m.kode_bahan,
         );
@@ -350,6 +384,16 @@ export class DashboardService {
           totalRusak: rusak,
           totalPenyesuaian: penyesuaian,
         });
+        const expiredQty = calcExpiredQty(
+          masukRows.map((r) => ({
+            id: r.id,
+            tanggal: r.tanggal,
+            tgl_kedaluwarsa: r.tgl_kedaluwarsa ?? null,
+            jumlah: r.jumlah,
+          })),
+          terpakai + rusak - penyesuaian,
+        );
+        const stokLayakPakai = Math.max(0, round2(sisa - expiredQty));
         return {
           kode: m.kode_bahan,
           nama: m.nama_bahan,
@@ -360,21 +404,26 @@ export class DashboardService {
           total_penyesuaian: penyesuaian,
           sisa,
           stok_minimum: m.stok_minimum,
-          status: getStockStatus(sisa, m.stok_minimum),
+          status: getStockStatus(stokLayakPakai, m.stok_minimum),
         };
       });
     }
 
-    const [masters, masukRows, pemakaianRows, penyesuaianRows] =
+    const [masters, masukLots, pemakaianRows, penyesuaianRows] =
       await Promise.all([
         this.prisma.masterBahan.findMany({
           where: { deleted_at: null },
           orderBy: { kode_bahan: 'asc' },
         }),
-        this.prisma.bahanMasuk.groupBy({
-          by: ['kode_bahan'],
+        this.prisma.bahanMasuk.findMany({
           where: { deleted_at: null },
-          _sum: { jumlah: true },
+          select: {
+            id: true,
+            kode_bahan: true,
+            tanggal: true,
+            tgl_kedaluwarsa: true,
+            jumlah: true,
+          },
         }),
         this.prisma.pemakaianMaterialBatch.groupBy({
           by: ['kode_material'],
@@ -388,9 +437,6 @@ export class DashboardService {
         }),
       ]);
 
-    const masukMap = new Map(
-      masukRows.map((r) => [r.kode_bahan, Number(r._sum.jumlah ?? 0)]),
-    );
     const pemakaianMap = new Map(
       pemakaianRows.map((r) => [
         r.kode_material,
@@ -405,7 +451,8 @@ export class DashboardService {
     );
 
     return masters.map((m) => {
-      const masuk = masukMap.get(m.kode_bahan) ?? 0;
+      const lots = masukLots.filter((r) => r.kode_bahan === m.kode_bahan);
+      const masuk = lots.reduce((a, r) => a + Number(r.jumlah), 0);
       const usage = pemakaianMap.get(m.kode_bahan) ?? { terpakai: 0, rusak: 0 };
       const penyesuaian = penyesuaianMap.get(m.kode_bahan) ?? 0;
       const stokMin = Number(m.stok_minimum);
@@ -415,6 +462,18 @@ export class DashboardService {
         totalRusak: usage.rusak,
         totalPenyesuaian: penyesuaian,
       });
+      const expiredQty = calcExpiredQty(
+        lots.map((r) => ({
+          id: r.id,
+          tanggal: r.tanggal.toISOString().slice(0, 10),
+          tgl_kedaluwarsa: r.tgl_kedaluwarsa
+            ? r.tgl_kedaluwarsa.toISOString().slice(0, 10)
+            : null,
+          jumlah: Number(r.jumlah),
+        })),
+        usage.terpakai + usage.rusak - penyesuaian,
+      );
+      const stokLayakPakai = Math.max(0, round2(sisa - expiredQty));
       return {
         kode: m.kode_bahan,
         nama: m.nama_bahan,
@@ -425,7 +484,7 @@ export class DashboardService {
         total_penyesuaian: penyesuaian,
         sisa,
         stok_minimum: stokMin,
-        status: getStockStatus(sisa, stokMin),
+        status: getStockStatus(stokLayakPakai, stokMin),
       };
     });
   }
@@ -705,59 +764,141 @@ export class DashboardService {
     warningDays: number,
     referenceDate: string,
   ): Promise<BahanExpiryWarning[]> {
+    const round2 = (v: number) => Math.round(v * 100) / 100;
+
     if (this.prisma.useDemoMode) {
       const warnings: BahanExpiryWarning[] = [];
-      for (const row of this.demo.bahanMasuk) {
-        if (!row.tgl_kedaluwarsa) continue;
-        const sisaHari = calculateDaysRemaining(
-          row.tgl_kedaluwarsa,
-          referenceDate,
-        );
-        if (sisaHari <= warningDays) {
-          const master = this.demo.masterBahan.find(
-            (m) => m.kode_bahan === row.kode_bahan,
-          );
-          warnings.push({
-            id_masuk: row.id,
-            kode_bahan: row.kode_bahan,
-            nama_bahan: master?.nama_bahan ?? row.kode_bahan,
-            tanggal_kedaluwarsa: row.tgl_kedaluwarsa,
-            sisa_hari: sisaHari,
-            jumlah: row.jumlah,
-            satuan: master?.satuan ?? 'kg',
-            status: sisaHari < 0 ? 'Expired' : 'Mendekati kedaluwarsa',
+      for (const master of this.demo.masterBahan) {
+        const masukRows = this.demo.bahanMasuk
+          .filter((r) => r.kode_bahan === master.kode_bahan)
+          .sort((a, b) => {
+            const expA = a.tgl_kedaluwarsa ?? '9999-12-31';
+            const expB = b.tgl_kedaluwarsa ?? '9999-12-31';
+            if (expA !== expB) return expA.localeCompare(expB);
+            if (a.tanggal !== b.tanggal) return a.tanggal.localeCompare(b.tanggal);
+            return a.id - b.id;
           });
+        const pemakaian = this.demo.pemakaianMaterial.filter(
+          (p) => p.jenis === 'bahan' && p.kode_material === master.kode_bahan,
+        );
+        const terpakai = pemakaian.reduce((a, p) => a + p.jumlah_terpakai, 0);
+        const rusak = pemakaian.reduce((a, p) => a + p.jumlah_rusak, 0);
+        const penyesuaian = this.demo.penyesuaianStok
+          .filter(
+            (s) => s.jenis_item === 'bahan' && s.kode_item === master.kode_bahan,
+          )
+          .reduce((a, s) => a + s.selisih, 0);
+        let remaining = Math.max(0, round2(terpakai + rusak - penyesuaian));
+
+        for (const row of masukRows) {
+          const used = Math.min(row.jumlah, remaining);
+          remaining = round2(remaining - used);
+          const perkiraanSisa = round2(row.jumlah - used);
+          if (!row.tgl_kedaluwarsa || perkiraanSisa <= 0) continue;
+          const sisaHari = calculateDaysRemaining(
+            row.tgl_kedaluwarsa,
+            referenceDate,
+          );
+          if (sisaHari <= warningDays) {
+            warnings.push({
+              id_masuk: row.id,
+              kode_bahan: row.kode_bahan,
+              nama_bahan: master.nama_bahan,
+              tanggal_kedaluwarsa: row.tgl_kedaluwarsa,
+              sisa_hari: sisaHari,
+              jumlah: perkiraanSisa,
+              satuan: master.satuan,
+              status: sisaHari <= 0 ? 'Expired' : 'Mendekati kedaluwarsa',
+            });
+          }
         }
       }
       return warnings.sort((a, b) => a.sisa_hari - b.sisa_hari);
     }
 
-    const rows = await this.prisma.bahanMasuk.findMany({
-      where: {
-        tgl_kedaluwarsa: { not: null },
-        deleted_at: null,
-        masterbahan: { deleted_at: null },
-      },
-      include: { masterbahan: true },
-      orderBy: { tgl_kedaluwarsa: 'asc' },
-    });
+    const [masters, rows, pemakaianRows, penyesuaianRows] = await Promise.all([
+      this.prisma.masterBahan.findMany({ where: { deleted_at: null } }),
+      this.prisma.bahanMasuk.findMany({
+        where: {
+          deleted_at: null,
+          masterbahan: { deleted_at: null },
+        },
+        include: { masterbahan: true },
+        orderBy: [{ tanggal: 'asc' }, { id: 'asc' }],
+      }),
+      this.prisma.pemakaianMaterialBatch.groupBy({
+        by: ['kode_material'],
+        where: { jenis: JenisMaterial.bahan, deleted_at: null },
+        _sum: { jumlah_terpakai: true, jumlah_rusak: true },
+      }),
+      this.prisma.penyesuaianStok.groupBy({
+        by: ['kode_item'],
+        where: { jenis_item: JenisMaterial.bahan, deleted_at: null },
+        _sum: { selisih: true },
+      }),
+    ]);
+
+    const pemakaianMap = new Map(
+      pemakaianRows.map((r) => [
+        r.kode_material,
+        {
+          terpakai: Number(r._sum.jumlah_terpakai ?? 0),
+          rusak: Number(r._sum.jumlah_rusak ?? 0),
+        },
+      ]),
+    );
+    const penyesuaianMap = new Map(
+      penyesuaianRows.map((r) => [r.kode_item, Number(r._sum.selisih ?? 0)]),
+    );
 
     const warnings: BahanExpiryWarning[] = [];
-    for (const row of rows) {
-      if (!row.tgl_kedaluwarsa) continue;
-      const expStr = row.tgl_kedaluwarsa.toISOString().slice(0, 10);
-      const sisaHari = calculateDaysRemaining(expStr, referenceDate);
-      if (sisaHari <= warningDays) {
-        warnings.push({
-          id_masuk: row.id,
-          kode_bahan: row.kode_bahan,
-          nama_bahan: row.masterbahan.nama_bahan,
-          tanggal_kedaluwarsa: expStr,
-          sisa_hari: sisaHari,
-          jumlah: Number(row.jumlah),
-          satuan: row.masterbahan.satuan,
-          status: sisaHari < 0 ? 'Expired' : 'Mendekati kedaluwarsa',
+    for (const master of masters) {
+      const masukRows = rows
+        .filter((r) => r.kode_bahan === master.kode_bahan)
+        .sort((a, b) => {
+          const expA = a.tgl_kedaluwarsa
+            ? a.tgl_kedaluwarsa.toISOString().slice(0, 10)
+            : '9999-12-31';
+          const expB = b.tgl_kedaluwarsa
+            ? b.tgl_kedaluwarsa.toISOString().slice(0, 10)
+            : '9999-12-31';
+          if (expA !== expB) return expA.localeCompare(expB);
+          const tglA = a.tanggal.toISOString().slice(0, 10);
+          const tglB = b.tanggal.toISOString().slice(0, 10);
+          if (tglA !== tglB) return tglA.localeCompare(tglB);
+          return a.id - b.id;
         });
+
+      const usage = pemakaianMap.get(master.kode_bahan) ?? {
+        terpakai: 0,
+        rusak: 0,
+      };
+      const penyesuaian = penyesuaianMap.get(master.kode_bahan) ?? 0;
+      let remaining = Math.max(
+        0,
+        round2(usage.terpakai + usage.rusak - penyesuaian),
+      );
+
+      for (const row of masukRows) {
+        const jumlahAwal = Number(row.jumlah);
+        const used = Math.min(jumlahAwal, remaining);
+        remaining = round2(remaining - used);
+        const perkiraanSisa = round2(jumlahAwal - used);
+        if (!row.tgl_kedaluwarsa || perkiraanSisa <= 0) continue;
+        const expStr = row.tgl_kedaluwarsa.toISOString().slice(0, 10);
+        const sisaHari = calculateDaysRemaining(expStr, referenceDate);
+        if (sisaHari <= warningDays) {
+          warnings.push({
+            id_masuk: row.id,
+            kode_bahan: row.kode_bahan,
+            nama_bahan: row.masterbahan.nama_bahan,
+            tanggal_kedaluwarsa: expStr,
+            sisa_hari: sisaHari,
+            jumlah: perkiraanSisa,
+            satuan: row.masterbahan.satuan,
+            status: sisaHari <= 0 ? 'Expired' : 'Mendekati kedaluwarsa',
+          });
+        }
       }
     }
     return warnings.sort((a, b) => a.sisa_hari - b.sisa_hari);

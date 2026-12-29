@@ -54,30 +54,33 @@ export class AuthService {
   }
 
   async validateUser(username: string, password: string): Promise<AuthUser> {
-    const cleanUsername = username.trim();
+    const cleanUsername = username.trim().toLowerCase();
 
     let user: RawPenggunaRecord | null = null;
 
     if (this.prisma.useDemoMode) {
       user =
         this.demoStore.pengguna.find(
-          (item) => item.username === cleanUsername && !item.deleted_at,
+          (item) =>
+            item.username.toLowerCase() === cleanUsername && !item.deleted_at,
         ) ?? null;
     } else {
-      const dbUser = await this.prisma.pengguna.findUnique({
-        where: { username: cleanUsername },
+      const dbUser = await this.prisma.pengguna.findFirst({
+        where: {
+          username: { equals: cleanUsername, mode: 'insensitive' },
+          deleted_at: null,
+        },
       });
-      user =
-        dbUser && !dbUser.deleted_at
-          ? {
-              id: dbUser.id,
-              nama: dbUser.nama,
-              username: dbUser.username,
-              password_hash: dbUser.password_hash,
-              peran: dbUser.peran,
-              status_aktif: dbUser.status_aktif,
-            }
-          : null;
+      user = dbUser
+        ? {
+            id: dbUser.id,
+            nama: dbUser.nama,
+            username: dbUser.username,
+            password_hash: dbUser.password_hash,
+            peran: dbUser.peran,
+            status_aktif: dbUser.status_aktif,
+          }
+        : null;
     }
 
     if (!user) {

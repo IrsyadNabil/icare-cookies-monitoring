@@ -194,27 +194,41 @@ function AppShellContent({
   const popoverRef = useRef<HTMLDivElement>(null);
   const mobileSearchInputRef = useRef<HTMLInputElement>(null);
 
+  const readNotifStorageKey = user
+    ? `${READ_NOTIF_STORAGE_KEY}_${user.id}`
+    : null;
+
   useEffect(() => {
+    if (!readNotifStorageKey) {
+      setReadNotifIds([]);
+      return;
+    }
     try {
-      const raw = window.localStorage.getItem(READ_NOTIF_STORAGE_KEY);
-      if (!raw) return;
+      const raw = window.localStorage.getItem(readNotifStorageKey);
+      if (!raw) {
+        setReadNotifIds([]);
+        return;
+      }
       const parsed: unknown = JSON.parse(raw);
       if (
         Array.isArray(parsed) &&
         parsed.every((item) => typeof item === 'string')
       ) {
         setReadNotifIds(parsed);
+      } else {
+        setReadNotifIds([]);
       }
     } catch {
-      // Ignore storage errors (e.g. private browsing restrictions)
+      setReadNotifIds([]);
     }
-  }, []);
+  }, [readNotifStorageKey]);
 
   const persistReadIds = (nextIds: string[]) => {
     setReadNotifIds(nextIds);
+    if (!readNotifStorageKey) return;
     try {
       window.localStorage.setItem(
-        READ_NOTIF_STORAGE_KEY,
+        readNotifStorageKey,
         JSON.stringify(nextIds),
       );
     } catch {

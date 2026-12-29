@@ -23,6 +23,11 @@ const LAPORAN = [
   },
   { jenis: 'stok-expired', nama: 'Stok & kedaluwarsa', filter: ['status'] },
   {
+    jenis: 'kedaluwarsa-pemusnahan',
+    nama: 'Kedaluwarsa & pemusnahan',
+    filter: ['from', 'to'],
+  },
+  {
     jenis: 'produk-keluar',
     nama: 'Produk keluar',
     filter: ['from', 'to', 'tujuan'],
