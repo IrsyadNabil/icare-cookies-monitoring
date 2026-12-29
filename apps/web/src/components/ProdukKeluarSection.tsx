@@ -73,18 +73,35 @@ export function ProdukKeluarSection() {
   }, [load]);
 
   const terpilih = batches.find((b) => b.kode_batch === kode && b.sisa > 0);
+  const isBatchExpired = Boolean(
+    terpilih &&
+      (terpilih.status === 'Expired' || tanggal > terpilih.tanggal_expired),
+  );
+
+  useEffect(() => {
+    if (isBatchExpired && tujuan !== 'rusak') {
+      setTujuan('rusak');
+    }
+  }, [isBatchExpired, tujuan]);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
     setOk(null);
+    const keteranganFinal =
+      isBatchExpired && !keterangan.trim()
+        ? `Pemusnahan produk kedaluwarsa (expired ${terpilih!.tanggal_expired})`
+        : keterangan;
     const setuju = await konfirmasi({
-      judul: 'Simpan produk keluar?',
+      judul: isBatchExpired
+        ? 'Catat pemusnahan produk kedaluwarsa?'
+        : 'Simpan produk keluar?',
       rincian: [
         ['Batch', kode],
         ['Jumlah', `${Number(jumlah)} pcs`],
-        ['Tujuan', tujuan],
+        ['Tujuan', isBatchExpired ? 'rusak (pemusnahan)' : tujuan],
         ['Tanggal', formatDateId(tanggal)],
+        ...(keteranganFinal.trim() ? [['Keterangan', keteranganFinal.trim()] as [string, string]] : []),
       ],
     });
     if (!setuju) return;
@@ -94,8 +111,8 @@ export function ProdukKeluarSection() {
         tanggal,
         kode_batch: kode,
         jumlah: Number(jumlah),
-        tujuan,
-        keterangan,
+        tujuan: isBatchExpired ? 'rusak' : tujuan,
+        keterangan: keteranganFinal,
       });
       setOk('Produk keluar tersimpan.');
       setJumlah('');
@@ -144,10 +161,23 @@ export function ProdukKeluarSection() {
               .map((b) => (
                 <option key={b.kode_batch} value={b.kode_batch}>
                   {b.kode_batch} · sisa {b.sisa} pcs · exp {b.tanggal_expired}
+                  {b.status === 'Expired' ? ' · KEDALUWARSA' : ''}
                 </option>
               ))}
           </select>
         </label>
+
+        {isBatchExpired && (
+          <div
+            role="alert"
+            className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-900"
+          >
+            Batch <strong>{terpilih?.kode_batch}</strong> sudah{' '}
+            <strong>kedaluwarsa</strong> ({terpilih?.tanggal_expired}). Batch
+            kedaluwarsa dilarang dijual/diberikan dan hanya bisa dikeluarkan
+            dengan tujuan <strong>rusak (pemusnahan)</strong>.
+          </div>
+        )}
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <label className="block space-y-1.5 text-base font-semibold text-zinc-800">
@@ -171,8 +201,15 @@ export function ProdukKeluarSection() {
               onChange={(e) => setTujuan(e.target.value)}
             >
               {TUJUAN_KELUAR.map((t) => (
-                <option key={t} value={t}>
+                <option
+                  key={t}
+                  value={t}
+                  disabled={isBatchExpired && t !== 'rusak'}
+                >
                   {t}
+                  {isBatchExpired && t === 'rusak'
+                    ? ' (pemusnahan kedaluwarsa)'
+                    : ''}
                 </option>
               ))}
             </select>

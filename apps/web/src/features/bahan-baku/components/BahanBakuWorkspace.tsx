@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { CheckCircle2, X } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, X } from 'lucide-react';
 import { AppShell } from '@/components/AppShell';
 import { useSessionQuery } from '@/features/auth';
 import {
@@ -16,7 +16,7 @@ import {
   updateMasterBahanApi,
   type ApiBahanDetailResponse,
 } from '../api';
-import {
+import { formatDateId,
   canAdjustStock,
   canInputStokMasuk,
   canManageMasterBahan,
@@ -31,6 +31,7 @@ import type {
   PenggunaDemo,
 } from '../types';
 import { BahanBakuTable } from './BahanBakuTable';
+import { BuangKedaluwarsaModal } from './BuangKedaluwarsaModal';
 import { DetailBahanModal } from './DetailBahanModal';
 import { MasterBahanModal } from './MasterBahanModal';
 import { PenyesuaianStokModal } from './PenyesuaianStokModal';
@@ -78,9 +79,17 @@ type ActiveModal =
   | null
   | { type: 'stok-masuk'; kodeBahan?: string }
   | { type: 'penyesuaian'; kodeBahan?: string }
+  | { type: 'buang-kedaluwarsa'; kodeBahan: string }
   | { type: 'detail'; kodeBahan: string }
   | { type: 'master' }
   | { type: 'riwayat' };
+
+function getExpiredQty(row: BahanSummaryRow): number {
+  if (row.stok_kedaluwarsa !== undefined) {
+    return row.stok_kedaluwarsa;
+  }
+  return row.sisa > 0 && row.expiry_status === 'kedaluwarsa' ? row.sisa : 0;
+}
 
 export function BahanBakuWorkspace() {
   // Peran diambil dari akun yang sedang login
@@ -195,6 +204,14 @@ export function BahanBakuWorkspace() {
   const allowAddStock = canInputStokMasuk(currentUser.peran);
   const allowAdjust = canAdjustStock(currentUser.peran);
   const allowManageMaster = canManageMasterBahan(currentUser.peran);
+  const expiredRows = useMemo(
+    () => summaryRows.filter((r) => getExpiredQty(r) > 0),
+    [summaryRows],
+  );
+  const buangMaterial =
+    modal?.type === 'buang-kedaluwarsa'
+      ? summaryRows.find((r) => r.kode_bahan === modal.kodeBahan) ?? null
+      : null;
 
   useEffect(() => {
     if (modal?.type !== 'detail' || !apiMode) {
@@ -289,6 +306,30 @@ export function BahanBakuWorkspace() {
       setModal(null);
       setFeedback(
         `Penyesuaian stok ${itemSummary?.nama_bahan ?? payload.kode_bahan} (${formatSignedNumberId(payload.selisih, itemSummary?.satuan)}) berhasil disimpan.`,
+      );
+      return null;
+    } catch (err) {
+      if (err instanceof ApiHttpError) return err.message;
+      return 'Gagal terhubung ke server API.';
+    }
+  };
+
+  const handleSaveBuangKedaluwarsa = async (payload: {
+    tanggal: string;
+    kode_bahan: string;
+    selisih: number;
+    alasan: string;
+  }): Promise<string | null> => {
+    const itemSummary = summaryRows.find(
+      (r) => r.kode_bahan === payload.kode_bahan,
+    );
+
+    try {
+      await createPenyesuaianBahanApi(payload);
+      await refreshFromApi();
+      setModal(null);
+      setFeedback(
+        `Stok kedaluwarsa ${itemSummary?.nama_bahan ?? payload.kode_bahan} (${formatNumberId(Math.abs(payload.selisih))} ${itemSummary?.satuan ?? ''}) berhasil dipisahkan/dibuang dan tercatat di Laporan.`,
       );
       return null;
     } catch (err) {
@@ -462,6 +503,94 @@ export function BahanBakuWorkspace() {
           </div>
         )}
 
+        {!loading && expiredRows.length > 0 && (
+          <section
+            role="alert"
+            className="rounded-3xl border border-rose-200 bg-rose-50 p-5 text-rose-950"
+          >
+            <div className="flex items-start gap-3">
+              <span className="mt-0.5 inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-rose-100 text-rose-700">
+                <AlertTriangle className="h-5 w-5" aria-hidden="true" />
+              </span>
+              <div className="min-w-0 flex-1">
+                <h2 className="text-base font-bold text-rose-900 sm:text-lg">
+                  Peringatan: Bahan Baku Kedaluwarsa Ditemukan
+                </h2>
+                <p className="mt-1 text-sm text-rose-800">
+                  Segera pisahkan dari stok yang masih bagus agar tidak tercampur.
+                  Bahan yang sudah kedaluwarsa otomatis diblokir saat membuat batch
+                  produksi baru.
+                </p>
+                {!allowAdjust && (
+                  <p className="mt-1 text-xs font-medium text-rose-700">
+                    Hubungi Admin atau Pengurus untuk memisahkan dan memusnahkan
+                    stok kedaluwarsa ini.
+                  </p>
+                )}
+              </div>
+            </div>
+
+            <ul className="mt-4 divide-y divide-rose-200/80 rounded-2xl border border-rose-200/80 bg-white">
+              {expiredRows.map((row) => (
+                <li
+                  key={row.kode_bahan}
+                  className="flex flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
+                >
+                  <div className="min-w-0">
+                    <p className="text-sm font-bold text-zinc-900 sm:text-base">
+                      {row.nama_bahan}{' '}
+                      <span className="font-normal text-zinc-500">
+                        ({row.kode_bahan})
+                      </span>
+                    </p>
+                    <p className="mt-0.5 text-xs text-zinc-600 sm:text-sm">
+                      Kedaluwarsa:{' '}
+                      <strong className="font-semibold text-rose-700">
+                        {formatNumberId(getExpiredQty(row))} {row.satuan}
+                      </strong>{' '}
+                      · Layak pakai:{' '}
+                      <strong className="font-semibold text-[#155E3E]">
+                        {formatNumberId(
+                          row.stok_layak_pakai ??
+                            Math.max(0, row.sisa - getExpiredQty(row)),
+                        )}{' '}
+                        {row.satuan}
+                      </strong>
+                      {row.nearest_expiry
+                        ? ` · Exp ${formatDateId(row.nearest_expiry)}`
+                        : ''}
+                    </p>
+                  </div>
+                  {allowAdjust ? (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setModal({
+                          type: 'buang-kedaluwarsa',
+                          kodeBahan: row.kode_bahan,
+                        })
+                      }
+                      className="inline-flex min-h-[40px] shrink-0 cursor-pointer items-center justify-center whitespace-nowrap rounded-full bg-rose-700 px-4 text-sm font-semibold text-white transition hover:bg-rose-800"
+                    >
+                      Pisahkan / Buang
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setModal({ type: 'detail', kodeBahan: row.kode_bahan })
+                      }
+                      className="inline-flex min-h-[40px] shrink-0 cursor-pointer items-center justify-center whitespace-nowrap rounded-full border border-rose-200 bg-rose-50 px-4 text-sm font-semibold text-rose-800 transition hover:bg-rose-100"
+                    >
+                      Lihat Detail
+                    </button>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+
         {loading && summaryRows.length === 0 ? (
           <div className="rounded-3xl border border-zinc-200/80 bg-white px-6 py-12 text-center text-base text-zinc-500">
             Memuat data bahan baku...
@@ -476,6 +605,9 @@ export function BahanBakuWorkspace() {
             }
             onOpenHitungUlang={(kodeBahan) =>
               setModal({ type: 'penyesuaian', kodeBahan })
+            }
+            onOpenBuangKedaluwarsa={(kodeBahan) =>
+              setModal({ type: 'buang-kedaluwarsa', kodeBahan })
             }
             onOpenDetail={(kodeBahan) =>
               setModal({ type: 'detail', kodeBahan })
@@ -508,6 +640,15 @@ export function BahanBakuWorkspace() {
         onSubmit={handleSavePenyesuaian}
       />
 
+      {/* Modal Pisahkan & Buang Bahan Kedaluwarsa */}
+      <BuangKedaluwarsaModal
+        open={modal?.type === 'buang-kedaluwarsa'}
+        material={buangMaterial}
+        canAdjust={allowAdjust}
+        onClose={() => setModal(null)}
+        onSubmit={handleSaveBuangKedaluwarsa}
+      />
+
       {/* Modal Kode 4: Riwayat Bahan */}
       <DetailBahanModal
         open={modal?.type === 'detail'}
@@ -518,6 +659,10 @@ export function BahanBakuWorkspace() {
         pemakaianList={detailPemakaian}
         penyesuaianList={detailPenyesuaian}
         canManage={allowManageMaster}
+        canAdjust={allowAdjust}
+        onOpenBuangKedaluwarsa={(kodeBahan) =>
+          setModal({ type: 'buang-kedaluwarsa', kodeBahan })
+        }
         onClose={() => setModal(null)}
         onSaveMaster={handleSaveMasterBahan}
         onDeleteMaster={handleDeleteMasterBahan}

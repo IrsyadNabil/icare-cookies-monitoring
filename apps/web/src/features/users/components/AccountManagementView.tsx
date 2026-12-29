@@ -272,8 +272,8 @@ export function AccountManagementView() {
         );
         return;
       }
-      if (password.length < 6) {
-        setModalError('Kata sandi minimal 6 karakter.');
+      if (password.trim().length < 6) {
+        setModalError('Kata sandi minimal 6 karakter dan tidak boleh hanya berisi spasi.');
         return;
       }
 
@@ -302,8 +302,8 @@ export function AccountManagementView() {
     }
 
     // Edit mode
-    if (password && password.length < 6) {
-      setModalError('Kata sandi baru minimal 6 karakter.');
+    if (password.length > 0 && password.trim().length < 6) {
+      setModalError('Kata sandi baru minimal 6 karakter dan tidak boleh hanya berisi spasi.');
       return;
     }
 
@@ -447,11 +447,11 @@ export function AccountManagementView() {
           role="alert"
           className="rounded-2xl border border-rose-200 bg-rose-50 px-5 py-4 text-base text-rose-900"
         >
-          {error}
+          <p>{error}</p>
           <button
             type="button"
             onClick={() => void loadData()}
-            className="ml-3 cursor-pointer font-semibold underline"
+            className="mt-3 inline-flex min-h-[40px] cursor-pointer items-center rounded-full border border-rose-300 bg-white px-5 text-sm font-semibold text-rose-800 transition hover:bg-rose-100"
           >
             Coba lagi
           </button>

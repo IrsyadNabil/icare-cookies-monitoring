@@ -26,12 +26,21 @@ describe('ReportsService (mode demo)', () => {
     ]);
   });
 
-  it('ketertelusuran menampilkan lot bahan (D-09)', async () => {
-    const j = await service.jejak('CKJ-261015-01');
+  it('ketertelusuran menampilkan lot bahan berdasarkan id_bahan_masuk (D-09)', async () => {
+    const j1 = await service.jejak('CKJ-261015-01');
     expect(
-      j.material.find((m) => m.kode_material === 'BHN-01')?.lot?.no_lot,
+      j1.material.find((m) => m.kode_material === 'BHN-01')?.lot?.no_lot,
     ).toBe('LOT-BHN-01');
-    expect(j.material.find((m) => m.jenis === 'kemasan')?.lot).toBeNull();
+    expect(
+      j1.material.find((m) => m.kode_material === 'BHN-05')?.lot?.tgl_kedaluwarsa,
+    ).toBe('2027-03-01');
+    expect(j1.material.find((m) => m.jenis === 'kemasan')?.lot).toBeNull();
+
+    // Uji kasus id pemakaian !== id_bahan_masuk
+    const j2 = await service.jejak('CKJ-261101-01');
+    expect(
+      j2.material.find((m) => m.kode_material === 'BHN-01')?.lot?.no_lot,
+    ).toBe('LOT-BHN-01');
   });
 
   it('rekap produk keluar bisa difilter tujuan (R-D)', async () => {
@@ -55,5 +64,42 @@ describe('ReportsService (mode demo)', () => {
     const r = await service.build('kartu-stok', { kategori: 'label' });
     expect(r.baris.length).toBeGreaterThan(0);
     expect(r.baris.every((b) => b.jenis === 'label')).toBe(true);
+  });
+
+  it('laporan kedaluwarsa-pemusnahan memuat item kedaluwarsa & bisa diekspor XLSX/PDF', async () => {
+    const demo = new DemoStore();
+    demo.penyesuaianStok.push({
+      id: 99,
+      tanggal: '2026-12-05',
+      jenis_item: 'bahan',
+      kode_item: 'BHN-04',
+      selisih: -10,
+      alasan: 'Pemusnahan bahan kedaluwarsa (expired 30 Nov 2026)',
+      dicatat_oleh: 1,
+    });
+    const svc = new ReportsService({ useDemoMode: true } as PrismaService, demo);
+    const report = await svc.build('kedaluwarsa-pemusnahan', {
+      tanggal_acuan: '2026-12-05',
+    });
+    expect(report.judul).toBe('Kedaluwarsa & pemusnahan');
+    expect(
+      report.baris.some(
+        (b) =>
+          b.kategori === 'Bahan baku' &&
+          b.kode === 'BHN-04' &&
+          b.status === 'Dimusnahkan' &&
+          b.jumlah === 10,
+      ),
+    ).toBe(true);
+    expect(
+      report.baris.some(
+        (b) =>
+          b.kategori === 'Produk jadi' &&
+          b.kode === 'CKJ-261015-01' &&
+          b.status === 'Belum dimusnahkan',
+      ),
+    ).toBe(true);
+    expect((await toXlsx(report)).subarray(0, 2).toString()).toBe('PK');
+    expect((await toPdf(report)).subarray(0, 4).toString()).toBe('%PDF');
   });
 });

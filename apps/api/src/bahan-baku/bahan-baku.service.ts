@@ -349,7 +349,6 @@ export class BahanBakuService {
         totalRusak,
         totalPenyesuaian,
       });
-      const status = getStockStatus(sisa, m.stok_minimum);
 
       const totalConsumedNet = Math.max(
         0,
@@ -362,11 +361,22 @@ export class BahanBakuService {
         referenceDate,
       );
 
+      const expiredActiveLots = fefoLots.filter(
+        (l) => l.perkiraan_sisa > 0 && l.expiry_status === 'kedaluwarsa',
+      );
+      const stokKedaluwarsa = this.round2(
+        expiredActiveLots.reduce((acc, l) => acc + l.perkiraan_sisa, 0),
+      );
+      const stokLayakPakai = Math.max(0, this.round2(sisa - stokKedaluwarsa));
+      const jumlahLotKedaluwarsa = expiredActiveLots.length;
+      const status = getStockStatus(stokLayakPakai, m.stok_minimum);
+
       const activeLotWithExpiry = fefoLots.find(
         (l) => l.perkiraan_sisa > 0 && l.tgl_kedaluwarsa,
       );
       const fallbackLotWithExpiry = fefoLots.find((l) => l.tgl_kedaluwarsa);
-      const nearestLot = activeLotWithExpiry ?? fallbackLotWithExpiry ?? null;
+      const nearestLot =
+        activeLotWithExpiry ?? (sisa <= 0 ? fallbackLotWithExpiry : null);
       const nearestExpiry = nearestLot?.tgl_kedaluwarsa ?? null;
       const expiryInfo = this.getExpiryStatus(
         nearestExpiry,
@@ -391,6 +401,9 @@ export class BahanBakuService {
         total_rusak: totalRusak,
         total_penyesuaian: totalPenyesuaian,
         sisa,
+        stok_kedaluwarsa: stokKedaluwarsa,
+        stok_layak_pakai: stokLayakPakai,
+        jumlah_lot_kedaluwarsa: jumlahLotKedaluwarsa,
         status,
         nearest_expiry: nearestExpiry,
         nearest_expiry_days: expiryInfo.daysRemaining,
@@ -481,9 +494,13 @@ export class BahanBakuService {
           if (target === 'habis' && item.status !== 'Habis') {
             return false;
           }
+          if (target === 'kedaluwarsa' && item.stok_kedaluwarsa <= 0) {
+            return false;
+          }
           if (
             target !== 'menipis' &&
             target !== 'habis' &&
+            target !== 'kedaluwarsa' &&
             item.status.toLowerCase() !== target
           ) {
             return false;

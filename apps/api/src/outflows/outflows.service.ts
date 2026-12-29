@@ -81,6 +81,12 @@ export class OutflowsService {
       const batch = this.demo.batches.find((b) => b.kode_batch === dto.kode_batch);
       if (!batch) throw new NotFoundException('Batch tidak ditemukan.');
       if (dto.tanggal < batch.tanggal_produksi) throw new BadRequestException(`Tanggal tidak boleh sebelum produksi (${batch.tanggal_produksi}).`);
+      const tanggalExpired = day(batch.tanggal_expired);
+      if (dto.tanggal > tanggalExpired && dto.tujuan !== 'rusak') {
+        throw new BadRequestException(
+          `Batch ${batch.kode_batch} sudah kedaluwarsa (${tanggalExpired}) dan hanya boleh dikeluarkan dengan tujuan rusak (pemusnahan).`,
+        );
+      }
       const sisa = batch.jumlah_diproduksi - this.demo.produkKeluar.filter((k) => k.kode_batch === batch.kode_batch).reduce((a, k) => a + k.jumlah, 0);
       const cek = validateNonNegativeStock(sisa, -jumlah);
       if (!cek.valid) throw new BadRequestException(`Jumlah melebihi sisa batch (${sisa} pcs).`);
@@ -99,11 +105,29 @@ export class OutflowsService {
         });
         if (!batch || batch.deleted_at) throw new NotFoundException('Batch tidak ditemukan.');
         if (dto.tanggal < day(batch.tanggal_produksi)) throw new BadRequestException(`Tanggal tidak boleh sebelum produksi (${day(batch.tanggal_produksi)}).`);
+        const tanggalExpired = day(batch.tanggal_expired);
+        if (dto.tanggal > tanggalExpired && dto.tujuan !== 'rusak') {
+          throw new BadRequestException(
+            `Batch ${batch.kode_batch} sudah kedaluwarsa (${tanggalExpired}) dan hanya boleh dikeluarkan dengan tujuan rusak (pemusnahan).`,
+          );
+        }
         const sisa = batch.jumlah_diproduksi - batch.keluar.reduce((a, k) => a + k.jumlah, 0);
         if (jumlah > sisa) throw new BadRequestException(`Jumlah melebihi sisa batch (${sisa} pcs).`);
         const row = await tx.produkKeluar.create({
           data: { tanggal: new Date(dto.tanggal), kode_batch: batch.kode_batch, jumlah, tujuan: dto.tujuan, keterangan, dicatat_oleh: penggunaId },
         });
+        const nextStatus = calculateBatchStatus(
+          sisa - jumlah,
+          batch.tanggal_expired,
+          10,
+          dto.tanggal,
+        ).status;
+        if (nextStatus !== batch.status) {
+          await tx.batchProduksi.update({
+            where: { kode_batch: batch.kode_batch },
+            data: { status: nextStatus },
+          });
+        }
         await tx.logAktivitas.create({ data: { pengguna: penggunaId, aksi: 'produk_keluar.create', data_baru: { ...row, tanggal: dto.tanggal } } });
         return { ...row, tanggal: dto.tanggal };
       },

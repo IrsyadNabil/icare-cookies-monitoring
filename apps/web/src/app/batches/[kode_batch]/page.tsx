@@ -10,7 +10,14 @@ import { AppShell } from '@/components/AppShell';
 import { ConfirmDeleteDialog } from '@/components/ConfirmDeleteDialog';
 import { StatusBadge } from '@/components/StatusBadge';
 import { useSessionQuery } from '@/features/auth';
-import { fetchDashboard, formatNumberId, type DashboardResponse } from '@/lib/api';
+import { fetchBahanBakuMonitoring } from '@/features/bahan-baku/api';
+import {
+  createProdukKeluar,
+  fetchDashboard,
+  formatNumberId,
+  type DashboardResponse,
+} from '@/lib/api';
+import { getTodayJakartaIso } from '@/lib/utils';
 import {
   addBatchMaterial,
   type BatchProduksi,
@@ -51,6 +58,10 @@ export default function BatchDetailPage() {
   // State modal Lengkapi Material
   const [materialModalOpen, setMaterialModalOpen] = useState(false);
   const [stockCatalog, setStockCatalog] = useState<DashboardResponse | null>(null);
+  const [bahanExpiryMap, setBahanExpiryMap] = useState<
+    Record<string, { stokLayakPakai: number; stokKedaluwarsa: number }>
+  >({});
+  const [disposing, setDisposing] = useState(false);
   const [matJenis, setMatJenis] = useState<JenisMaterial>('label');
   const [matKode, setMatKode] = useState('');
   const [matTerpakai, setMatTerpakai] = useState('');
@@ -84,12 +95,17 @@ export default function BatchDetailPage() {
   const materialOptions = useMemo(() => {
     if (!stockCatalog) return [];
     if (matJenis === 'bahan') {
-      return stockCatalog.bahanBaku.map((i) => ({
-        kode: i.kode,
-        nama: i.nama,
-        satuan: i.satuan,
-        sisa: i.sisa,
-      }));
+      return stockCatalog.bahanBaku.map((i) => {
+        const exp = bahanExpiryMap[i.kode];
+        return {
+          kode: i.kode,
+          nama: i.nama,
+          satuan: i.satuan,
+          sisa: i.sisa,
+          stokLayakPakai: exp?.stokLayakPakai ?? i.sisa,
+          stokKedaluwarsa: exp?.stokKedaluwarsa ?? 0,
+        };
+      });
     }
     if (matJenis === 'kemasan') {
       return stockCatalog.kemasan.map((i) => ({
@@ -97,6 +113,8 @@ export default function BatchDetailPage() {
         nama: i.nama,
         satuan: i.satuan,
         sisa: i.sisa,
+        stokLayakPakai: i.sisa,
+        stokKedaluwarsa: 0,
       }));
     }
     if (matJenis === 'label') {
@@ -105,6 +123,8 @@ export default function BatchDetailPage() {
         nama: i.nama,
         satuan: i.satuan,
         sisa: i.sisa,
+        stokLayakPakai: i.sisa,
+        stokKedaluwarsa: 0,
       }));
     }
     return stockCatalog.perlengkapan.map((i) => ({
@@ -112,16 +132,19 @@ export default function BatchDetailPage() {
       nama: i.nama_perlengkapan,
       satuan: i.satuan,
       sisa: i.sisa,
+      stokLayakPakai: i.sisa,
+      stokKedaluwarsa: 0,
     }));
-  }, [stockCatalog, matJenis]);
+  }, [stockCatalog, matJenis, bahanExpiryMap]);
 
   useEffect(() => {
     if (!materialModalOpen) return;
     if (
       materialOptions.length > 0 &&
-      !materialOptions.some((o) => o.kode === matKode)
+      !materialOptions.some((o) => o.kode === matKode && o.stokLayakPakai > 0)
     ) {
-      setMatKode(materialOptions[0].kode);
+      const firstAvailable = materialOptions.find((o) => o.stokLayakPakai > 0);
+      setMatKode(firstAvailable?.kode ?? '');
     }
   }, [materialModalOpen, materialOptions, matKode]);
 
@@ -136,8 +159,22 @@ export default function BatchDetailPage() {
     setMatError(null);
     setMaterialModalOpen(true);
     try {
-      const catalog = await fetchDashboard();
+      const [catalog, bahanMon] = await Promise.all([
+        fetchDashboard(),
+        fetchBahanBakuMonitoring().catch(() => null),
+      ]);
       setStockCatalog(catalog);
+      const nextMap: Record<
+        string,
+        { stokLayakPakai: number; stokKedaluwarsa: number }
+      > = {};
+      for (const item of bahanMon?.items ?? []) {
+        nextMap[item.kode_bahan] = {
+          stokLayakPakai: item.stok_layak_pakai ?? item.sisa,
+          stokKedaluwarsa: item.stok_kedaluwarsa ?? 0,
+        };
+      }
+      setBahanExpiryMap(nextMap);
     } catch (err) {
       setMatError(
         err instanceof Error
@@ -238,6 +275,50 @@ export default function BatchDetailPage() {
       );
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function handleMusnahkanBatch() {
+    if (!batch || batch.sisa_stok <= 0) return;
+    const tanggal = getTodayJakartaIso();
+    const expiredIso = batch.tanggal_expired.slice(0, 10);
+    const setuju = await konfirmasi({
+      judul: `Tarik & musnahkan batch ${batch.kode_batch}?`,
+      rincian: [
+        ['Batch', batch.kode_batch],
+        ['Varian', batch.produk?.nama_produk ?? batch.kode_produk],
+        ['Jumlah keluar', `${batch.sisa_stok} pcs`],
+        ['Tujuan', 'rusak (pemusnahan kedaluwarsa)'],
+        ['Tanggal', formatTanggalID(`${tanggal}T00:00:00Z`)],
+      ],
+      catatan:
+        'Sisa stok batch akan menjadi 0 pcs (status Habis) dan otomatis tercatat di Laporan Produk Keluar serta Laporan Kedaluwarsa & Pemusnahan.',
+    });
+    if (!setuju) return;
+
+    setDisposing(true);
+    setSaveError(null);
+    setSaveMessage(null);
+    try {
+      await createProdukKeluar({
+        tanggal,
+        kode_batch: batch.kode_batch,
+        jumlah: batch.sisa_stok,
+        tujuan: 'rusak',
+        keterangan: `Pemusnahan produk kedaluwarsa (expired ${expiredIso})`,
+      });
+      setSaveMessage(
+        `Batch ${batch.kode_batch} (${batch.sisa_stok} pcs) telah ditarik dan dicatat keluar sebagai produk rusak.`,
+      );
+      await loadDetail();
+    } catch (err) {
+      setSaveError(
+        err instanceof Error
+          ? err.message
+          : 'Gagal mencatat pemusnahan batch kedaluwarsa.',
+      );
+    } finally {
+      setDisposing(false);
     }
   }
 
@@ -363,6 +444,12 @@ export default function BatchDetailPage() {
                 </div>
               </div>
 
+              {saveMessage && (
+                <p role="status" className="border-b border-emerald-200 bg-emerald-50 px-6 py-3 text-sm font-medium text-emerald-900 sm:px-8">
+                  {saveMessage}
+                </p>
+              )}
+
               {saveError && (
                 <p role="alert" className="border-b border-rose-200 bg-rose-50 px-6 py-3 text-sm text-rose-900 sm:px-8">
                   {saveError}
@@ -396,6 +483,36 @@ export default function BatchDetailPage() {
                 </div>
               </dl>
             </section>
+
+            {batch.status === 'Expired' && batch.sisa_stok > 0 && (
+              <div
+                role="alert"
+                className="flex flex-col gap-3 rounded-3xl border border-rose-200 bg-rose-50 px-6 py-5 text-rose-950 sm:flex-row sm:items-center sm:justify-between"
+              >
+                <div className="space-y-1">
+                  <p className="text-base font-bold text-rose-900">
+                    Batch ini sudah kedaluwarsa — jangan dijual
+                  </p>
+                  <p className="text-sm text-rose-800">
+                    Sisa <strong>{batch.sisa_stok} pcs</strong> hanya boleh
+                    dikeluarkan sebagai produk <strong>rusak (pemusnahan)</strong>{' '}
+                    agar tidak tercampur dengan produk layak jual.
+                  </p>
+                </div>
+                {canEditBatch && (
+                  <button
+                    type="button"
+                    disabled={disposing}
+                    onClick={() => void handleMusnahkanBatch()}
+                    className="inline-flex min-h-[44px] shrink-0 cursor-pointer items-center justify-center rounded-full bg-rose-700 px-5 text-sm font-semibold text-white transition hover:bg-rose-800 disabled:opacity-60"
+                  >
+                    {disposing
+                      ? 'Memproses...'
+                      : `Tarik & Musnahkan (${batch.sisa_stok} pcs)`}
+                  </button>
+                )}
+              </div>
+            )}
 
             {/* Rincian pemakaian material (D-09) */}
             <section className="overflow-hidden rounded-3xl border border-zinc-200/80 bg-white">
@@ -840,12 +957,29 @@ export default function BatchDetailPage() {
                   {materialOptions.length === 0 ? (
                     <option value="">Memuat daftar material...</option>
                   ) : (
-                    materialOptions.map((opt) => (
-                      <option key={opt.kode} value={opt.kode}>
-                        {opt.kode} — {opt.nama} (sisa {formatNumberId(opt.sisa)}{' '}
-                        {opt.satuan})
-                      </option>
-                    ))
+                    materialOptions.map((opt) => {
+                      const allExpired =
+                        opt.sisa > 0 &&
+                        opt.stokLayakPakai <= 0 &&
+                        opt.stokKedaluwarsa > 0;
+                      return (
+                        <option
+                          key={opt.kode}
+                          value={opt.kode}
+                          disabled={opt.stokLayakPakai <= 0}
+                        >
+                          {opt.kode} — {opt.nama} (
+                          {allExpired
+                            ? 'Kedaluwarsa — tidak dapat dipakai'
+                            : opt.stokLayakPakai <= 0
+                              ? 'Habis'
+                              : opt.stokKedaluwarsa > 0
+                                ? `layak pakai ${formatNumberId(opt.stokLayakPakai)} ${opt.satuan}, kedaluwarsa ${formatNumberId(opt.stokKedaluwarsa)} ${opt.satuan}`
+                                : `sisa ${formatNumberId(opt.sisa)} ${opt.satuan}`}
+                          )
+                        </option>
+                      );
+                    })
                   )}
                 </select>
               </div>

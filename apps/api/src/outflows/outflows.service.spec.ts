@@ -40,4 +40,37 @@ describe('OutflowsService (mode demo)', () => {
     const rows = await service.listBatches('2026-11-23');
     expect(rows.find((r) => r.kode_batch === 'CKJ-261120-01')?.status).toBe('Habis');
   });
+
+  it('menolak penjualan/sampel/hibah untuk batch kedaluwarsa dan mengizinkan rusak sampai Habis', async () => {
+    for (const tujuan of ['penjualan', 'sampel', 'hibah']) {
+      await expect(
+        service.create(
+          {
+            tanggal: '2026-11-23',
+            kode_batch: 'CKJ-261015-01',
+            jumlah: 5,
+            tujuan,
+          },
+          2,
+        ),
+      ).rejects.toThrow('kedaluwarsa');
+    }
+
+    await service.create(
+      {
+        tanggal: '2026-11-23',
+        kode_batch: 'CKJ-261015-01',
+        jumlah: 25,
+        tujuan: 'rusak',
+        keterangan: 'Pemusnahan produk kedaluwarsa',
+      },
+      2,
+    );
+
+    const b = (await service.listBatches('2026-11-23')).find(
+      (x) => x.kode_batch === 'CKJ-261015-01',
+    );
+    expect(b?.sisa).toBe(0);
+    expect(b?.status).toBe('Habis');
+  });
 });

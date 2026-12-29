@@ -23,6 +23,7 @@ describe('BatchesService', () => {
     bahanMasuk: {
       aggregate: jest.Mock;
       findFirst: jest.Mock;
+      findMany: jest.Mock;
     };
     kemasanMasuk: {
       aggregate: jest.Mock;
@@ -68,6 +69,7 @@ describe('BatchesService', () => {
         findFirst: jest
           .fn()
           .mockResolvedValue({ id: 1, kode_bahan: 'BHN-01' }),
+        findMany: jest.fn().mockResolvedValue([]),
       },
       kemasanMasuk: {
         aggregate: jest.fn().mockResolvedValue({ _sum: { jumlah: 100 } }),
@@ -401,6 +403,160 @@ describe('BatchesService', () => {
       }),
     );
     expect(result.material).toHaveLength(1);
+  });
+
+  it('rejects using an expired raw material lot (id_bahan_masuk)', async () => {
+    prismaMock.masterProduk.findUnique.mockResolvedValue({
+      kode_produk: 'CKJ-250',
+      nama_produk: 'Cookies jagung 250 g',
+      masa_simpan_hari: 30,
+      deleted_at: null,
+    });
+    prismaMock.batchProduksi.findMany.mockResolvedValue([]);
+    prismaMock.batchProduksi.findUnique.mockResolvedValue(null);
+    prismaMock.bahanMasuk.findFirst.mockResolvedValue({
+      id: 7,
+      kode_bahan: 'BHN-04',
+      no_lot: 'LOT-EXP',
+      tgl_kedaluwarsa: new Date(Date.UTC(2020, 0, 1)),
+    });
+
+    await expect(
+      service.create({
+        tanggal_produksi: '2026-12-29',
+        kode_produk: 'CKJ-250',
+        jumlah_diproduksi: 10,
+        pelaksana: 'Operator',
+        material: [
+          {
+            jenis: 'bahan',
+            kode_material: 'BHN-04',
+            id_bahan_masuk: 7,
+            jumlah_terpakai: 2,
+            jumlah_rusak: 0,
+          },
+        ],
+      }),
+    ).rejects.toThrow('sudah kedaluwarsa');
+  });
+
+  it('rejects creating a batch when all stock of a raw material is expired', async () => {
+    prismaMock.masterProduk.findUnique.mockResolvedValue({
+      kode_produk: 'CKJ-250',
+      nama_produk: 'Cookies jagung 250 g',
+      masa_simpan_hari: 30,
+      deleted_at: null,
+    });
+    prismaMock.batchProduksi.findMany.mockResolvedValue([]);
+    prismaMock.batchProduksi.findUnique.mockResolvedValue(null);
+    prismaMock.bahanMasuk.aggregate.mockResolvedValue({ _sum: { jumlah: 10 } });
+    prismaMock.bahanMasuk.findMany.mockResolvedValue([
+      {
+        id: 1,
+        kode_bahan: 'BHN-04',
+        tanggal: new Date(Date.UTC(2020, 0, 1)),
+        tgl_kedaluwarsa: new Date(Date.UTC(2020, 0, 10)),
+        jumlah: 10,
+      },
+    ]);
+
+    await expect(
+      service.create({
+        tanggal_produksi: '2026-12-29',
+        kode_produk: 'CKJ-250',
+        jumlah_diproduksi: 10,
+        pelaksana: 'Operator',
+        material: [
+          {
+            jenis: 'bahan',
+            kode_material: 'BHN-04',
+            jumlah_terpakai: 2,
+            jumlah_rusak: 0,
+          },
+        ],
+      }),
+    ).rejects.toThrow('tidak memiliki stok layak pakai');
+  });
+
+  it('enforces usable (non-expired) stock limit when mixed with expired lot', async () => {
+    prismaMock.masterProduk.findUnique.mockResolvedValue({
+      kode_produk: 'CKJ-250',
+      nama_produk: 'Cookies jagung 250 g',
+      masa_simpan_hari: 30,
+      deleted_at: null,
+    });
+    prismaMock.batchProduksi.findMany.mockResolvedValue([]);
+    prismaMock.batchProduksi.findUnique.mockResolvedValue(null);
+    prismaMock.bahanMasuk.aggregate.mockResolvedValue({ _sum: { jumlah: 15 } });
+    prismaMock.bahanMasuk.findMany.mockResolvedValue([
+      {
+        id: 1,
+        kode_bahan: 'BHN-04',
+        tanggal: new Date(Date.UTC(2020, 0, 1)),
+        tgl_kedaluwarsa: new Date(Date.UTC(2020, 0, 10)),
+        jumlah: 10,
+      },
+      {
+        id: 2,
+        kode_bahan: 'BHN-04',
+        tanggal: new Date(Date.UTC(2026, 11, 20)),
+        tgl_kedaluwarsa: new Date(Date.UTC(2030, 0, 10)),
+        jumlah: 5,
+      },
+    ]);
+
+    await expect(
+      service.create({
+        tanggal_produksi: '2026-12-29',
+        kode_produk: 'CKJ-250',
+        jumlah_diproduksi: 10,
+        pelaksana: 'Operator',
+        material: [
+          {
+            jenis: 'bahan',
+            kode_material: 'BHN-04',
+            jumlah_terpakai: 6,
+            jumlah_rusak: 0,
+          },
+        ],
+      }),
+    ).rejects.toThrow('layak pakai 5');
+
+    prismaMock.batchProduksi.create.mockResolvedValue({
+      kode_batch: 'CKJ-261229-01',
+      tanggal_produksi: new Date(Date.UTC(2026, 11, 29)),
+      kode_produk: 'CKJ-250',
+      jumlah_diproduksi: 10,
+      jumlah_reject: 0,
+      tanggal_expired: new Date(Date.UTC(2027, 0, 28)),
+      status: 'Aman',
+      pelaksana: 'Operator',
+      catatan: null,
+      produk: {
+        kode_produk: 'CKJ-250',
+        nama_produk: 'Cookies jagung 250 g',
+        masa_simpan_hari: 30,
+      },
+      material: [],
+      keluar: [],
+    });
+
+    await expect(
+      service.create({
+        tanggal_produksi: '2026-12-29',
+        kode_produk: 'CKJ-250',
+        jumlah_diproduksi: 10,
+        pelaksana: 'Operator',
+        material: [
+          {
+            jenis: 'bahan',
+            kode_material: 'BHN-04',
+            jumlah_terpakai: 5,
+            jumlah_rusak: 0,
+          },
+        ],
+      }),
+    ).resolves.toMatchObject({ kode_batch: 'CKJ-261229-01' });
   });
 });
 

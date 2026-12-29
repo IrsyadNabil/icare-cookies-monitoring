@@ -92,6 +92,9 @@ export interface BahanSummaryRow {
   total_rusak: number;
   total_penyesuaian: number;
   sisa: number;
+  stok_kedaluwarsa?: number;
+  stok_layak_pakai?: number;
+  jumlah_lot_kedaluwarsa?: number;
   status: StockStatus;
   nearest_expiry: string | null;
   nearest_expiry_days: number | null;

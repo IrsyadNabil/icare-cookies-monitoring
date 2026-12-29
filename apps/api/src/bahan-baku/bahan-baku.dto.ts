@@ -90,6 +90,9 @@ export interface BahanMonitoringItem {
   total_rusak: number;
   total_penyesuaian: number;
   sisa: number;
+  stok_kedaluwarsa: number;
+  stok_layak_pakai: number;
+  jumlah_lot_kedaluwarsa: number;
   status: BahanDisplayStatus;
   nearest_expiry: string | null;
   nearest_expiry_days: number | null;

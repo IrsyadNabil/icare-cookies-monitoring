@@ -7,7 +7,10 @@ import {
 import { Prisma } from '@prisma/client';
 import { CreateBatchInput, createBatchSchema } from '@cookies/shared';
 import { z } from 'zod';
-import { calculateStockBalance } from '../common/stock-rules';
+import {
+  calculateDaysRemaining,
+  calculateStockBalance,
+} from '../common/stock-rules';
 import { PrismaService } from '../prisma/prisma.service';
 import {
   calculateBatchStatus,
@@ -506,11 +509,18 @@ export class BatchesService {
     return this.enrichBatch(updated);
   }
 
-  // D-09: lot yang dipilih harus milik bahan yang dipakai
+  private todayJakartaIso(): string {
+    return new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Jakarta',
+    }).format(new Date());
+  }
+
+  // D-09: lot yang dipilih harus milik bahan yang dipakai dan belum kedaluwarsa
   private async cekLotBahan(
     tx: Prisma.TransactionClient,
     material: CreateBatchInput['material'],
   ) {
+    const todayIso = this.todayJakartaIso();
     for (const m of material ?? []) {
       if (!m.id_bahan_masuk) continue;
       const lot = await tx.bahanMasuk.findFirst({
@@ -520,6 +530,14 @@ export class BatchesService {
         throw new BadRequestException(
           `Lot bahan tidak sesuai untuk ${m.kode_material}.`,
         );
+      }
+      if (lot.tgl_kedaluwarsa) {
+        const expStr = lot.tgl_kedaluwarsa.toISOString().slice(0, 10);
+        if (calculateDaysRemaining(expStr, todayIso) <= 0) {
+          throw new BadRequestException(
+            `Lot bahan ${m.kode_material} (${lot.no_lot ?? `#${lot.id}`}) sudah kedaluwarsa (${expStr}) dan tidak boleh digunakan untuk produksi.`,
+          );
+        }
       }
     }
   }
@@ -579,12 +597,68 @@ export class BatchesService {
         _sum: { selisih: true },
       });
 
+      const totalTerpakai = Number(pakai._sum.jumlah_terpakai ?? 0);
+      const totalRusak = Number(pakai._sum.jumlah_rusak ?? 0);
+      const totalPenyesuaian = Number(koreksi._sum.selisih ?? 0);
+
       const sisa = calculateStockBalance({
         totalMasuk: Number(masuk._sum.jumlah ?? 0),
-        totalTerpakai: Number(pakai._sum.jumlah_terpakai ?? 0),
-        totalRusak: Number(pakai._sum.jumlah_rusak ?? 0),
-        totalPenyesuaian: Number(koreksi._sum.selisih ?? 0),
+        totalTerpakai,
+        totalRusak,
+        totalPenyesuaian,
       });
+
+      if (jenis === 'bahan') {
+        const lotMasuk =
+          (await tx.bahanMasuk.findMany({
+            where: { kode_bahan: kode, deleted_at: null },
+          })) ?? [];
+        const sortedLots = [...lotMasuk].sort((a, b) => {
+          const expA = a.tgl_kedaluwarsa
+            ? a.tgl_kedaluwarsa.toISOString().slice(0, 10)
+            : '9999-12-31';
+          const expB = b.tgl_kedaluwarsa
+            ? b.tgl_kedaluwarsa.toISOString().slice(0, 10)
+            : '9999-12-31';
+          if (expA !== expB) return expA.localeCompare(expB);
+          const tglA = a.tanggal.toISOString().slice(0, 10);
+          const tglB = b.tanggal.toISOString().slice(0, 10);
+          if (tglA !== tglB) return tglA.localeCompare(tglB);
+          return a.id - b.id;
+        });
+
+        const round2 = (v: number) => Math.round(v * 100) / 100;
+        const todayIso = this.todayJakartaIso();
+        let remaining = Math.max(
+          0,
+          round2(totalTerpakai + totalRusak - totalPenyesuaian),
+        );
+        let stokKedaluwarsa = 0;
+
+        for (const lot of sortedLots) {
+          const jumlahAwal = Number(lot.jumlah);
+          const used = Math.min(jumlahAwal, remaining);
+          remaining = round2(remaining - used);
+          const perkiraanSisa = round2(jumlahAwal - used);
+          if (!lot.tgl_kedaluwarsa || perkiraanSisa <= 0) continue;
+          const expStr = lot.tgl_kedaluwarsa.toISOString().slice(0, 10);
+          if (calculateDaysRemaining(expStr, todayIso) <= 0) {
+            stokKedaluwarsa = round2(stokKedaluwarsa + perkiraanSisa);
+          }
+        }
+
+        const stokLayakPakai = Math.max(0, round2(sisa - stokKedaluwarsa));
+        if (stokKedaluwarsa > 0 && jumlah > stokLayakPakai) {
+          if (stokLayakPakai <= 0) {
+            throw new BadRequestException(
+              `Bahan baku ${kode} sudah kedaluwarsa (${stokKedaluwarsa}) dan tidak memiliki stok layak pakai. Pisahkan atau musnahkan stok kedaluwarsa lalu tambah stok baru terlebih dahulu.`,
+            );
+          }
+          throw new BadRequestException(
+            `Stok layak pakai bahan baku ${kode} tidak cukup. Dibutuhkan ${jumlah}, layak pakai ${stokLayakPakai} (${stokKedaluwarsa} sudah kedaluwarsa dan tidak boleh dipakai).`,
+          );
+        }
+      }
 
       if (jumlah > sisa) {
         throw new BadRequestException(

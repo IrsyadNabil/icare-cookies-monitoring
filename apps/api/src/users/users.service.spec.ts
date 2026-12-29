@@ -61,6 +61,28 @@ describe('UsersService (Kelola Akun Admin)', () => {
     ).rejects.toThrow(ConflictException);
   });
 
+  it('rejects whitespace-only password on create and update', async () => {
+    await expect(
+      service.create(
+        {
+          nama: 'User Spasi',
+          username: 'user.spasi',
+          password: '      ',
+          peran: 'OPERATOR',
+        },
+        1,
+      ),
+    ).rejects.toThrow(BadRequestException);
+
+    await expect(
+      service.update(
+        2,
+        { nama: 'Operator KWT', password: '      ' },
+        1,
+      ),
+    ).rejects.toThrow(BadRequestException);
+  });
+
   it('updates nama and peran and logs UBAH_PENGGUNA', async () => {
     const updated = await service.update(
       2,

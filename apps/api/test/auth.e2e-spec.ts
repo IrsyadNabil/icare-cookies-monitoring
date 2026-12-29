@@ -159,6 +159,23 @@ describe('Auth & RBAC (e2e)', () => {
     expect(created.username).toBe('rina.op');
     expect(created.peran).toBe('OPERATOR');
 
+    // Akun baru langsung bisa login di mode demo (termasuk huruf kapital pada username)
+    // Ini memastikan AuthModule dan UsersModule berbagi satu instance DemoStore
+    const rinaAgent = request.agent(app.getHttpServer());
+    const rinaLogin = await rinaAgent
+      .post('/auth/login')
+      .send({ username: 'Rina.Op', password: 'password123' })
+      .expect(200);
+    expect((rinaLogin.body as { user: { username: string } }).user.username).toBe(
+      'rina.op',
+    );
+
+    // Edit akun dengan password hanya spasi harus ditolak 400
+    await adminAgent
+      .patch(`/users/${created.id}`)
+      .send({ nama: 'Rina Pengurus', password: '      ' })
+      .expect(400);
+
     const updateRes = await adminAgent
       .patch(`/users/${created.id}`)
       .send({ nama: 'Rina Pengurus', peran: 'PENGURUS' })

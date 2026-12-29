@@ -203,4 +203,49 @@ describe('BahanBakuService & BahanBakuController (A-01 s.d. A-12)', () => {
       Reflect.getMetadata(ROLES_KEY, BahanBakuController.prototype.createMasuk),
     ).toEqual(['ADMIN', 'OPERATOR', 'PENGURUS']);
   });
+
+  it('computes stok_kedaluwarsa and stok_layak_pakai, bases status on usable stock, and clears expiry after disposal', async () => {
+    const before = await service.getMonitoring({ referenceDate: '2026-12-05' });
+    const telurBefore = before.items.find((i) => i.kode_bahan === 'BHN-04');
+    expect(telurBefore?.expiry_status).toBe('kedaluwarsa');
+    expect(telurBefore?.stok_kedaluwarsa).toBe(10);
+    expect(telurBefore?.stok_layak_pakai).toBe(0);
+    expect(telurBefore?.jumlah_lot_kedaluwarsa).toBe(1);
+    expect(telurBefore?.status).toBe('Habis');
+
+    // Tambah stok baru tanpa tanggal kedaluwarsa (min 5 -> layak pakai 10 = Stok menipis)
+    await service.createMasuk({
+      kode_bahan: 'BHN-04',
+      jumlah: 10,
+      tanggal: '2026-12-05',
+      sumber: 'Pembelian segar',
+    });
+    const mixed = await service.getMonitoring({ referenceDate: '2026-12-05' });
+    const telurMixed = mixed.items.find((i) => i.kode_bahan === 'BHN-04');
+    expect(telurMixed?.sisa).toBe(20);
+    expect(telurMixed?.stok_kedaluwarsa).toBe(10);
+    expect(telurMixed?.stok_layak_pakai).toBe(10);
+    expect(telurMixed?.status).toBe('Stok menipis');
+
+    const onlyExpired = await service.getMonitoring({
+      referenceDate: '2026-12-05',
+      status: 'kedaluwarsa',
+    });
+    expect(onlyExpired.items.some((i) => i.kode_bahan === 'BHN-04')).toBe(true);
+
+    await service.createPenyesuaian({
+      kode_bahan: 'BHN-04',
+      tanggal: '2026-12-05',
+      selisih: -10,
+      alasan: 'Pemusnahan bahan kedaluwarsa (expired 30 Nov 2026)',
+    });
+
+    const after = await service.getMonitoring({ referenceDate: '2026-12-05' });
+    const telurAfter = after.items.find((i) => i.kode_bahan === 'BHN-04');
+    expect(telurAfter?.sisa).toBe(10);
+    expect(telurAfter?.stok_kedaluwarsa).toBe(0);
+    expect(telurAfter?.stok_layak_pakai).toBe(10);
+    expect(telurAfter?.status).toBe('Stok menipis');
+    expect(telurAfter?.expiry_status).toBe('tidak_ada');
+  });
 });

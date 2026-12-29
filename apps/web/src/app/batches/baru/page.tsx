@@ -6,6 +6,8 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useKonfirmasi } from '@/components/Konfirmasi';
 import { AppShell } from '@/components/AppShell';
+import { useSessionQuery } from '@/features/auth';
+import { fetchBahanBakuMonitoring } from '@/features/bahan-baku/api';
 import { fetchDashboard } from '@/lib/api';
 import {
   addDaysIso,
@@ -32,6 +34,8 @@ interface MaterialOption {
   nama: string;
   jenis: JenisMaterial;
   sisa: number;
+  stokLayakPakai?: number;
+  stokKedaluwarsa?: number;
   satuan: string;
 }
 interface LotBahan {
@@ -41,10 +45,13 @@ interface LotBahan {
   nama_bahan: string;
   sumber: string;
   no_lot: string | null;
+  tgl_kedaluwarsa: string | null;
 }
 
 export default function NewBatchPage() {
   const router = useRouter();
+  const { data: user } = useSessionQuery();
+  const isAdmin = user?.peran === 'ADMIN';
   const [produkOptions, setProdukOptions] = useState<MasterProduk[]>([]);
   const [optionsLoading, setOptionsLoading] = useState(true);
   const [optionsError, setOptionsError] = useState<string | null>(null);
@@ -94,10 +101,14 @@ export default function NewBatchPage() {
     setOptionsLoading(true);
     setOptionsError(null);
     try {
-      const [products, data] = await Promise.all([
+      const [products, data, bahanMon] = await Promise.all([
         fetchProducts(),
         fetchDashboard(),
+        fetchBahanBakuMonitoring().catch(() => null),
       ]);
+      const bahanInfoMap = new Map(
+        (bahanMon?.items ?? []).map((b) => [b.kode_bahan, b]),
+      );
       setProdukOptions(products);
       setKodeProduk((current) =>
         products.some((p) => p.kode_produk === current)
@@ -105,13 +116,18 @@ export default function NewBatchPage() {
           : (products[0]?.kode_produk ?? ''),
       );
       setStok([
-        ...data.bahanBaku.map((item) => ({
-          kode: item.kode,
-          nama: item.nama,
-          jenis: 'bahan' as const,
-          sisa: item.sisa,
-          satuan: item.satuan,
-        })),
+        ...data.bahanBaku.map((item) => {
+          const info = bahanInfoMap.get(item.kode);
+          return {
+            kode: item.kode,
+            nama: item.nama,
+            jenis: 'bahan' as const,
+            sisa: item.sisa,
+            stokLayakPakai: info?.stok_layak_pakai ?? item.sisa,
+            stokKedaluwarsa: info?.stok_kedaluwarsa ?? 0,
+            satuan: item.satuan,
+          };
+        }),
         ...data.kemasan.map((item) => ({
           kode: item.kode,
           nama: item.nama,
@@ -203,6 +219,22 @@ export default function NewBatchPage() {
     ]),
   ];
 
+  const expiredBahanDiGudang = useMemo(() => {
+    const templateCodes = new Set(
+      (templateAktif ?? [])
+        .filter((t) => t.jenis === 'bahan')
+        .map((t) => t.kode_material),
+    );
+    return stok
+      .filter((s) => s.jenis === 'bahan' && (s.stokKedaluwarsa ?? 0) > 0)
+      .sort((a, b) => {
+        const aInTpl = templateCodes.has(a.kode) ? 0 : 1;
+        const bInTpl = templateCodes.has(b.kode) ? 0 : 1;
+        if (aInTpl !== bInTpl) return aInTpl - bInTpl;
+        return a.nama.localeCompare(b.nama);
+      });
+  }, [stok, templateAktif]);
+
   function addMaterialRow() {
     setMaterials((prev) => [
       ...prev,
@@ -259,6 +291,61 @@ export default function NewBatchPage() {
       return;
     }
 
+    const todayIso = getTodayJakartaIso();
+    for (const kode of bahanDipakai) {
+      const lotId = lot[kode];
+      if (!lotId) continue;
+      const chosenLot = daftarLot.find((l) => String(l.id) === lotId);
+      if (chosenLot?.tgl_kedaluwarsa && chosenLot.tgl_kedaluwarsa <= todayIso) {
+        setError(
+          `Lot bahan ${chosenLot.nama_bahan} (${chosenLot.no_lot ?? `#${chosenLot.id}`}) sudah kedaluwarsa (${formatTanggalID(chosenLot.tgl_kedaluwarsa)}) dan tidak boleh dipakai untuk produksi.`,
+        );
+        return;
+      }
+    }
+
+    const manualErrors: string[] = [];
+    for (const row of materials) {
+      if (!row.kode_material.trim()) continue;
+      const opt = stok.find(
+        (s) => s.jenis === row.jenis && s.kode === row.kode_material,
+      );
+      if (!opt) continue;
+      const totalPakai = Number(row.jumlah_terpakai || 0) + Number(row.jumlah_rusak || 0);
+      const sisaLayak = opt.stokLayakPakai ?? opt.sisa;
+      const expiredQty = opt.stokKedaluwarsa ?? 0;
+      if (row.jenis === 'bahan' && expiredQty > 0 && sisaLayak <= 0) {
+        manualErrors.push(
+          `${opt.nama} sudah kedaluwarsa (${expiredQty} ${opt.satuan}) dan tidak boleh dipakai untuk produksi.`,
+        );
+      } else if (totalPakai > sisaLayak) {
+        manualErrors.push(
+          expiredQty > 0
+            ? `${opt.nama} layak pakai tidak cukup: butuh ${totalPakai} ${opt.satuan}, layak pakai ${sisaLayak} ${opt.satuan} (${expiredQty} ${opt.satuan} sudah kedaluwarsa).`
+            : `Stok ${opt.nama} tidak cukup: butuh ${totalPakai} ${opt.satuan}, sisa ${opt.sisa} ${opt.satuan}.`,
+        );
+      }
+    }
+    if (manualErrors.length > 0) {
+      setError(manualErrors.join(' '));
+      return;
+    }
+
+    const bahanDipakaiAdaExpired = bahanDipakai.some((kode) => {
+      const info = stok.find((s) => s.jenis === 'bahan' && s.kode === kode);
+      return (info?.stokKedaluwarsa ?? 0) > 0;
+    });
+    const catatanKonfirmasi = [
+      statusLot !== 'siap' && bahanDipakai.length > 0
+        ? 'Daftar lot belum berhasil dimuat, jadi lot bahan tidak ikut dicatat.'
+        : null,
+      bahanDipakaiAdaExpired
+        ? 'Sebagian bahan yang dipakai masih memiliki stok kedaluwarsa di gudang. Pastikan operator hanya mengambil stok baru yang masih bagus.'
+        : null,
+    ]
+      .filter(Boolean)
+      .join(' ');
+
     const setuju = await konfirmasi({
       judul: 'Simpan batch baru?',
       rincian: [
@@ -272,10 +359,7 @@ export default function NewBatchPage() {
         ],
         ['Pelaksana', pelaksana.trim()],
       ],
-      catatan:
-        statusLot !== 'siap' && bahanDipakai.length > 0
-          ? 'Daftar lot belum berhasil dimuat, jadi lot bahan tidak ikut dicatat.'
-          : undefined,
+      catatan: catatanKonfirmasi || undefined,
     });
     if (!setuju) return;
 
@@ -557,25 +641,66 @@ export default function NewBatchPage() {
                 <p className="text-sm text-zinc-500">
                   {punyaTemplate
                     ? 'Material dihitung otomatis dari template varian produk. Tambah material hanya jika ada tambahan di luar template.'
-                    : 'Varian ini belum memiliki template material. Anda bisa tambah manual di sini atau atur templatenya di menu Produk.'}
+                    : isAdmin
+                      ? 'Varian ini belum memiliki template material. Anda bisa tambah manual di sini atau atur templatenya di menu Produk.'
+                      : 'Varian ini belum memiliki template material. Tambahkan pemakaian material secara manual di sini atau hubungi Admin untuk mengatur template.'}
                 </p>
               </div>
-              <div className="grid grid-cols-2 gap-2 sm:flex sm:shrink-0 sm:items-center">
-                <Link
-                  href="/produk"
-                  className="inline-flex min-h-[44px] items-center justify-center whitespace-nowrap rounded-full border border-zinc-200 bg-white px-4 text-sm font-semibold text-zinc-700 transition hover:bg-zinc-50 sm:px-5"
-                >
-                  Atur Template
-                </Link>
+              <div
+                className={
+                  isAdmin
+                    ? 'grid grid-cols-2 gap-2 sm:flex sm:shrink-0 sm:items-center'
+                    : 'flex sm:shrink-0 sm:items-center'
+                }
+              >
+                {isAdmin && (
+                  <Link
+                    href="/produk"
+                    className="inline-flex min-h-[44px] items-center justify-center whitespace-nowrap rounded-full border border-zinc-200 bg-white px-4 text-sm font-semibold text-zinc-700 transition hover:bg-zinc-50 sm:px-5"
+                  >
+                    Atur Template
+                  </Link>
+                )}
                 <button
                   type="button"
                   onClick={addMaterialRow}
-                  className="inline-flex min-h-[44px] cursor-pointer items-center justify-center whitespace-nowrap rounded-full border border-emerald-200 bg-emerald-50/50 px-4 text-sm font-semibold text-[#155E3E] transition hover:bg-emerald-50 sm:px-5"
+                  className="inline-flex min-h-[44px] w-full cursor-pointer items-center justify-center whitespace-nowrap rounded-full border border-emerald-200 bg-emerald-50/50 px-4 text-sm font-semibold text-[#155E3E] transition hover:bg-emerald-50 sm:w-auto sm:px-5"
                 >
                   + Tambah material
                 </button>
               </div>
             </div>
+
+            {expiredBahanDiGudang.length > 0 && (
+              <div
+                role="alert"
+                className="flex flex-col gap-3 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3.5 text-sm text-rose-900 sm:flex-row sm:items-center sm:justify-between"
+              >
+                <div className="min-w-0 space-y-1">
+                  <p className="font-bold text-rose-900">
+                    Peringatan: masih ada stok bahan kedaluwarsa di gudang
+                  </p>
+                  <ul className="space-y-0.5 text-xs text-rose-800">
+                    {expiredBahanDiGudang.map((item) => (
+                      <li key={item.kode}>
+                        <strong>{item.nama}</strong> ({item.kode}):{' '}
+                        <span className="font-semibold">
+                          {item.stokKedaluwarsa} {item.satuan} kedaluwarsa
+                        </span>{' '}
+                        · {item.stokLayakPakai ?? item.sisa} {item.satuan} layak
+                        pakai — pisahkan agar tidak tercampur stok bagus.
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+                <Link
+                  href="/bahan-baku"
+                  className="inline-flex min-h-[40px] shrink-0 items-center justify-center whitespace-nowrap rounded-full bg-rose-700 px-4 text-xs font-semibold text-white transition hover:bg-rose-800"
+                >
+                  Pisahkan / Buang di Bahan Baku
+                </Link>
+              </div>
+            )}
 
             {punyaTemplate && otomatis.baris.length === 0 && (
               <div className="rounded-2xl border border-emerald-200/80 bg-emerald-50/50 px-4 py-3 text-sm text-emerald-950">
@@ -590,21 +715,53 @@ export default function NewBatchPage() {
 
             {otomatis.baris.length > 0 && (
               <ul className="divide-y divide-zinc-100 rounded-2xl border border-zinc-200">
-                {otomatis.baris.map((m) => (
+                {otomatis.baris.map((m) => {
+                  const sisaLayak = m.stokLayakPakai ?? m.sisa;
+                  const expiredQty = m.stokKedaluwarsa ?? 0;
+                  const kurang = m.jumlah > sisaLayak;
+                  return (
                   <li key={`${m.jenis}-${m.kode}`} className="flex items-center justify-between gap-3 px-4 py-2.5 text-sm">
                     <div className="flex min-w-0 items-center gap-2">
                       <span className="rounded-full bg-zinc-100 px-2.5 py-0.5 text-xs font-semibold capitalize text-zinc-600">
                         {m.jenis}
                       </span>
                       <span className="truncate font-medium text-zinc-800">{m.nama}</span>
+                      {expiredQty > 0 && (
+                        <span className="shrink-0 rounded-full border border-rose-200 bg-rose-50 px-2 py-0.5 text-xs font-semibold text-rose-700">
+                          Kedaluwarsa
+                        </span>
+                      )}
                     </div>
-                    <span className={`shrink-0 text-right font-semibold tabular-nums ${m.jumlah > m.sisa ? 'text-rose-700' : 'text-zinc-900'}`}>
+                    <span className={`shrink-0 text-right font-semibold tabular-nums ${kurang ? 'text-rose-700' : 'text-zinc-900'}`}>
                       {m.jumlah} {m.satuan}
-                      <span className="ml-1 font-normal text-zinc-500">(sisa {m.sisa})</span>
+                      <span className="ml-1 font-normal text-zinc-500">
+                        ({expiredQty > 0 ? `layak pakai ${sisaLayak}` : `sisa ${m.sisa}`})
+                      </span>
                     </span>
                   </li>
-                ))}
+                  );
+                })}
               </ul>
+            )}
+            {bahanDipakai.some((kode) => {
+              const info = stok.find((s) => s.jenis === 'bahan' && s.kode === kode);
+              return (info?.stokKedaluwarsa ?? 0) > 0;
+            }) && (
+              <div
+                role="alert"
+                className="flex flex-col gap-2 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-900 sm:flex-row sm:items-center sm:justify-between"
+              >
+                <p>
+                  Ada bahan baku yang dipakai memiliki stok <strong>kedaluwarsa</strong>.
+                  Bahan kedaluwarsa tidak boleh dipakai agar tidak tercampur dengan produk bagus.
+                </p>
+                <Link
+                  href="/bahan-baku"
+                  className="inline-flex min-h-[38px] shrink-0 items-center justify-center rounded-full border border-rose-300 bg-white px-4 text-xs font-semibold text-rose-800 transition hover:bg-rose-100"
+                >
+                  Cek Bahan Baku
+                </Link>
+              </div>
             )}
             {bahanDipakai.length > 0 && (
               <div className="space-y-3 rounded-2xl border border-zinc-200 p-4">
@@ -622,6 +779,7 @@ export default function NewBatchPage() {
                   </div>
                 )}
                 {bahanDipakai.map((kode) => {
+                  const todayIso = getTodayJakartaIso();
                   const pilihan = daftarLot.filter((l) => l.kode_bahan === kode);
                   return (
                     <label key={kode} className="block text-sm text-zinc-700">
@@ -639,11 +797,25 @@ export default function NewBatchPage() {
                               ? 'Lot gagal dimuat'
                               : 'Tidak dicatat'}
                         </option>
-                        {pilihan.map((l) => (
-                          <option key={l.id} value={l.id}>
-                            {formatTanggalID(l.tanggal)} · {l.no_lot || l.sumber}
-                          </option>
-                        ))}
+                        {pilihan.map((l) => {
+                          const isExpiredLot = Boolean(
+                            l.tgl_kedaluwarsa && l.tgl_kedaluwarsa <= todayIso,
+                          );
+                          return (
+                            <option
+                              key={l.id}
+                              value={l.id}
+                              disabled={isExpiredLot}
+                            >
+                              {formatTanggalID(l.tanggal)} · {l.no_lot || l.sumber}
+                              {isExpiredLot && l.tgl_kedaluwarsa
+                                ? ` · KEDALUWARSA (exp ${formatTanggalID(l.tgl_kedaluwarsa)}) — tidak dapat dipakai`
+                                : l.tgl_kedaluwarsa
+                                  ? ` · exp ${formatTanggalID(l.tgl_kedaluwarsa)}`
+                                  : ''}
+                            </option>
+                          );
+                        })}
                       </select>
                     </label>
                   );
@@ -719,19 +891,35 @@ export default function NewBatchPage() {
                           <option value="">Pilih {row.jenis}</option>
                           {stok
                             .filter((item) => item.jenis === row.jenis)
-                            .map((item) => (
-                              <option
-                                key={item.kode}
-                                value={item.kode}
-                                disabled={item.sisa <= 0}
-                              >
-                                {item.kode} — {item.nama} (
-                                {item.sisa <= 0
-                                  ? 'Habis'
-                                  : `sisa ${item.sisa} ${item.satuan}`}
-                                )
-                              </option>
-                            ))}
+                            .map((item) => {
+                              const sisaLayak =
+                                item.jenis === 'bahan'
+                                  ? (item.stokLayakPakai ?? item.sisa)
+                                  : item.sisa;
+                              const expiredQty =
+                                item.jenis === 'bahan'
+                                  ? (item.stokKedaluwarsa ?? 0)
+                                  : 0;
+                              const allExpired =
+                                item.sisa > 0 && sisaLayak <= 0 && expiredQty > 0;
+                              return (
+                                <option
+                                  key={item.kode}
+                                  value={item.kode}
+                                  disabled={sisaLayak <= 0}
+                                >
+                                  {item.kode} — {item.nama} (
+                                  {allExpired
+                                    ? 'Kedaluwarsa — tidak dapat dipakai'
+                                    : sisaLayak <= 0
+                                      ? 'Habis'
+                                      : expiredQty > 0
+                                        ? `layak pakai ${sisaLayak} ${item.satuan}, kedaluwarsa ${expiredQty} ${item.satuan}`
+                                        : `sisa ${item.sisa} ${item.satuan}`}
+                                  )
+                                </option>
+                              );
+                            })}
                         </select>
                       </div>
                     </div>

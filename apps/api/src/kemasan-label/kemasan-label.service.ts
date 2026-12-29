@@ -560,7 +560,7 @@ export class KemasanLabelService {
           jenis === 'kemasan'
             ? await tx.kemasanMasuk.findUnique({ where: { id } })
             : await tx.labelMasuk.findUnique({ where: { id } });
-        if (!existing) {
+        if (!existing || existing.deleted_at) {
           throw new NotFoundException(`Catatan stok masuk #${id} tidak ditemukan.`);
         }
         const kode =
@@ -571,19 +571,27 @@ export class KemasanLabelService {
         const [masuk, pemakaian, penyesuaian] = await Promise.all([
           jenis === 'kemasan'
             ? tx.kemasanMasuk.aggregate({
-                where: { kode_kemasan: kode },
+                where: { kode_kemasan: kode, deleted_at: null },
                 _sum: { jumlah: true },
               })
             : tx.labelMasuk.aggregate({
-                where: { kode_label: kode },
+                where: { kode_label: kode, deleted_at: null },
                 _sum: { jumlah: true },
               }),
           tx.pemakaianMaterialBatch.aggregate({
-            where: { jenis: jenis as JenisMaterial, kode_material: kode },
+            where: {
+              jenis: jenis as JenisMaterial,
+              kode_material: kode,
+              deleted_at: null,
+            },
             _sum: { jumlah_terpakai: true, jumlah_rusak: true },
           }),
           tx.penyesuaianStok.aggregate({
-            where: { jenis_item: jenis as JenisMaterial, kode_item: kode },
+            where: {
+              jenis_item: jenis as JenisMaterial,
+              kode_item: kode,
+              deleted_at: null,
+            },
             _sum: { selisih: true },
           }),
         ]);
@@ -646,7 +654,7 @@ export class KemasanLabelService {
     return this.prisma.$transaction(
       async (tx) => {
         const existing = await tx.penyesuaianStok.findFirst({
-          where: { id, jenis_item: jenis as JenisMaterial },
+          where: { id, jenis_item: jenis as JenisMaterial, deleted_at: null },
         });
         if (!existing) {
           throw new NotFoundException(`Penyesuaian stok #${id} tidak ditemukan.`);
@@ -654,17 +662,18 @@ export class KemasanLabelService {
         const [masuk, pemakaian, penyesuaian] = await Promise.all([
           jenis === 'kemasan'
             ? tx.kemasanMasuk.aggregate({
-                where: { kode_kemasan: existing.kode_item },
+                where: { kode_kemasan: existing.kode_item, deleted_at: null },
                 _sum: { jumlah: true },
               })
             : tx.labelMasuk.aggregate({
-                where: { kode_label: existing.kode_item },
+                where: { kode_label: existing.kode_item, deleted_at: null },
                 _sum: { jumlah: true },
               }),
           tx.pemakaianMaterialBatch.aggregate({
             where: {
               jenis: jenis as JenisMaterial,
               kode_material: existing.kode_item,
+              deleted_at: null,
             },
             _sum: { jumlah_terpakai: true, jumlah_rusak: true },
           }),
@@ -672,6 +681,7 @@ export class KemasanLabelService {
             where: {
               jenis_item: jenis as JenisMaterial,
               kode_item: existing.kode_item,
+              deleted_at: null,
             },
             _sum: { selisih: true },
           }),

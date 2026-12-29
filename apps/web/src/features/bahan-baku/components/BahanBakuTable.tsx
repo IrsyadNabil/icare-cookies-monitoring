@@ -7,7 +7,7 @@ import { StatusBadge } from '@/components/StatusBadge';
 import { formatNumberId } from '../rules';
 import type { BahanSummaryRow } from '../types';
 
-export type FilterTab = 'semua' | 'menipis' | 'habis';
+export type FilterTab = 'semua' | 'menipis' | 'habis' | 'kedaluwarsa';
 type Urutan = 'terbaru' | 'terlama' | 'sedikit' | 'nama' | 'nama-za';
 type Kedaluwarsa = 'semua' | 'mendekati' | 'kedaluwarsa';
 
@@ -30,7 +30,15 @@ interface BahanBakuTableProps {
   actions?: React.ReactNode;
   onOpenStokMasuk: (kodeBahan: string) => void;
   onOpenHitungUlang: (kodeBahan: string) => void;
+  onOpenBuangKedaluwarsa: (kodeBahan: string) => void;
   onOpenDetail: (kodeBahan: string) => void;
+}
+
+function getExpiredQty(row: BahanSummaryRow): number {
+  if (row.stok_kedaluwarsa !== undefined) {
+    return row.stok_kedaluwarsa;
+  }
+  return row.sisa > 0 && row.expiry_status === 'kedaluwarsa' ? row.sisa : 0;
 }
 
 export function BahanBakuTable({
@@ -40,6 +48,7 @@ export function BahanBakuTable({
   actions,
   onOpenStokMasuk,
   onOpenHitungUlang,
+  onOpenBuangKedaluwarsa,
   onOpenDetail,
 }: BahanBakuTableProps) {
   const [activeFilter, setActiveFilter] = useState<FilterTab>('semua');
@@ -66,6 +75,7 @@ export function BahanBakuTable({
       }
       if (activeFilter === 'menipis' && row.status !== 'Stok menipis') return false;
       if (activeFilter === 'habis' && row.status !== 'Habis') return false;
+      if (activeFilter === 'kedaluwarsa' && getExpiredQty(row) <= 0) return false;
       if (kedaluwarsa !== 'semua' && (row.sisa <= 0 || row.expiry_status !== kedaluwarsa)) return false;
       return batasWaktu === null || waktuUbah(row) >= batasWaktu;
     });
@@ -91,6 +101,7 @@ export function BahanBakuTable({
       semua: rows.length,
       menipis: rows.filter((r) => r.status === 'Stok menipis').length,
       habis: rows.filter((r) => r.status === 'Habis').length,
+      kedaluwarsa: rows.filter((r) => getExpiredQty(r) > 0).length,
     };
   }, [rows]);
 
@@ -98,12 +109,13 @@ export function BahanBakuTable({
     <div className="flex flex-col gap-4">
       {/* Filter, pencarian, dan aksi */}
       <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-        <div role="group" aria-label="Filter status stok" className="grid grid-cols-3 gap-2 sm:flex sm:flex-wrap sm:items-center">
+        <div role="group" aria-label="Filter status stok" className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
           {(
             [
               { key: 'semua', label: 'Semua', mobileLabel: 'Semua', count: counts.semua },
               { key: 'menipis', label: 'Stok Menipis', mobileLabel: 'Menipis', count: counts.menipis },
               { key: 'habis', label: 'Habis', mobileLabel: 'Habis', count: counts.habis },
+              { key: 'kedaluwarsa', label: 'Kedaluwarsa', mobileLabel: 'Expired', count: counts.kedaluwarsa },
             ] as const
           ).map((tab) => (
             <button
@@ -223,8 +235,12 @@ export function BahanBakuTable({
               Tidak ada bahan baku yang cocok.
             </p>
           ) : (
-            rowsTampil.map((row) => (
-              <article key={row.kode_bahan} className="flex flex-col gap-3 p-4">
+            rowsTampil.map((row) => {
+              const expiredQty = getExpiredQty(row);
+              const layakQty =
+                row.stok_layak_pakai ?? Math.max(0, row.sisa - expiredQty);
+              return (
+              <article key={row.kode_bahan} className={`flex flex-col gap-3 p-4 ${expiredQty > 0 ? 'bg-rose-50/40' : ''}`}>
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
                     <div className="text-lg font-semibold text-[#172B27] break-words">
@@ -238,11 +254,25 @@ export function BahanBakuTable({
                     <div className="text-xl font-bold tabular-nums text-[#172B27] whitespace-nowrap">
                       {formatNumberId(row.sisa)} {row.satuan}
                     </div>
-                    <div className="mt-1">
+                    <div className="mt-1 flex flex-wrap justify-end gap-1">
                       <StatusBadge status={row.status} />
+                      {expiredQty > 0 && (
+                        <span className="inline-flex items-center rounded-full border border-rose-200 bg-rose-50 px-2.5 py-0.5 text-xs font-semibold text-rose-700">
+                          Kedaluwarsa
+                        </span>
+                      )}
                     </div>
                   </div>
                 </div>
+
+                {expiredQty > 0 && (
+                  <p className="rounded-xl border border-rose-200/80 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-800">
+                    Layak pakai: {formatNumberId(layakQty)} {row.satuan} ·{' '}
+                    <span className="font-bold">
+                      Kedaluwarsa: {formatNumberId(expiredQty)} {row.satuan}
+                    </span>
+                  </p>
+                )}
 
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl bg-[#F5F7F5] px-3 py-2 text-sm tabular-nums text-[#556B65]">
                   <span>
@@ -261,6 +291,15 @@ export function BahanBakuTable({
                 </div>
 
                 <div className="flex flex-col gap-2 pt-0.5">
+                  {canAdjust && expiredQty > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => onOpenBuangKedaluwarsa(row.kode_bahan)}
+                      className="min-h-[44px] w-full cursor-pointer rounded-full border border-rose-200 bg-rose-50 px-4 py-2 text-sm font-semibold text-rose-700 transition hover:bg-rose-100"
+                    >
+                      Buang Kedaluwarsa
+                    </button>
+                  )}
                   {canAddStock && (
                     <button
                       type="button"
@@ -290,7 +329,8 @@ export function BahanBakuTable({
                   </div>
                 </div>
               </article>
-            ))
+              );
+            })
           )}
         </div>
 
@@ -314,8 +354,15 @@ export function BahanBakuTable({
                   </td>
                 </tr>
               ) : (
-                rowsTampil.map((row) => (
-                  <tr key={row.kode_bahan} className="transition-colors hover:bg-gray-100">
+                rowsTampil.map((row) => {
+                  const expiredQty = getExpiredQty(row);
+                  const layakQty =
+                    row.stok_layak_pakai ?? Math.max(0, row.sisa - expiredQty);
+                  return (
+                  <tr
+                    key={row.kode_bahan}
+                    className={`transition-colors hover:bg-gray-100 ${expiredQty > 0 ? 'bg-rose-50/40' : ''}`}
+                  >
                     <td className="py-5 px-4 text-left">
                       <div className="text-lg font-semibold">{row.nama_bahan}</div>
                       <span className="text-sm font-semibold text-[#556B65]">{row.kode_bahan}</span>
@@ -326,14 +373,43 @@ export function BahanBakuTable({
                     <td className="py-5 px-4 text-center tabular-nums whitespace-nowrap text-[#556B65]">
                       {formatNumberId(row.total_rusak)} {row.satuan}
                     </td>
-                    <td className="py-5 px-4 text-center text-xl font-bold tabular-nums whitespace-nowrap">
-                      {formatNumberId(row.sisa)} {row.satuan}
+                    <td className="py-5 px-4 text-center tabular-nums whitespace-nowrap">
+                      <div className="text-xl font-bold">
+                        {formatNumberId(row.sisa)} {row.satuan}
+                      </div>
+                      {expiredQty > 0 && (
+                        <div className="mt-0.5 text-xs font-medium leading-tight">
+                          <span className="text-[#155E3E]">
+                            Layak pakai: {formatNumberId(layakQty)} {row.satuan}
+                          </span>
+                          <br />
+                          <span className="font-semibold text-rose-700">
+                            Kedaluwarsa: {formatNumberId(expiredQty)} {row.satuan}
+                          </span>
+                        </div>
+                      )}
                     </td>
                     <td className="py-5 px-2 xl:px-4 text-center tabular-nums whitespace-nowrap">
-                      <StatusBadge status={row.status} />
+                      <div className="flex flex-col items-center gap-1">
+                        <StatusBadge status={row.status} />
+                        {expiredQty > 0 && (
+                          <span className="inline-flex items-center rounded-full border border-rose-200 bg-rose-50 px-2.5 py-0.5 text-xs font-semibold text-rose-700">
+                            Kedaluwarsa
+                          </span>
+                        )}
+                      </div>
                     </td>
                     <td className="py-5 px-2 text-center">
                       <div className="flex flex-wrap items-center justify-center gap-2">
+                        {canAdjust && expiredQty > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => onOpenBuangKedaluwarsa(row.kode_bahan)}
+                            className="min-h-[40px] cursor-pointer whitespace-nowrap rounded-full border border-rose-200 bg-rose-50 px-4 text-sm font-semibold text-rose-700 transition hover:bg-rose-100"
+                          >
+                            Buang Kedaluwarsa
+                          </button>
+                        )}
                         {canAddStock && (
                           <button type="button" onClick={() => onOpenStokMasuk(row.kode_bahan)} className="min-h-[40px] cursor-pointer whitespace-nowrap rounded-full bg-[#155E3E] px-4 text-sm font-semibold text-white transition hover:bg-[#104A31]">
                             + Stok Masuk
@@ -350,7 +426,8 @@ export function BahanBakuTable({
                       </div>
                     </td>
                   </tr>
-                ))
+                  );
+                })
               )}
             </tbody>
           </table>
