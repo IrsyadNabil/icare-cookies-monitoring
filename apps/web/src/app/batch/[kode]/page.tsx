@@ -33,7 +33,7 @@ export default function JejakBatchPage({ params }: { params: Promise<{ kode: str
 
   const b = data?.batch;
   return (
-    <AppShell>
+    <AppShell allowedRoles={['ADMIN', 'PENGURUS', 'PEMBINA']}>
       <div className="space-y-6">
         <Link href="/produk-keluar" className="text-sm underline">← Kembali</Link>
         <h1 className="text-2xl font-bold">Ketertelusuran batch {kode}</h1>

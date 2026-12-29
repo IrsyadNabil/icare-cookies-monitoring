@@ -1,4 +1,4 @@
-import { Controller, Get, Param, Query, Res, StreamableFile, UseGuards } from '@nestjs/common';
+import { BadRequestException, Controller, Get, Param, Query, Res, StreamableFile, UseGuards } from '@nestjs/common';
 import type { Response } from 'express';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { AuthenticatedGuard } from '../auth/guards/authenticated.guard';
@@ -12,8 +12,14 @@ import type { Filter } from './reports.service';
 export class ReportsController {
   constructor(private readonly reports: ReportsService) {}
 
+  // D-09 / R-E: jejak adalah laporan, OPERATOR tidak termasuk
   @Get('jejak/:kode')
+  @Roles('ADMIN', 'PENGURUS', 'PEMBINA')
   jejak(@Param('kode') kode: string) {
+    // Nomor urut bisa lebih dari 2 digit setelah 99
+    if (!/^CKJ-\d{6}-\d{2,}$/.test(kode)) {
+      throw new BadRequestException('Format kode batch tidak valid.');
+    }
     return this.reports.jejak(kode);
   }
 
