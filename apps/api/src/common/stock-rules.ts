@@ -25,11 +25,11 @@ export function calculateStockBalance(input: StockBalanceInput): number {
 }
 
 /**
- * Stok kosong berstatus "Habis"; stok sampai 10 unit di atas minimum menipis.
+ * Stok kosong berstatus "Habis"; sisa < stok minimum berstatus "Stok menipis".
  */
 export function getStockStatus(sisa: number, stokMinimum: number): StockStatus {
   if (sisa <= 0) return 'Habis';
-  return sisa <= stokMinimum + 10 ? 'Stok menipis' : 'Aman';
+  return sisa < stokMinimum ? 'Stok menipis' : 'Aman';
 }
 
 /**

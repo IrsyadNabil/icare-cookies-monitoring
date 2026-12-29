@@ -26,7 +26,7 @@ describe('PerlengkapanService (F-01 s.d. F-05)', () => {
     expect(handglove?.status).toBe('Stok menipis');
   });
 
-  it('F-02: createMasuk keeps status menipis while stock is within 10 units of minimum', async () => {
+  it('F-02: createMasuk marks status Aman when stock >= stok_minimum', async () => {
     await service.createMasuk({
       kode_perlengkapan: 'HGL-01',
       jumlah: 10,
@@ -37,7 +37,7 @@ describe('PerlengkapanService (F-01 s.d. F-05)', () => {
     const res = await service.getMonitoring();
     const handglove = res.items.find((i) => i.kode_perlengkapan === 'HGL-01');
     expect(handglove?.sisa).toBe(25);
-    expect(handglove?.status).toBe('Stok menipis');
+    expect(handglove?.status).toBe('Aman');
   });
 
   it('R-02 & R-10: createPenyesuaian rejects negative resulting stock and empty alasan', async () => {

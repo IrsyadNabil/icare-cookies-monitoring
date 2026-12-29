@@ -735,9 +735,25 @@ export class BahanBakuService {
       if (dto.nama_bahan?.trim()) {
         this.cekNamaDobel(dto.nama_bahan, this.demo.masterBahan, kode);
       }
+      const nextSatuan = dto.satuan?.trim();
+      if (nextSatuan && nextSatuan !== target.satuan) {
+        const hasTx =
+          this.demo.bahanMasuk.some((r) => r.kode_bahan === kode) ||
+          this.demo.pemakaianMaterial.some(
+            (r) => r.jenis === 'bahan' && r.kode_material === kode,
+          ) ||
+          this.demo.penyesuaianStok.some(
+            (r) => r.jenis_item === 'bahan' && r.kode_item === kode,
+          );
+        if (hasTx) {
+          throw new BadRequestException(
+            'Satuan tidak dapat diubah karena bahan baku sudah memiliki riwayat transaksi.',
+          );
+        }
+      }
       const oldData = { ...target };
       if (dto.nama_bahan?.trim()) target.nama_bahan = dto.nama_bahan.trim();
-      if (dto.satuan?.trim()) target.satuan = dto.satuan.trim();
+      if (nextSatuan) target.satuan = nextSatuan;
       if (dto.stok_minimum !== undefined) {
         target.stok_minimum = this.round2(Number(dto.stok_minimum));
       }
@@ -762,6 +778,24 @@ export class BahanBakuService {
         select: { kode_bahan: true, nama_bahan: true },
       });
       this.cekNamaDobel(namaBaru, semua, kode);
+    }
+
+    const nextSatuan = dto.satuan?.trim();
+    if (nextSatuan && nextSatuan !== existing.satuan) {
+      const [masukCount, pemakaianCount, penyesuaianCount] = await Promise.all([
+        this.prisma.bahanMasuk.count({ where: { kode_bahan: kode, deleted_at: null } }),
+        this.prisma.pemakaianMaterialBatch.count({
+          where: { jenis: 'bahan', kode_material: kode, deleted_at: null },
+        }),
+        this.prisma.penyesuaianStok.count({
+          where: { jenis_item: 'bahan', kode_item: kode, deleted_at: null },
+        }),
+      ]);
+      if (masukCount + pemakaianCount + penyesuaianCount > 0) {
+        throw new BadRequestException(
+          'Satuan tidak dapat diubah karena bahan baku sudah memiliki riwayat transaksi.',
+        );
+      }
     }
 
     const updated = await this.prisma.$transaction(async (tx) => {
