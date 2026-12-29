@@ -3,10 +3,18 @@ import { apiFetch } from './api-client';
 export type StatusBatch = 'Aman' | 'Mendekati expired' | 'Expired' | 'Habis';
 export type JenisMaterial = 'bahan' | 'kemasan' | 'label' | 'perlengkapan';
 
+export interface TemplateMaterialItem {
+  id?: number;
+  jenis: JenisMaterial;
+  kode_material: string;
+  jumlah_per_pcs: number;
+}
+
 export interface MasterProduk {
   kode_produk: string;
   nama_produk: string;
   masa_simpan_hari: number;
+  template_material?: TemplateMaterialItem[];
   _count?: {
     batch: number;
   };
@@ -98,11 +106,13 @@ export interface CreateProductPayload {
   kode_produk: string;
   nama_produk: string;
   masa_simpan_hari: number;
+  template_material?: TemplateMaterialItem[];
 }
 
 export interface UpdateProductPayload {
   nama_produk?: string;
   masa_simpan_hari?: number;
+  template_material?: TemplateMaterialItem[];
 }
 
 export function fetchProducts(): Promise<MasterProduk[]> {

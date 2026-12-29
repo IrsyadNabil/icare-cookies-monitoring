@@ -114,6 +114,31 @@ const masterProdukData = [
   },
 ];
 
+// Template default pemakaian material per 1 pcs kemasan (dapat diubah dari menu Produk)
+const templateMaterialProdukData: Array<{
+  kode_produk: string;
+  jenis: JenisMaterial;
+  kode_material: string;
+  jumlah_per_pcs: number;
+}> = [
+  // Cookies jagung 250 g (CKJ-250)
+  { kode_produk: 'CKJ-250', jenis: JenisMaterial.bahan, kode_material: 'BHN-01', jumlah_per_pcs: 0.1 },
+  { kode_produk: 'CKJ-250', jenis: JenisMaterial.bahan, kode_material: 'BHN-02', jumlah_per_pcs: 0.04 },
+  { kode_produk: 'CKJ-250', jenis: JenisMaterial.bahan, kode_material: 'BHN-03', jumlah_per_pcs: 0.04 },
+  { kode_produk: 'CKJ-250', jenis: JenisMaterial.bahan, kode_material: 'BHN-04', jumlah_per_pcs: 0.03 },
+  { kode_produk: 'CKJ-250', jenis: JenisMaterial.bahan, kode_material: 'BHN-05', jumlah_per_pcs: 0.02 },
+  { kode_produk: 'CKJ-250', jenis: JenisMaterial.kemasan, kode_material: 'KMS-01', jumlah_per_pcs: 1 },
+  { kode_produk: 'CKJ-250', jenis: JenisMaterial.label, kode_material: 'LBL-01', jumlah_per_pcs: 1 },
+  // Cookies jagung 500 g (CKJ-500)
+  { kode_produk: 'CKJ-500', jenis: JenisMaterial.bahan, kode_material: 'BHN-01', jumlah_per_pcs: 0.2 },
+  { kode_produk: 'CKJ-500', jenis: JenisMaterial.bahan, kode_material: 'BHN-02', jumlah_per_pcs: 0.08 },
+  { kode_produk: 'CKJ-500', jenis: JenisMaterial.bahan, kode_material: 'BHN-03', jumlah_per_pcs: 0.08 },
+  { kode_produk: 'CKJ-500', jenis: JenisMaterial.bahan, kode_material: 'BHN-04', jumlah_per_pcs: 0.06 },
+  { kode_produk: 'CKJ-500', jenis: JenisMaterial.bahan, kode_material: 'BHN-05', jumlah_per_pcs: 0.04 },
+  { kode_produk: 'CKJ-500', jenis: JenisMaterial.kemasan, kode_material: 'KMS-02', jumlah_per_pcs: 1 },
+  { kode_produk: 'CKJ-500', jenis: JenisMaterial.label, kode_material: 'LBL-01', jumlah_per_pcs: 1 },
+];
+
 // Contoh data batch produksi sesuai sheet Contoh Data (tanggal acuan: 23 Nov 2026)
 const batchProduksiData = [
   {
@@ -235,6 +260,20 @@ async function main() {
       create: produk,
     });
     masaSimpanMap.set(saved.kode_produk, saved.masa_simpan_hari);
+  }
+
+  for (const tpl of templateMaterialProdukData) {
+    await prisma.templateMaterialProduk.upsert({
+      where: {
+        kode_produk_jenis_kode_material: {
+          kode_produk: tpl.kode_produk,
+          jenis: tpl.jenis,
+          kode_material: tpl.kode_material,
+        },
+      },
+      update: { jumlah_per_pcs: tpl.jumlah_per_pcs },
+      create: tpl,
+    });
   }
 
   // 3. Batch Produksi (4 batch sesuai Contoh Data: total 415 pcs)

@@ -186,7 +186,15 @@ export default function NewBatchPage() {
     return expIso ? formatTanggalID(`${expIso}T00:00:00Z`) : '-';
   }, [tanggalProduksi, selectedProduk]);
 
-  const otomatis = hitungMaterial(kodeProduk, Number(jumlahDiproduksi), Number(jumlahReject || 0), stok);
+  const templateAktif = selectedProduk?.template_material;
+  const punyaTemplate = adaResep(kodeProduk, templateAktif);
+  const otomatis = hitungMaterial(
+    kodeProduk,
+    Number(jumlahDiproduksi),
+    Number(jumlahReject || 0),
+    stok,
+    templateAktif,
+  );
 
   const bahanDipakai = [
     ...new Set([
@@ -542,31 +550,55 @@ export default function NewBatchPage() {
           {/* Bagian 3: Pemakaian Material */}
           <section className="space-y-5 p-5 sm:p-8">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-              <div>
+              <div className="min-w-0 flex-1">
                 <h2 className="text-lg font-semibold text-zinc-900">
                   3. Pemakaian Material
                 </h2>
                 <p className="text-sm text-zinc-500">
-                  {adaResep(kodeProduk)
-                    ? 'Bahan, kemasan, dan label dihitung otomatis. Tambah material hanya untuk perlengkapan atau barang rusak.'
-                    : 'Opsional. Catat bahan baku, kemasan, label, atau perlengkapan yang dipakai.'}
+                  {punyaTemplate
+                    ? 'Material dihitung otomatis dari template varian produk. Tambah material hanya jika ada tambahan di luar template.'
+                    : 'Varian ini belum memiliki template material. Anda bisa tambah manual di sini atau atur templatenya di menu Produk.'}
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={addMaterialRow}
-                className="inline-flex min-h-[44px] w-full items-center justify-center rounded-full border border-emerald-200 bg-emerald-50/50 px-5 text-base font-medium text-emerald-800 transition hover:bg-emerald-50 sm:w-auto"
-              >
-                + Tambah material
-              </button>
+              <div className="grid grid-cols-2 gap-2 sm:flex sm:shrink-0 sm:items-center">
+                <Link
+                  href="/produk"
+                  className="inline-flex min-h-[44px] items-center justify-center whitespace-nowrap rounded-full border border-zinc-200 bg-white px-4 text-sm font-semibold text-zinc-700 transition hover:bg-zinc-50 sm:px-5"
+                >
+                  Atur Template
+                </Link>
+                <button
+                  type="button"
+                  onClick={addMaterialRow}
+                  className="inline-flex min-h-[44px] cursor-pointer items-center justify-center whitespace-nowrap rounded-full border border-emerald-200 bg-emerald-50/50 px-4 text-sm font-semibold text-[#155E3E] transition hover:bg-emerald-50 sm:px-5"
+                >
+                  + Tambah material
+                </button>
+              </div>
             </div>
+
+            {punyaTemplate && otomatis.baris.length === 0 && (
+              <div className="rounded-2xl border border-emerald-200/80 bg-emerald-50/50 px-4 py-3 text-sm text-emerald-950">
+                Template aktif untuk{' '}
+                <strong>{selectedProduk?.nama_produk ?? kodeProduk}</strong>
+                {templateAktif && templateAktif.length > 0
+                  ? ` (${templateAktif.length} material)`
+                  : ''}
+                . Isi <strong>Jumlah diproduksi (pcs)</strong> di atas untuk melihat rincian otomatis pemakaian material.
+              </div>
+            )}
 
             {otomatis.baris.length > 0 && (
               <ul className="divide-y divide-zinc-100 rounded-2xl border border-zinc-200">
                 {otomatis.baris.map((m) => (
-                  <li key={`${m.jenis}-${m.kode}`} className="flex justify-between gap-3 px-4 py-2.5 text-sm">
-                    <span className="text-zinc-700">{m.nama}</span>
-                    <span className={`text-right font-semibold ${m.jumlah > m.sisa ? 'text-rose-700' : 'text-zinc-900'}`}>
+                  <li key={`${m.jenis}-${m.kode}`} className="flex items-center justify-between gap-3 px-4 py-2.5 text-sm">
+                    <div className="flex min-w-0 items-center gap-2">
+                      <span className="rounded-full bg-zinc-100 px-2.5 py-0.5 text-xs font-semibold capitalize text-zinc-600">
+                        {m.jenis}
+                      </span>
+                      <span className="truncate font-medium text-zinc-800">{m.nama}</span>
+                    </div>
+                    <span className={`shrink-0 text-right font-semibold tabular-nums ${m.jumlah > m.sisa ? 'text-rose-700' : 'text-zinc-900'}`}>
                       {m.jumlah} {m.satuan}
                       <span className="ml-1 font-normal text-zinc-500">(sisa {m.sisa})</span>
                     </span>
@@ -626,7 +658,7 @@ export default function NewBatchPage() {
               </ul>
             )}
 
-            {adaResep(kodeProduk) && materials.length === 0 ? null : materials.length === 0 ? (
+            {punyaTemplate && materials.length === 0 ? null : materials.length === 0 ? (
               <p className="border-t border-dashed border-zinc-200 pt-4 text-base text-zinc-500">
                 Belum ada material ditambahkan. Anda tetap bisa menyimpan batch
                 tanpa rincian material.

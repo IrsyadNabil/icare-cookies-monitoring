@@ -46,12 +46,17 @@ export function ProdukKeluarSection() {
       const [b, r] = await Promise.all([fetchBatchSisa(), fetchProdukKeluar()]);
       setBatches(b);
       setRiwayat(r);
-      setKode(
-        (cur) =>
-          cur ||
-          b.find((x) => x.sisa > 0 && x.status !== 'Expired')?.kode_batch ||
-          '',
-      );
+      const available = b.filter((x) => x.sisa > 0);
+      setKode((cur) => {
+        if (cur && available.some((x) => x.kode_batch === cur)) {
+          return cur;
+        }
+        return (
+          available.find((x) => x.status !== 'Expired')?.kode_batch ??
+          available[0]?.kode_batch ??
+          ''
+        );
+      });
     } catch (err) {
       setLoadError(
         err instanceof Error
@@ -67,7 +72,7 @@ export function ProdukKeluarSection() {
     void load();
   }, [load]);
 
-  const terpilih = batches.find((b) => b.kode_batch === kode);
+  const terpilih = batches.find((b) => b.kode_batch === kode && b.sisa > 0);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -151,7 +156,7 @@ export function ProdukKeluarSection() {
               className={field}
               type="number"
               min={1}
-              max={terpilih?.sisa}
+              max={terpilih && terpilih.sisa > 0 ? terpilih.sisa : undefined}
               value={jumlah}
               onChange={(e) => setJumlah(e.target.value)}
               placeholder="Contoh: 10"
