@@ -12,7 +12,7 @@ Dokumen ini merangkum implementasi kebutuhan **N-02 (Keamanan & backup)** sesuai
   - `POST /batches`, `PATCH /batches/:kode_batch/hasil`, `POST /outflows`, `POST /perlengkapan/masuk`, `POST /kemasan-label/receipts`: `ADMIN`, `OPERATOR`, `PENGURUS` (`PEMBINA` ditolak `403`).
   - `POST /perlengkapan/penyesuaian`, `POST /kemasan-label/adjustments`: `ADMIN`, `PENGURUS`.
   - `POST/PATCH /products*`, `POST/PATCH /perlengkapan/master*`, `POST /kemasan-label/master/*`: `ADMIN`.
-  - `GET /reports/*`: `ADMIN`, `PENGURUS`, `PEMBINA` (`OPERATOR` ditolak `403`).
+  - `GET /reports/*`: `ADMIN`, `PENGURUS`, `PEMBINA` (`OPERATOR` ditolak `403`), termasuk `GET /reports/jejak/:kode`.
 
 ## 2. Backup & Uji Pemulihan (Restore) Database
 
