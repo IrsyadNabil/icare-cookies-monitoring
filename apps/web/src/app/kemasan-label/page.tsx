@@ -100,7 +100,10 @@ export default function KemasanLabelPage() {
 
   // Selama menyimpan, pop up tidak bisa ditutup
   function tutupDrawer() {
-    if (!kunci.current) setDrawer(null);
+    if (kunci.current) return;
+    setDrawer(null);
+    // Pesan error milik form ikut hilang saat form ditutup
+    setToast((lama) => (lama?.type === 'err' ? null : lama));
   }
 
   useEffect(() => {
@@ -216,6 +219,12 @@ export default function KemasanLabelPage() {
     setJumlah('');
     setCatatan('');
     setToast(null);
+    // Form barang baru selalu mulai dari kosong
+    setMasterJenis('kemasan');
+    setMasterNama('');
+    setMasterUkuran('');
+    setMasterJumlah('');
+    setMasterMin('100');
     setDrawer(mode);
   }
 
