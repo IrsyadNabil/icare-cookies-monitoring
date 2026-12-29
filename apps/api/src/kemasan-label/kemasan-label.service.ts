@@ -62,7 +62,7 @@ export class KemasanLabelService {
     }
   }
 
-  async getStockSummary(db: Prisma.TransactionClient = this.prisma) {
+  async getStockSummary(db: Prisma.TransactionClient = this.prisma, denganLog = true) {
     const [kemasanList, labelList, pemakaianList, penyesuaianList, logs] = await Promise.all([
       db.masterKemasan.findMany({
         where: { deleted_at: null },
@@ -79,7 +79,10 @@ export class KemasanLabelService {
       db.penyesuaianStok.findMany({
         where: { jenis_item: { in: ['kemasan', 'label'] }, deleted_at: null },
       }),
-      db.logAktivitas.findMany(),
+      db.logAktivitas.findMany({
+          where: { OR: [{ aksi: { endsWith: 'KEMASAN' } }, { aksi: { endsWith: 'LABEL' } }] },
+          take: denganLog ? undefined : 0, // 0 = tidak perlu log
+}),
     ]);
 
     // Kapan stok satu barang terakhir berubah (null kalau belum pernah)
@@ -198,6 +201,8 @@ export class KemasanLabelService {
             `PENYESUAIAN_STOK_${jenisUpper}`,
             `UBAH_MASTER_${jenisUpper}`,
             `HAPUS_MASTER_${jenisUpper}`,
+            `UBAH_${jenisUpper}`, // nama aksi lama
+            `HAPUS_${jenisUpper}`, // nama aksi lama
             `HAPUS_STOK_MASUK_${jenisUpper}`,
             `HAPUS_PENYESUAIAN_STOK_${jenisUpper}`,
           ],
@@ -227,14 +232,14 @@ export class KemasanLabelService {
       .map((l) => {
         const baru = l.data_baru as { nama?: string; peran?: string; nama_barang?: string; stok_minimum?: number } | null;
         const lama = l.data_lama as { nama?: string; stok_minimum?: number; jumlah?: number; selisih?: number } | null;
-        const labelAksi = l.aksi.startsWith('UBAH_MASTER_')
+        const labelAksi = l.aksi.startsWith('UBAH_')
           ? 'Edit master'
-          : l.aksi.startsWith('HAPUS_MASTER_')
-            ? 'Hapus master'
-            : l.aksi.startsWith('HAPUS_STOK_MASUK_')
-              ? 'Hapus stok masuk'
-              : 'Hapus penyesuaian';
-        const ket = l.aksi.startsWith('UBAH_MASTER_')
+          : l.aksi.startsWith('HAPUS_STOK_MASUK_')
+            ? 'Hapus stok masuk'
+            : l.aksi.startsWith('HAPUS_PENYESUAIAN_')
+              ? 'Hapus penyesuaian'
+              : 'Hapus master';
+        const ket = l.aksi.startsWith('UBAH_')
           ? `Data diperbarui${baru?.stok_minimum !== undefined ? ` (min ${baru.stok_minimum})` : ''}`
           : lama?.jumlah !== undefined
             ? `Catatan masuk ${lama.jumlah} dihapus`
@@ -308,11 +313,9 @@ export class KemasanLabelService {
     });
 
     return batches
-      .filter((b) => {
-        const totalKeluar = b.keluar.reduce((sum, k) => sum + k.jumlah, 0);
-        return b.jumlah_diproduksi - totalKeluar > 0;
-      })
       .map((b) => {
+        const totalKeluar = b.keluar.reduce((sum, k) => sum + k.jumlah, 0);
+        const sisaBatch = b.jumlah_diproduksi - totalKeluar;
         const kemasanTerisi = b.material
           .filter((m) => m.jenis === 'kemasan')
           .reduce((sum, m) => sum + Number(m.jumlah_terpakai), 0);
@@ -322,6 +325,7 @@ export class KemasanLabelService {
         const selisih = labelTerpakai - kemasanTerisi;
 
         return {
+          sisaBatch,
           kode_batch: b.kode_batch,
           tanggal_produksi: b.tanggal_produksi,
           produk: b.produk.nama_produk,
@@ -333,10 +337,16 @@ export class KemasanLabelService {
           selisih,
           status: selisih === 0 ? 'Sesuai' : 'Perlu dicek',
         };
-      });
+      })
+      .filter((row) => row.sisaBatch > 0 || row.selisih !== 0)
+      .map(({ sisaBatch: _sisaBatch, ...row }) => row);
   }
 
-  async createMasterKemasan(role: UserRole, dto: CreateMasterKemasanDto) {
+  async createMasterKemasan(
+    role: UserRole,
+    dto: CreateMasterKemasanDto,
+    userId?: number,
+  ) {
     this.assertRole(role, ['ADMIN']);
     if (!dto.kode_kemasan?.trim() || !dto.nama_ukuran?.trim()) {
       throw new BadRequestException('kode_kemasan dan nama_ukuran wajib diisi.');
@@ -345,17 +355,38 @@ export class KemasanLabelService {
     const semua = await this.prisma.masterKemasan.findMany({ select: { kode_kemasan: true } });
     const kode = this.kodeBaru('KMS', dto.kode_kemasan.trim().toUpperCase(), semua.map((b) => b.kode_kemasan));
 
-    return this.prisma.masterKemasan.create({
-      data: {
-        kode_kemasan: kode,
-        nama_ukuran: dto.nama_ukuran.trim(),
-        satuan: dto.satuan?.trim() || 'pcs',
-        stok_minimum: Math.max(0, Number(dto.stok_minimum) || 0),
-      },
+    return this.prisma.$transaction(async (tx) => {
+      const created = await tx.masterKemasan.create({
+        data: {
+          kode_kemasan: kode,
+          nama_ukuran: dto.nama_ukuran.trim(),
+          satuan: dto.satuan?.trim() || 'pcs',
+          stok_minimum: Math.max(0, Number(dto.stok_minimum) || 0),
+        },
+      });
+      if (userId !== undefined) {
+        await tx.logAktivitas.create({
+          data: {
+            pengguna: userId,
+            aksi: 'TAMBAH_MASTER_KEMASAN',
+            data_baru: {
+              kode: created.kode_kemasan,
+              nama: created.nama_ukuran,
+              satuan: created.satuan,
+              stok_minimum: Number(created.stok_minimum),
+            },
+          },
+        });
+      }
+      return created;
     });
   }
 
-  async createMasterLabel(role: UserRole, dto: CreateMasterLabelDto) {
+  async createMasterLabel(
+    role: UserRole,
+    dto: CreateMasterLabelDto,
+    userId?: number,
+  ) {
     this.assertRole(role, ['ADMIN']);
     if (!dto.kode_label?.trim() || !dto.nama_varian?.trim()) {
       throw new BadRequestException('kode_label dan nama_varian wajib diisi.');
@@ -364,13 +395,30 @@ export class KemasanLabelService {
     const semua = await this.prisma.masterLabel.findMany({ select: { kode_label: true } });
     const kode = this.kodeBaru('LBL', dto.kode_label.trim().toUpperCase(), semua.map((b) => b.kode_label));
 
-    return this.prisma.masterLabel.create({
-      data: {
-        kode_label: kode,
-        nama_varian: dto.nama_varian.trim(),
-        ukuran: dto.ukuran?.trim() || '-',
-        stok_minimum: Math.max(0, Number(dto.stok_minimum) || 0),
-      },
+    return this.prisma.$transaction(async (tx) => {
+      const created = await tx.masterLabel.create({
+        data: {
+          kode_label: kode,
+          nama_varian: dto.nama_varian.trim(),
+          ukuran: dto.ukuran?.trim() || '-',
+          stok_minimum: Math.max(0, Number(dto.stok_minimum) || 0),
+        },
+      });
+      if (userId !== undefined) {
+        await tx.logAktivitas.create({
+          data: {
+            pengguna: userId,
+            aksi: 'TAMBAH_MASTER_LABEL',
+            data_baru: {
+              kode: created.kode_label,
+              nama: created.nama_varian,
+              ukuran: created.ukuran,
+              stok_minimum: Number(created.stok_minimum),
+            },
+          },
+        });
+      }
+      return created;
     });
   }
 
@@ -418,7 +466,7 @@ export class KemasanLabelService {
       await tx.logAktivitas.create({
         data: {
           pengguna: user.id,
-          aksi: `UBAH_${jenis.toUpperCase()}`,
+          aksi: `UBAH_MASTER_${jenis.toUpperCase()}`,
           data_baru: { kode, nama, stok_minimum: minimum },
         },
       });
@@ -441,7 +489,7 @@ export class KemasanLabelService {
       await tx.logAktivitas.create({
         data: {
           pengguna: user.id,
-          aksi: `HAPUS_${jenis.toUpperCase()}`,
+          aksi: `HAPUS_MASTER_${jenis.toUpperCase()}`,
           data_lama: { kode, nama: 'nama_ukuran' in barang ? barang.nama_ukuran : barang.nama_varian },
         },
       });
@@ -499,7 +547,7 @@ export class KemasanLabelService {
 
     return ulangiJikaBentrok(() => this.prisma.$transaction(
       async (tx) => {
-        const summary = await this.getStockSummary(tx);
+        const summary = await this.getStockSummary(tx, false);
         const current = summary.find(
           (item) => item.jenis === dto.jenis && item.kode === dto.kode,
         );
@@ -656,7 +704,7 @@ export class KemasanLabelService {
         const existing = await tx.penyesuaianStok.findFirst({
           where: { id, jenis_item: jenis as JenisMaterial, deleted_at: null },
         });
-        if (!existing) {
+        if (!existing || existing.deleted_at) {
           throw new NotFoundException(`Penyesuaian stok #${id} tidak ditemukan.`);
         }
         const [masuk, pemakaian, penyesuaian] = await Promise.all([

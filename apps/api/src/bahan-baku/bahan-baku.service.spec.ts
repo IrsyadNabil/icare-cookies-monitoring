@@ -37,6 +37,7 @@ describe('BahanBakuService & BahanBakuController (A-01 s.d. A-12)', () => {
       no_lot: 'LOT-24B',
       tgl_sangrai: '2026-11-23',
       catatan: 'Kering optimal',
+      tgl_kedaluwarsa: '2027-06-30',
     });
 
     expect(created.jumlah).toBe(5.5);
@@ -108,6 +109,7 @@ describe('BahanBakuService & BahanBakuController (A-01 s.d. A-12)', () => {
       kode_bahan: 'BHN-04',
       jumlah: 2,
       sumber: 'Pembelian',
+      tgl_kedaluwarsa: '2027-06-30',
     });
     await expect(service.deleteMasuk(created.id)).resolves.toEqual({
       id: created.id,
@@ -126,6 +128,7 @@ describe('BahanBakuService & BahanBakuController (A-01 s.d. A-12)', () => {
       kode_bahan: 'UJI-01',
       jumlah: 5,
       sumber: 'Pembelian',
+      tgl_kedaluwarsa: '2027-06-30',
     });
     await service.createPenyesuaian({
       kode_bahan: 'UJI-01',
@@ -219,13 +222,14 @@ describe('BahanBakuService & BahanBakuController (A-01 s.d. A-12)', () => {
       jumlah: 10,
       tanggal: '2026-12-05',
       sumber: 'Pembelian segar',
+      tgl_kedaluwarsa: '2027-06-30',
     });
     const mixed = await service.getMonitoring({ referenceDate: '2026-12-05' });
     const telurMixed = mixed.items.find((i) => i.kode_bahan === 'BHN-04');
     expect(telurMixed?.sisa).toBe(20);
     expect(telurMixed?.stok_kedaluwarsa).toBe(10);
     expect(telurMixed?.stok_layak_pakai).toBe(10);
-    expect(telurMixed?.status).toBe('Stok menipis');
+    expect(telurMixed?.status).toBe('Aman');
 
     const onlyExpired = await service.getMonitoring({
       referenceDate: '2026-12-05',
@@ -245,8 +249,8 @@ describe('BahanBakuService & BahanBakuController (A-01 s.d. A-12)', () => {
     expect(telurAfter?.sisa).toBe(10);
     expect(telurAfter?.stok_kedaluwarsa).toBe(0);
     expect(telurAfter?.stok_layak_pakai).toBe(10);
-    expect(telurAfter?.status).toBe('Stok menipis');
-    expect(telurAfter?.expiry_status).toBe('tidak_ada');
+    expect(telurAfter?.status).toBe('Aman');
+    expect(telurAfter?.expiry_status).toBe('aman');
   });
 
   it('chronological FEFO preserves new lot expiry (10 Nov) after old lot (30 Nov) is disposed on the same day', async () => {

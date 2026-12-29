@@ -13,6 +13,8 @@ import {
 import {
   calculateDaysRemaining,
   calculateStockBalance,
+  hitungSisaLot,
+  POLA_PEMUSNAHAN,
   getStockStatus,
   validateNonNegativeStock,
 } from '../common/stock-rules';
@@ -63,6 +65,30 @@ export class BahanBakuService {
     return { warningDays, referenceDate };
   }
 
+  // Nama dibandingkan tanpa membedakan huruf besar/kecil dan spasi berlebih
+  private cekNamaDobel(
+    nama: string,
+    daftar: Array<{
+      kode_bahan: string;
+      nama_bahan?: string;
+      deleted_at?: Date | string | null;
+    }>,
+    kodeSendiri?: string,
+  ) {
+    const rapikan = (v: string) => v.trim().replace(/\s+/g, ' ').toLowerCase();
+    const dobel = daftar.find(
+      (m) =>
+        !m.deleted_at &&
+        m.kode_bahan !== kodeSendiri &&
+        rapikan(m.nama_bahan ?? '') === rapikan(nama),
+    );
+    if (dobel) {
+      throw new ConflictException(
+        `Bahan "${dobel.nama_bahan}" sudah ada (${dobel.kode_bahan}).`,
+      );
+    }
+  }
+
   private round2(value: number): number {
     return Math.round(value * 100) / 100;
   }
@@ -87,7 +113,7 @@ export class BahanBakuService {
 
   private buildFefoLots(
     masukList: BahanMasukRecord[],
-    totalConsumedNet: number,
+    sisaLot: Map<number, number>,
     warningDays: number,
     referenceDate: string,
   ): FefoLotAllocation[] {
@@ -99,11 +125,8 @@ export class BahanBakuService {
       return a.id - b.id;
     });
 
-    let remaining = Math.max(0, totalConsumedNet);
     return sorted.map((lot) => {
-      const used = Math.min(lot.jumlah, remaining);
-      remaining = this.round2(remaining - used);
-      const perkiraanSisa = this.round2(lot.jumlah - used);
+      const perkiraanSisa = sisaLot.get(lot.id) ?? lot.jumlah;
       const expInfo = this.getExpiryStatus(
         lot.tgl_kedaluwarsa,
         warningDays,
@@ -232,7 +255,7 @@ export class BahanBakuService {
               tanggal_produksi: batch?.tanggal_produksi ?? '-',
               nama_produk: batch?.nama_produk ?? '-',
               kode_material: p.kode_material,
-              id_bahan_masuk: null,
+              id_bahan_masuk: p.id_bahan_masuk ?? null,
               jumlah_terpakai: p.jumlah_terpakai,
               jumlah_rusak: p.jumlah_rusak,
             };
@@ -610,7 +633,7 @@ export class BahanBakuService {
       .filter((s) => s.kode_item === kode)
       .sort((a, b) => b.tanggal.localeCompare(a.tanggal) || b.id - a.id);
     const userMap = await this.loadUserMap(
-      rawPenyesuaian.map((s) => s.dicatat_oleh),
+      [...riwayatMasuk, ...rawPenyesuaian].map((r) => r.dicatat_oleh),
     );
     const riwayatPenyesuaian = rawPenyesuaian.map((s) => ({
       ...s,
@@ -623,7 +646,10 @@ export class BahanBakuService {
       warningDays,
       summary,
       fefo_lots,
-      riwayat_masuk: riwayatMasuk,
+      riwayat_masuk: riwayatMasuk.map((r) => ({
+        ...r,
+        nama_pencatat: userMap.get(r.dicatat_oleh)?.nama,
+      })),
       riwayat_pemakaian: riwayatPemakaian,
       riwayat_penyesuaian: riwayatPenyesuaian,
     };
@@ -675,6 +701,7 @@ export class BahanBakuService {
       if (this.demo.masterBahan.some((m) => m.kode_bahan === kode)) {
         throw new ConflictException(`Kode bahan ${kode} sudah terdaftar.`);
       }
+      this.cekNamaDobel(nama, this.demo.masterBahan);
       const created = {
         kode_bahan: kode,
         nama_bahan: nama,
@@ -688,8 +715,9 @@ export class BahanBakuService {
 
     // Ambil semua, termasuk yang sudah dihapus, karena kodenya tidak boleh dipakai lagi
     const semua = await this.prisma.masterBahan.findMany({
-      select: { kode_bahan: true, deleted_at: true },
+      select: { kode_bahan: true, nama_bahan: true, deleted_at: true },
     });
+    this.cekNamaDobel(nama, semua);
     const kodeBaru = this.pilihKodeBaru(kode, semua);
 
     const created = await this.prisma.$transaction(async (tx) => {
@@ -746,9 +774,28 @@ export class BahanBakuService {
       if (!target) {
         throw new NotFoundException(`Bahan baku ${kode} tidak ditemukan.`);
       }
+      if (dto.nama_bahan?.trim()) {
+        this.cekNamaDobel(dto.nama_bahan, this.demo.masterBahan, kode);
+      }
+      const nextSatuan = dto.satuan?.trim();
+      if (nextSatuan && nextSatuan !== target.satuan) {
+        const hasTx =
+          this.demo.bahanMasuk.some((r) => r.kode_bahan === kode) ||
+          this.demo.pemakaianMaterial.some(
+            (r) => r.jenis === 'bahan' && r.kode_material === kode,
+          ) ||
+          this.demo.penyesuaianStok.some(
+            (r) => r.jenis_item === 'bahan' && r.kode_item === kode,
+          );
+        if (hasTx) {
+          throw new BadRequestException(
+            'Satuan tidak dapat diubah karena bahan baku sudah memiliki riwayat transaksi.',
+          );
+        }
+      }
       const oldData = { ...target };
       if (dto.nama_bahan?.trim()) target.nama_bahan = dto.nama_bahan.trim();
-      if (dto.satuan?.trim()) target.satuan = dto.satuan.trim();
+      if (nextSatuan) target.satuan = nextSatuan;
       if (dto.stok_minimum !== undefined) {
         target.stok_minimum = this.round2(Number(dto.stok_minimum));
       }
@@ -763,6 +810,34 @@ export class BahanBakuService {
     });
     if (!existing || existing.deleted_at) {
       throw new NotFoundException(`Bahan baku ${kode} tidak ditemukan.`);
+    }
+
+    // Hanya dicek kalau namanya diganti, supaya data lama yang sudah dobel tetap bisa diedit
+    const namaBaru = dto.nama_bahan?.trim();
+    if (namaBaru && namaBaru !== existing.nama_bahan) {
+      const semua = await this.prisma.masterBahan.findMany({
+        where: { deleted_at: null },
+        select: { kode_bahan: true, nama_bahan: true },
+      });
+      this.cekNamaDobel(namaBaru, semua, kode);
+    }
+
+    const nextSatuan = dto.satuan?.trim();
+    if (nextSatuan && nextSatuan !== existing.satuan) {
+      const [masukCount, pemakaianCount, penyesuaianCount] = await Promise.all([
+        this.prisma.bahanMasuk.count({ where: { kode_bahan: kode, deleted_at: null } }),
+        this.prisma.pemakaianMaterialBatch.count({
+          where: { jenis: 'bahan', kode_material: kode, deleted_at: null },
+        }),
+        this.prisma.penyesuaianStok.count({
+          where: { jenis_item: 'bahan', kode_item: kode, deleted_at: null },
+        }),
+      ]);
+      if (masukCount + pemakaianCount + penyesuaianCount > 0) {
+        throw new BadRequestException(
+          'Satuan tidak dapat diubah karena bahan baku sudah memiliki riwayat transaksi.',
+        );
+      }
     }
 
     const updated = await this.prisma.$transaction(async (tx) => {
@@ -961,6 +1036,10 @@ export class BahanBakuService {
       throw new BadRequestException(
         'Sumber bahan (pembelian / hasil penepungan) wajib diisi.',
       );
+    }
+
+    if (!dto.tgl_kedaluwarsa?.trim()) {
+      throw new BadRequestException('Tanggal kedaluwarsa wajib diisi.');
     }
 
     const roundedJumlah = this.round2(jumlah);
@@ -1240,7 +1319,7 @@ export class BahanBakuService {
   async createPenyesuaian(dto: CreatePenyesuaianBahanDto) {
     const kode = dto.kode_bahan?.trim().toUpperCase();
     const selisih = Number(dto.selisih);
-    const alasan = dto.alasan?.trim();
+    let alasan = dto.alasan?.trim();
     const tanggalStr =
       dto.tanggal?.trim() || new Date().toISOString().slice(0, 10);
     const dicatatOleh = dto.dicatat_oleh ?? 3;
@@ -1262,6 +1341,19 @@ export class BahanBakuService {
     const currentItem = monitoring.items.find((i) => i.kode_bahan === kode);
     if (!currentItem) {
       throw new NotFoundException(`Bahan baku ${kode} tidak ditemukan.`);
+    }
+
+    if (dto.buang_kedaluwarsa) {
+      const maksimal = currentItem.stok_kedaluwarsa;
+      if (roundedSelisih >= 0 || -roundedSelisih > maksimal) {
+        throw new BadRequestException(
+          `Jumlah dibuang melebihi stok kedaluwarsa (${maksimal} ${currentItem.satuan}).`,
+        );
+      }
+      // Penanda supaya pengurangan diambil dari lot kedaluwarsa dan masuk laporan
+      if (!POLA_PEMUSNAHAN.test(alasan)) {
+        alasan = `Pemusnahan kedaluwarsa: ${alasan}`;
+      }
     }
 
     const check = validateNonNegativeStock(currentItem.sisa, roundedSelisih);

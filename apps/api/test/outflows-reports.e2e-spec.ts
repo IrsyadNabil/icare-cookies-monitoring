@@ -38,13 +38,13 @@ describe('Hak akses outflows dan reports (e2e)', () => {
     await request(server).get('/reports/jejak/CKJ-261101-01').expect(401);
   });
 
-  it('operator boleh mencatat keluar, tidak boleh laporan, boleh jejak', async () => {
+  it('operator boleh mencatat keluar, tidak boleh laporan maupun jejak', async () => {
     const agent = await login('operator');
     const res = await agent.post('/outflows').send(keluar).expect(201);
     const operator = app.get(DemoStore, { strict: false }).pengguna.find((u) => u.username === 'operator');
     expect(res.body.dicatat_oleh).toBe(operator?.id);
     await agent.get('/reports/stok-expired').expect(403);
-    await agent.get('/reports/jejak/CKJ-261101-01').expect(200);
+    await agent.get('/reports/jejak/CKJ-261101-01').expect(403);
   });
 
   it('pembina boleh laporan, tidak boleh mencatat keluar', async () => {

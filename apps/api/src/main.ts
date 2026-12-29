@@ -17,6 +17,8 @@ async function bootstrap() {
     credentials: true,
   });
   configureSessionAndPassport(app);
+  // Tutup koneksi Redis dan database saat proses dihentikan
+  app.enableShutdownHooks();
   await app.listen(process.env.PORT ?? 3001);
 }
 bootstrap();

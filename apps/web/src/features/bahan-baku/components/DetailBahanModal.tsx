@@ -100,7 +100,7 @@ export function DetailBahanModal({
   const tgl = (t?: string | null) => (t ? formatDateId(t) : null);
 
   const semua: Catatan[] = [
-    ...material.fefo_lots.map((lot): Catatan => {
+    ...[...material.fefo_lots].sort((a, b) => b.id_masuk - a.id_masuk).map((lot): Catatan => {
       const masuk = masukList.find((m) => m.id === lot.id_masuk);
       return {
         key: `m${lot.id_masuk}`,

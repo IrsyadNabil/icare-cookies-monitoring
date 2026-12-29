@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { useKonfirmasi } from '@/components/Konfirmasi';
+import { useSessionQuery } from '@/features/auth';
 import { ShowMoreControl } from '@/components/ShowMoreControl';
 import { StatusBadge } from '@/components/StatusBadge';
 import {
@@ -22,6 +23,9 @@ const field =
   'min-h-[48px] w-full rounded-xl border border-zinc-300 bg-white px-4 text-base text-zinc-900 focus:border-emerald-600 focus:outline-none';
 
 export function ProdukKeluarSection() {
+  const { data: user } = useSessionQuery();
+  // Sama dengan hak akses GET /reports/jejak; penolakan tetap dilakukan API
+  const bolehJejak = Boolean(user) && user?.peran !== 'OPERATOR';
   const [batches, setBatches] = useState<BatchSisaRow[]>([]);
   const [riwayat, setRiwayat] = useState<ProdukKeluarRow[]>([]);
   const [loading, setLoading] = useState(true);
@@ -322,12 +326,14 @@ export function ProdukKeluarSection() {
                   Sisa <strong className="text-zinc-900">{b.sisa} pcs</strong>{' '}
                   (dari {b.jumlah_diproduksi})
                 </span>
-                <Link
-                  className="inline-flex min-h-[44px] items-center font-semibold text-[#155E3E] hover:underline"
-                  href={`/batch/${b.kode_batch}`}
-                >
-                  Telusuri
-                </Link>
+                {bolehJejak && (
+                  <Link
+                    className="inline-flex min-h-[44px] items-center font-semibold text-[#155E3E] hover:underline"
+                    href={`/batch/${b.kode_batch}`}
+                  >
+                    Telusuri
+                  </Link>
+                )}
               </div>
             </li>
           ))}
@@ -346,7 +352,7 @@ export function ProdukKeluarSection() {
                 <th className="px-4 py-4 text-right font-semibold">Sisa</th>
                 <th className="px-4 py-4 font-semibold">Tanggal Kedaluwarsa</th>
                 <th className="px-4 py-4 font-semibold">Status</th>
-                <th className="px-6 py-4 font-semibold">Aksi</th>
+                {bolehJejak && <th className="px-6 py-4 font-semibold">Aksi</th>}
               </tr>
             </thead>
             <tbody className="divide-y divide-zinc-100">
@@ -373,14 +379,16 @@ export function ProdukKeluarSection() {
                   <td className="px-4 py-4">
                     <StatusBadge status={b.status} />
                   </td>
-                  <td className="px-6 py-4">
-                    <Link
-                      className="inline-flex min-h-[44px] items-center text-base font-semibold text-[#155E3E] hover:underline"
-                      href={`/batch/${b.kode_batch}`}
-                    >
-                      Telusuri
-                    </Link>
-                  </td>
+                  {bolehJejak && (
+                    <td className="px-6 py-4">
+                      <Link
+                        className="inline-flex min-h-[44px] items-center text-base font-semibold text-[#155E3E] hover:underline"
+                        href={`/batch/${b.kode_batch}`}
+                      >
+                        Telusuri
+                      </Link>
+                    </td>
+                  )}
                 </tr>
               ))}
             </tbody>

@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import { useKonfirmasi } from '@/components/Konfirmasi';
-import { parseLocaleNumber } from '../rules';
+import { formatDateId, parseLocaleNumber, REFERENCE_DATE } from '../rules';
 import type { MasterBahan } from '../types';
 
 interface MasterBahanModalProps {
@@ -45,6 +45,11 @@ export function MasterBahanModal({ open, masterBahan, onClose, onSaveBaru }: Mas
 
   if (!open) return null;
 
+  // Tanggal hanya dipakai kalau ada jumlah awal
+  const adaStokAwal = jumlah.trim() !== '' && parseLocaleNumber(jumlah) > 0;
+  const sudahKedaluwarsa =
+    adaStokAwal && kedaluwarsa !== '' && kedaluwarsa <= REFERENCE_DATE;
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     const jumlahAwal = jumlah.trim() ? parseLocaleNumber(jumlah) : 0;
@@ -52,6 +57,8 @@ export function MasterBahanModal({ open, masterBahan, onClose, onSaveBaru }: Mas
     if (!nama.trim()) return setError('Nama bahan wajib diisi.');
     if (!(jumlahAwal >= 0)) return setError('Jumlah sekarang harus angka 0 atau lebih.');
     if (!(stokMinimum >= 0)) return setError('Stok minimum harus angka 0 atau lebih.');
+
+    if (jumlahAwal > 0 && !kedaluwarsa) return setError('Tanggal kedaluwarsa wajib diisi.');
 
     // Kode otomatis: BHN-01, BHN-02, ...
     const nomor = masterBahan
@@ -65,7 +72,13 @@ export function MasterBahanModal({ open, masterBahan, onClose, onSaveBaru }: Mas
         ['Nama', nama.trim()],
         ['Jumlah sekarang', `${jumlahAwal.toLocaleString('id-ID')} ${satuan}`],
         ['Stok minimum', `${stokMinimum.toLocaleString('id-ID')} ${satuan}`],
+        ...(jumlahAwal > 0
+          ? [['Kedaluwarsa', formatDateId(kedaluwarsa)] as [string, string]]
+          : []),
       ],
+      catatan: sudahKedaluwarsa
+        ? 'Tanggal ini sudah kedaluwarsa, jadi stoknya tidak bisa dipakai untuk produksi. Cek lagi tanggalnya.'
+        : undefined,
     });
     if (!setuju) return;
 
@@ -129,9 +142,14 @@ export function MasterBahanModal({ open, masterBahan, onClose, onSaveBaru }: Mas
           </label>
           {jumlah.trim() !== '' && (
             <label className={label}>
-              Tanggal kedaluwarsa (boleh kosong)
+              Tanggal kedaluwarsa (wajib)
               <input type="date" value={kedaluwarsa} onChange={(e) => setKedaluwarsa(e.target.value)} className={isian} />
             </label>
+          )}
+          {sudahKedaluwarsa && (
+            <p role="alert" className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+              Tanggal ini sudah kedaluwarsa. Cek lagi sebelum menyimpan.
+            </p>
           )}
           <label className={label}>
             Stok minimum ({satuan})

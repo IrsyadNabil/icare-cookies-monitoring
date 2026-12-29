@@ -2,7 +2,11 @@ import {
   calculateBatchStatus,
   calculateExpiryDate,
   calculateStockBalance,
+  compareLotsFefo,
   getStockStatus,
+  hitungSaldoLangsungLot,
+  hitungSisaLot,
+  roundStock,
   sortBatchesFefo,
   validateNonNegativeStock,
 } from './stock-rules';
@@ -62,11 +66,11 @@ describe('Business Rules (R-01 s.d. R-08) & Contoh Data Verification', () => {
     }
   });
 
-  it('marks empty stock as Habis and includes 10 units above minimum as menipis', () => {
+  it('marks empty stock as Habis and sisa < stok minimum as Stok menipis', () => {
     expect(getStockStatus(0, 20)).toBe('Habis');
     expect(getStockStatus(-1, 20)).toBe('Habis');
-    expect(getStockStatus(30, 20)).toBe('Stok menipis');
-    expect(getStockStatus(31, 20)).toBe('Aman');
+    expect(getStockStatus(19, 20)).toBe('Stok menipis');
+    expect(getStockStatus(20, 20)).toBe('Aman');
   });
 
   it('R-01: Supports positive and negative opname adjustments', () => {
@@ -147,5 +151,58 @@ describe('Business Rules (R-01 s.d. R-08) & Contoh Data Verification', () => {
       'CKJ-261101-01',
       'CKJ-261116-01',
     ]);
+  });
+
+  it('roundStock & hitungSaldoLangsungLot handle decimal quantities safely', () => {
+    expect(roundStock(0.1 + 0.2)).toBe(0.3);
+    expect(roundStock(1.2 + 0.8)).toBe(2);
+    expect(hitungSaldoLangsungLot(2, 1.2 + 0.8)).toBe(0);
+    expect(hitungSaldoLangsungLot(2, 1.1)).toBe(0.9);
+  });
+
+  it('compareLotsFefo sorts deterministically by expiry, entry date, then id', () => {
+    const lots = [
+      { id: 4, tanggal: '2026-12-01', jumlah: 10, tgl_kedaluwarsa: null },
+      { id: 3, tanggal: '2026-12-02', jumlah: 10, tgl_kedaluwarsa: '2027-01-10' },
+      { id: 2, tanggal: '2026-12-01', jumlah: 10, tgl_kedaluwarsa: '2027-01-10' },
+      { id: 1, tanggal: '2026-12-01', jumlah: 10, tgl_kedaluwarsa: '2027-01-10' },
+      { id: 5, tanggal: '2026-12-05', jumlah: 10, tgl_kedaluwarsa: '2026-12-31' },
+    ];
+    expect([...lots].sort(compareLotsFefo).map((l) => l.id)).toEqual([
+      5, 1, 2, 3, 4,
+    ]);
+  });
+
+  it('hitungSisaLot deducts explicit idLot first on same date and applies FEFO for untracked usage', () => {
+    const lots = [
+      { id: 1, tanggal: '2026-12-01', jumlah: 5, tgl_kedaluwarsa: '2027-01-10' },
+      { id: 2, tanggal: '2026-12-01', jumlah: 10, tgl_kedaluwarsa: '2027-02-10' },
+    ];
+    // Pada tanggal sama: pemakaian eksplisit LOT-2 (4 kg) & pemakaian tanpa lot (3 kg)
+    // LOT-2 berkurang 4 kg (sisa 6 kg), FEFO mengurangi LOT-1 sebanyak 3 kg (sisa 2 kg).
+    const sisa = hitungSisaLot(
+      lots,
+      [
+        { tanggal: '2026-12-10', jumlah: 3, idLot: null },
+        { tanggal: '2026-12-10', jumlah: 4, idLot: 2 },
+      ],
+      [],
+    );
+    expect(sisa.get(1)).toBe(2);
+    expect(sisa.get(2)).toBe(6);
+  });
+
+  it('hitungSisaLot skips expired lots for normal usage and targets expired lots for disposal adjustment', () => {
+    const lots = [
+      { id: 1, tanggal: '2026-11-01', jumlah: 10, tgl_kedaluwarsa: '2026-11-15' },
+      { id: 2, tanggal: '2026-11-10', jumlah: 20, tgl_kedaluwarsa: '2027-01-15' },
+    ];
+    const sisa = hitungSisaLot(
+      lots,
+      [{ tanggal: '2026-11-20', jumlah: 5, idLot: null }],
+      [{ tanggal: '2026-11-21', selisih: -4, alasan: 'Pemusnahan bahan kedaluwarsa' }],
+    );
+    expect(sisa.get(1)).toBe(6);
+    expect(sisa.get(2)).toBe(15);
   });
 });

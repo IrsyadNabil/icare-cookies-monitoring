@@ -29,11 +29,13 @@
     "@nestjs/platform-express": "^11.0.1",
     "@nestjs/throttler": "^6.8.0",
     "bcryptjs": "^3.0.3",
+    "connect-redis": "^9.0.0",
     "exceljs": "^4.4.0",
     "express-session": "^1.19.0",
     "passport": "^0.7.0",
     "passport-local": "^1.0.0",
     "pdfmake": "^0.2.20",
+    "redis": "^5.12.5",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.1",
     "zod": "^3.25.76"

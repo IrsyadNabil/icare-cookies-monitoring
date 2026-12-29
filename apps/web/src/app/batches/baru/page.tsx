@@ -3,6 +3,7 @@
 import { apiFetch } from '@/lib/api-client';
 import { FormEvent, useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
+import { createBatchSchema } from '@cookies/shared';
 import { useRouter } from 'next/navigation';
 import { useKonfirmasi } from '@/components/Konfirmasi';
 import { AppShell } from '@/components/AppShell';
@@ -331,6 +332,34 @@ export default function NewBatchPage() {
       return;
     }
 
+    const material = [
+      ...otomatis.baris.map((m) => ({
+        jenis: m.jenis,
+        kode_material: m.kode,
+        jumlah_terpakai: m.jumlah,
+        jumlah_rusak: 0,
+      })),
+      ...materials
+        .filter((m) => m.kode_material.trim() !== '')
+        .map((m) => ({
+          jenis: m.jenis,
+          kode_material: m.kode_material.trim(),
+          jumlah_terpakai: Number(m.jumlah_terpakai || 0),
+          jumlah_rusak: Number(m.jumlah_rusak || 0),
+        })),
+    ].map((m) => ({
+      ...m,
+      id_bahan_masuk:
+        m.jenis === 'bahan' && lot[m.kode_material]
+          ? Number(lot[m.kode_material])
+          : null,
+    }));
+    const cekMaterial = createBatchSchema.shape.material.safeParse(material);
+    if (!cekMaterial.success) {
+      setError(cekMaterial.error.issues[0].message);
+      return;
+    }
+
     const bahanDipakaiAdaExpired = bahanDipakai.some((kode) => {
       const info = stok.find((s) => s.jenis === 'bahan' && s.kode === kode);
       return (info?.stokKedaluwarsa ?? 0) > 0;
@@ -355,7 +384,7 @@ export default function NewBatchPage() {
         ['Jumlah reject', `${rejectNum} pcs`],
         [
           'Baris material',
-          otomatis.baris.length + materials.filter((m) => m.kode_material.trim()).length,
+          material.length,
         ],
         ['Pelaksana', pelaksana.trim()],
       ],
@@ -366,15 +395,6 @@ export default function NewBatchPage() {
     setSubmitting(true);
 
     try {
-      const cleanedMaterial = materials
-        .filter((m) => m.kode_material.trim() !== '')
-        .map((m) => ({
-          jenis: m.jenis,
-          kode_material: m.kode_material.trim(),
-          jumlah_terpakai: Number(m.jumlah_terpakai || 0),
-          jumlah_rusak: Number(m.jumlah_rusak || 0),
-        }));
-
       const created = await createBatch({
         tanggal_produksi: tanggalProduksi,
         kode_produk: kodeProduk,
@@ -382,13 +402,7 @@ export default function NewBatchPage() {
         jumlah_reject: rejectNum,
         pelaksana: pelaksana.trim(),
         catatan: catatan.trim() || null,
-        material: [
-          ...otomatis.baris.map((m) => ({ jenis: m.jenis, kode_material: m.kode, jumlah_terpakai: m.jumlah, jumlah_rusak: 0 })),
-          ...cleanedMaterial,
-        ].map((m) => ({
-          ...m,
-          id_bahan_masuk: m.jenis === 'bahan' && lot[m.kode_material] ? Number(lot[m.kode_material]) : null,
-        })),
+        material,
       });
 
       router.push(`/batches/${encodeURIComponent(created.kode_batch)}`);
@@ -832,8 +846,8 @@ export default function NewBatchPage() {
 
             {punyaTemplate && materials.length === 0 ? null : materials.length === 0 ? (
               <p className="border-t border-dashed border-zinc-200 pt-4 text-base text-zinc-500">
-                Belum ada material ditambahkan. Anda tetap bisa menyimpan batch
-                tanpa rincian material.
+                Belum ada material ditambahkan. Batch wajib memiliki minimal
+                satu bahan baku.
               </p>
             ) : (
               <div className="divide-y divide-zinc-200/80 border-t border-zinc-200/80">
@@ -932,7 +946,7 @@ export default function NewBatchPage() {
                         <input
                           type="number"
                           step="0.01"
-                          min={0}
+                          min={0.01}
                           required
                           value={row.jumlah_terpakai}
                           onChange={(e) =>

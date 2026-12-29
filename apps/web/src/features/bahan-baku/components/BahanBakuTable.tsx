@@ -283,6 +283,13 @@ export function BahanBakuTable({
                   </span>
                   <span aria-hidden="true">·</span>
                   <span>
+                    Terpakai{' '}
+                    <strong className="font-semibold text-[#172B27]">
+                      {formatNumberId(row.total_terpakai)} {row.satuan}
+                    </strong>
+                  </span>
+                  <span aria-hidden="true">·</span>
+                  <span>
                     Rusak{' '}
                     <strong className="font-semibold text-[#172B27]">
                       {formatNumberId(row.total_rusak)} {row.satuan}
@@ -340,6 +347,7 @@ export function BahanBakuTable({
               <tr className="border-b border-[#E1E8E4] bg-[#F5F7F5] text-sm font-bold uppercase tracking-wider text-[#556B65]">
                 <th scope="col" className="py-4 px-4 text-left">Bahan</th>
                 <th scope="col" className="py-4 px-4 text-center">Total Masuk</th>
+                <th scope="col" className="py-4 px-4 text-center">Terpakai</th>
                 <th scope="col" className="py-4 px-4 text-center">Rusak</th>
                 <th scope="col" className="py-4 px-4 text-center">Sisa</th>
                 <th scope="col" className="py-4 px-4 text-center">Status</th>
@@ -349,7 +357,7 @@ export function BahanBakuTable({
             <tbody className="divide-y divide-[#E1E8E4] text-base text-[#172B27]">
               {rowsTampil.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="px-6 py-10 text-center">
+                  <td colSpan={7} className="px-6 py-10 text-center">
                     Tidak ada bahan baku yang cocok.
                   </td>
                 </tr>
@@ -369,6 +377,9 @@ export function BahanBakuTable({
                     </td>
                     <td className="py-5 px-4 text-center tabular-nums whitespace-nowrap">
                       {formatNumberId(row.total_masuk)} {row.satuan}
+                    </td>
+                    <td className="py-5 px-4 text-center tabular-nums whitespace-nowrap text-[#556B65]">
+                      {formatNumberId(row.total_terpakai)} {row.satuan}
                     </td>
                     <td className="py-5 px-4 text-center tabular-nums whitespace-nowrap text-[#556B65]">
                       {formatNumberId(row.total_rusak)} {row.satuan}

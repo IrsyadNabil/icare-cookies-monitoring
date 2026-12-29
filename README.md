@@ -70,12 +70,25 @@ npm run dev:web          # http://localhost:3000, di terminal lain
 |---|---|---|
 | `DATABASE_URL` | API | Wajib, kecuali mode demo |
 | `SESSION_SECRET` | API | Wajib di production |
+| `REDIS_URL` | API | Wajib, kecuali mode demo non-production |
 | `NODE_ENV` | API | Isi `production` saat deploy |
 | `CORS_ORIGIN` | API | Default `http://localhost:3000` |
 | `PORT` | API | Default `3001` |
 | `API_PROXY_TARGET` | Web | Alamat API, wajib saat build production. Set di environment build atau `apps/web/.env.local` |
 | `INITIAL_ADMIN_USERNAME`, `INITIAL_ADMIN_PASSWORD` | Skrip | Hanya untuk membuat ADMIN pertama |
 | `USE_DEMO_DATA` | API | `true` untuk mencoba tanpa database. Ditolak di production, dan tidak semua fitur tersedia |
+
+## Sesi login (Redis)
+
+Sesi disimpan di Redis (`icare:sess:*`) selama 7 hari sejak login, sama dengan umur cookie. Lama sesi ini tetap (tidak ada environment variable).
+
+- Lokal: `docker compose up -d redis`. Cek dengan `docker compose exec redis redis-cli ping`.
+- API gagal start jika `REDIS_URL` kosong atau Redis tidak bisa dihubungi. Jika Redis putus saat berjalan, request yang memakai sesi dijawab 503 sampai tersambung lagi.
+- Hanya mode demo di luar production, tanpa `REDIS_URL`, yang menyimpan sesi di memori.
+- Development memakai HTTP dengan cookie tanpa `secure`. Production (`NODE_ENV=production`) wajib HTTPS, dan reverse proxy harus mengirim `X-Forwarded-Proto`.
+- Production: Redis jangan terbuka ke publik, pakai password, dan `SESSION_SECRET` yang sama di semua instance.
+- Uji manual: login, restart API, lalu buka `GET /auth/me` (tetap 200). Setelah logout harus 401.
+- Test dengan Redis asli: `REDIS_URL=redis://localhost:6379 npm run test:e2e -w api`.
 
 ## Akun
 
@@ -89,7 +102,7 @@ Kalau sudah ada ADMIN aktif, tidak ada yang diubah. Akun lain dibuat lewat menu 
 
 ## Deployment awal
 
-1. Set `NODE_ENV=production`, `DATABASE_URL`, `SESSION_SECRET`, `CORS_ORIGIN`, dan `API_PROXY_TARGET`.
+1. Set `NODE_ENV=production`, `DATABASE_URL`, `REDIS_URL`, `SESSION_SECRET`, `CORS_ORIGIN`, dan `API_PROXY_TARGET`.
 2. `npm ci`
 3. `npm run db:generate`
 4. `npx prisma migrate deploy`

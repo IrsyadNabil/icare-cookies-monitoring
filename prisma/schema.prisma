@@ -213,3 +213,5 @@ model LogAktivitas {
   data_baru Json?
 }
 
+
+

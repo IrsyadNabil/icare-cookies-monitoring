@@ -56,7 +56,7 @@ export class KemasanLabelController {
     @Body() dto: CreateMasterKemasanDto,
     @CurrentUser() user: AuthUser,
   ) {
-    return this.service.createMasterKemasan(user.peran, dto);
+    return this.service.createMasterKemasan(user.peran, dto, user.id);
   }
 
   @Post('master/label')
@@ -65,7 +65,7 @@ export class KemasanLabelController {
     @Body() dto: CreateMasterLabelDto,
     @CurrentUser() user: AuthUser,
   ) {
-    return this.service.createMasterLabel(user.peran, dto);
+    return this.service.createMasterLabel(user.peran, dto, user.id);
   }
 
   @Patch('master/:jenis/:kode')

@@ -197,4 +197,35 @@ describe('KemasanLabelService deletions', () => {
       }),
     );
   });
+
+  it('ignores soft-deleted rows when checking a receipt deletion', async () => {
+    tx.kemasanMasuk.findUnique.mockResolvedValue({ id: 5, kode_kemasan: 'KMS-01', jumlah: 10 });
+    tx.kemasanMasuk.aggregate.mockResolvedValue({ _sum: { jumlah: 100 } });
+
+    await service.deleteReceipt('ADMIN', 'kemasan', 5, user).catch(() => {});
+
+    expect(tx.kemasanMasuk.aggregate).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { kode_kemasan: 'KMS-01', deleted_at: null } }),
+    );
+  });
+
+  it('refuses to delete a receipt twice', async () => {
+    tx.kemasanMasuk.findUnique.mockResolvedValue({ id: 5, deleted_at: new Date() });
+
+    await expect(service.deleteReceipt('ADMIN', 'kemasan', 5, user)).rejects.toThrow(
+      'tidak ditemukan',
+    );
+  });
+
+  it('logs a master deletion with the name the history looks for', async () => {
+    tx.masterKemasan.findUnique.mockResolvedValue({ kode_kemasan: 'KMS-01', nama_ukuran: 'Pouch' });
+
+    await service.deleteMaster('kemasan', 'KMS-01', user);
+
+    expect(tx.logAktivitas.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ aksi: 'HAPUS_MASTER_KEMASAN' }),
+      }),
+    );
+  });
 });

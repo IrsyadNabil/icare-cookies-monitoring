@@ -4,7 +4,7 @@ Dokumen ini merangkum implementasi kebutuhan **N-02 (Keamanan & backup)** sesuai
 
 ## 1. Keamanan Autentikasi & Hak Akses Server
 - **Kata sandi**: disimpan dalam bentuk hash `bcrypt` (12 salt rounds) di kolom `Pengguna.password_hash`.
-- **Sesi**: Passport Local + `express-session` dengan cookie `icare.sid` bertipe `httpOnly`, `sameSite: 'lax'`, dan `secure: true` di production.
+- **Sesi**: Passport Local + `express-session` dengan cookie `icare.sid` bertipe `httpOnly`, `sameSite: 'lax'`, dan `secure: true` di production. Sesi disimpan di Redis, berlaku 7 hari sejak login.
 - **Pembatasan percobaan login**: `LoginThrottlerGuard` membatasi maksimal 10 percobaan login per menit per IP pada `POST /auth/login`.
 - **Pemeriksaan peran di server**: seluruh controller bisnis dilindungi `AuthenticatedGuard` + `RolesGuard`:
   - `GET /dashboard`, `GET /dashboard/notifications`: semua peran yang login.
@@ -12,7 +12,7 @@ Dokumen ini merangkum implementasi kebutuhan **N-02 (Keamanan & backup)** sesuai
   - `POST /batches`, `PATCH /batches/:kode_batch/hasil`, `POST /outflows`, `POST /perlengkapan/masuk`, `POST /kemasan-label/receipts`: `ADMIN`, `OPERATOR`, `PENGURUS` (`PEMBINA` ditolak `403`).
   - `POST /perlengkapan/penyesuaian`, `POST /kemasan-label/adjustments`: `ADMIN`, `PENGURUS`.
   - `POST/PATCH /products*`, `POST/PATCH /perlengkapan/master*`, `POST /kemasan-label/master/*`: `ADMIN`.
-  - `GET /reports/*`: `ADMIN`, `PENGURUS`, `PEMBINA` (`OPERATOR` ditolak `403`).
+  - `GET /reports/*`: `ADMIN`, `PENGURUS`, `PEMBINA` (`OPERATOR` ditolak `403`), termasuk `GET /reports/jejak/:kode`.
 
 ## 2. Backup & Uji Pemulihan (Restore) Database
 

@@ -14,22 +14,30 @@ export interface BatchSortable {
 }
 
 /**
+ * Round stock quantities to 2 decimal places safely to prevent floating-point drift.
+ */
+export function roundStock(value: number): number {
+  if (!Number.isFinite(value)) return 0;
+  return Math.round((value + Math.sign(value) * 1e-9) * 100) / 100;
+}
+
+/**
  * R-01: Sisa = total masuk - terpakai - rusak + penyesuaian
  * Rounded to 2 decimals to prevent floating-point drift on decimal kg/meter quantities.
  */
 export function calculateStockBalance(input: StockBalanceInput): number {
   const adjustment = input.totalPenyesuaian ?? 0;
-  const raw =
-    input.totalMasuk - input.totalTerpakai - input.totalRusak + adjustment;
-  return Math.round(raw * 100) / 100;
+  return roundStock(
+    input.totalMasuk - input.totalTerpakai - input.totalRusak + adjustment,
+  );
 }
 
 /**
- * Stok kosong berstatus "Habis"; stok sampai 10 unit di atas minimum menipis.
+ * Stok kosong berstatus "Habis"; sisa < stok minimum berstatus "Stok menipis".
  */
 export function getStockStatus(sisa: number, stokMinimum: number): StockStatus {
   if (sisa <= 0) return 'Habis';
-  return sisa <= stokMinimum + 10 ? 'Stok menipis' : 'Aman';
+  return sisa < stokMinimum ? 'Stok menipis' : 'Aman';
 }
 
 /**
@@ -39,7 +47,7 @@ export function validateNonNegativeStock(
   currentBalance: number,
   delta: number,
 ): { valid: boolean; nextBalance: number; message?: string } {
-  const nextBalance = Math.round((currentBalance + delta) * 100) / 100;
+  const nextBalance = roundStock(currentBalance + delta);
   if (nextBalance < 0) {
     return {
       valid: false,
@@ -123,4 +131,104 @@ export function sortBatchesFefo<T extends BatchSortable>(batches: T[]): T[] {
     if (timeA !== timeB) return timeA - timeB;
     return a.kode_batch.localeCompare(b.kode_batch);
   });
+}
+
+export const POLA_PEMUSNAHAN = /kedaluwarsa|expired|musnah/i;
+
+export interface LotStok {
+  id: number;
+  tanggal: string;
+  jumlah: number;
+  tgl_kedaluwarsa?: string | null;
+}
+
+/**
+ * Deterministic FEFO comparator:
+ * 1) Earliest tgl_kedaluwarsa first (null last)
+ * 2) Earliest entry date (tanggal) first
+ * 3) Lowest lot id first
+ */
+export function compareLotsFefo(a: LotStok, b: LotStok): number {
+  const expCompare = (a.tgl_kedaluwarsa ?? '9999-12-31').localeCompare(
+    b.tgl_kedaluwarsa ?? '9999-12-31',
+  );
+  if (expCompare !== 0) return expCompare;
+  const dateCompare = a.tanggal.localeCompare(b.tanggal);
+  if (dateCompare !== 0) return dateCompare;
+  return a.id - b.id;
+}
+
+/**
+ * Saldo langsung satu lot berdasarkan transaksi yang secara eksplisit mereferensikan id lot tersebut.
+ */
+export function hitungSaldoLangsungLot(
+  jumlahMasuk: number,
+  totalKeluarLot: number,
+): number {
+  return roundStock(jumlahMasuk - totalKeluarLot);
+}
+
+/**
+ * Perkiraan sisa tiap lot. Pengurangan diproses urut tanggal dengan urutan deterministik:
+ * transaksi dengan idLot eksplisit diproses terlebih dahulu pada tanggal yang sama,
+ * lalu pemakaian tanpa lot dan penyesuaian secara FEFO.
+ */
+export function hitungSisaLot(
+  lots: LotStok[],
+  pemakaian: Array<{ tanggal: string; jumlah: number; idLot?: number | null }>,
+  penyesuaian: Array<{ tanggal: string; selisih: number; alasan: string }>,
+): Map<number, number> {
+  const urut = [...lots].sort(compareLotsFefo);
+  const sisa = new Map(urut.map((l) => [l.id, roundStock(l.jumlah)]));
+  const riwayat: Array<{ id: number; jumlah: number }> = [];
+  const kejadian = [
+    ...pemakaian.map((p) => ({ ...p, buang: false })),
+    ...penyesuaian.map((s) => ({
+      tanggal: s.tanggal,
+      jumlah: -s.selisih,
+      idLot: null as number | null,
+      buang: s.selisih < 0 && POLA_PEMUSNAHAN.test(s.alasan),
+    })),
+  ].sort((a, b) => {
+    const dateCompare = a.tanggal.localeCompare(b.tanggal);
+    if (dateCompare !== 0) return dateCompare;
+    const explicitA = a.idLot != null ? 0 : 1;
+    const explicitB = b.idLot != null ? 0 : 1;
+    if (explicitA !== explicitB) return explicitA - explicitB;
+    const buangA = a.buang ? 1 : 0;
+    const buangB = b.buang ? 1 : 0;
+    return buangA - buangB;
+  });
+
+  for (const k of kejadian) {
+    // Selisih positif: kembalikan ke lot yang terakhir dikurangi
+    let tambah = roundStock(-k.jumlah);
+    while (tambah > 0 && riwayat.length > 0) {
+      const akhir = riwayat[riwayat.length - 1];
+      const n = Math.min(akhir.jumlah, tambah);
+      sisa.set(akhir.id, roundStock(sisa.get(akhir.id)! + n));
+      akhir.jumlah = roundStock(akhir.jumlah - n);
+      tambah = roundStock(tambah - n);
+      if (akhir.jumlah <= 0) riwayat.pop();
+    }
+
+    const peringkat = (l: LotStok) => {
+      if (l.id === k.idLot) return 0;
+      const expired = !!l.tgl_kedaluwarsa && l.tgl_kedaluwarsa <= k.tanggal;
+      const sudahMasuk = l.tanggal <= k.tanggal;
+      if (sudahMasuk && expired === k.buang) return 1;
+      return expired === k.buang ? 2 : 3;
+    };
+    let butuh = Math.max(0, roundStock(k.jumlah));
+    for (const l of [...urut].sort(
+      (a, b) => peringkat(a) - peringkat(b) || compareLotsFefo(a, b),
+    )) {
+      const n = Math.min(sisa.get(l.id)!, butuh);
+      if (n <= 0) continue;
+      sisa.set(l.id, roundStock(sisa.get(l.id)! - n));
+      butuh = roundStock(butuh - n);
+      riwayat.push({ id: l.id, jumlah: n });
+    }
+  }
+  return sisa;
 }

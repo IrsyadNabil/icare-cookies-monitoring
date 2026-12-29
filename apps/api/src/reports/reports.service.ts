@@ -87,10 +87,10 @@ export class ReportsService {
       rows.map((r) => ({ jenis, kode: key(r as never), tanggal: day(r.tanggal), jumlah: n(r.jumlah) }));
     return {
       items: [
-        ...mb.map((m) => item('bahan', m.kode_bahan, m.nama_bahan, m.satuan, m.stok_minimum)),
-        ...mk.map((m) => item('kemasan', m.kode_kemasan, m.nama_ukuran, m.satuan, m.stok_minimum)),
-        ...ml.map((m) => item('label', m.kode_label, m.nama_varian, 'pcs', m.stok_minimum)),
-        ...mp.map((m) => item('perlengkapan', m.kode_perlengkapan, m.nama_perlengkapan, m.satuan, m.stok_minimum)),
+        ...mb.map((m) => item('bahan', m.kode_bahan, m.deleted_at ? `${m.nama_bahan} (Dihapus)` : m.nama_bahan, m.satuan, m.stok_minimum)),
+        ...mk.map((m) => item('kemasan', m.kode_kemasan, m.deleted_at ? `${m.nama_ukuran} (Dihapus)` : m.nama_ukuran, m.satuan, m.stok_minimum)),
+        ...ml.map((m) => item('label', m.kode_label, m.deleted_at ? `${m.nama_varian} (Dihapus)` : m.nama_varian, 'pcs', m.stok_minimum)),
+        ...mp.map((m) => item('perlengkapan', m.kode_perlengkapan, m.deleted_at ? `${m.nama_perlengkapan} (Dihapus)` : m.nama_perlengkapan, m.satuan, m.stok_minimum)),
       ],
       masuk: [
         ...masuk('bahan', ib, (r: { kode_bahan: string }) => r.kode_bahan),
