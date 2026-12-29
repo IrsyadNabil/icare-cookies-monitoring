@@ -328,4 +328,87 @@ describe('BahanBakuService & BahanBakuController (A-01 s.d. A-12)', () => {
     expect(oldLot?.perkiraan_sisa).toBe(0);
     expect(newLot?.perkiraan_sisa).toBe(10);
   });
+
+  it('positive recount after disposing all expired stock stays usable and never revives expired lot', async () => {
+    // 1. Buang seluruh lot kedaluwarsa BHN-04 (sisa 10 kg, exp 2026-11-30) pada 2026-12-29
+    await service.createPenyesuaian({
+      kode_bahan: 'BHN-04',
+      tanggal: '2026-12-29',
+      selisih: -10,
+      alasan: 'Pemusnahan bahan kedaluwarsa (tanggal kedaluwarsa 30 Nov 2026)',
+    });
+
+    // 2. Hitung ulang stok dari 0 menjadi 2 kg
+    await service.createPenyesuaian({
+      kode_bahan: 'BHN-04',
+      tanggal: '2026-12-29',
+      selisih: 2,
+      alasan: 'Hitung ulang fisik',
+    });
+
+    const mon = await service.getMonitoring({ referenceDate: '2026-12-29' });
+    const telur = mon.items.find((i) => i.kode_bahan === 'BHN-04');
+    expect(telur?.sisa).toBe(2);
+    expect(telur?.stok_kedaluwarsa).toBe(0);
+    expect(telur?.stok_layak_pakai).toBe(2);
+    expect(telur?.jumlah_lot_kedaluwarsa).toBe(0);
+    expect(telur?.expired_expiries).toEqual([]);
+    expect(telur?.expiry_status).toBe('tidak_ada');
+    expect(telur?.status).toBe('Stok menipis');
+
+    const detail = await service.getDetail('BHN-04', {
+      referenceDate: '2026-12-29',
+    });
+    const oldLot = detail.fefo_lots.find(
+      (l) => l.tgl_kedaluwarsa === '2026-11-30',
+    );
+    expect(oldLot?.perkiraan_sisa).toBe(0);
+
+    // 3. Hitung ulang turun 1 kg (koreksi susut) -> menyerap dari unallocatedUsable
+    await service.createPenyesuaian({
+      kode_bahan: 'BHN-04',
+      tanggal: '2026-12-29',
+      selisih: -1,
+      alasan: 'Koreksi susut',
+    });
+
+    // 4. Tambah lot baru 10 kg layak pakai -> tetap utuh 10 kg
+    await service.createMasuk({
+      kode_bahan: 'BHN-04',
+      tanggal: '2026-12-29',
+      jumlah: 10,
+      sumber: 'Pembelian segar',
+      tgl_kedaluwarsa: '2027-06-30',
+    });
+
+    const after = await service.getMonitoring({ referenceDate: '2026-12-29' });
+    const telurAfter = after.items.find((i) => i.kode_bahan === 'BHN-04');
+    expect(telurAfter?.sisa).toBe(11);
+    expect(telurAfter?.stok_layak_pakai).toBe(11);
+    expect(telurAfter?.stok_kedaluwarsa).toBe(0);
+
+    const detailAfter = await service.getDetail('BHN-04', {
+      referenceDate: '2026-12-29',
+    });
+    const newLot = detailAfter.fefo_lots.find(
+      (l) => l.tgl_kedaluwarsa === '2027-06-30',
+    );
+    expect(newLot?.perkiraan_sisa).toBe(10);
+  });
+
+  it('positive recount while expired lot is still present does not inflate expired stock', async () => {
+    // Lot lama BHN-04 (10 kg, exp 2026-11-30) belum dibuang, lalu hitung ulang +2
+    await service.createPenyesuaian({
+      kode_bahan: 'BHN-04',
+      tanggal: '2026-12-29',
+      selisih: 2,
+      alasan: 'Hitung ulang fisik',
+    });
+
+    const mon = await service.getMonitoring({ referenceDate: '2026-12-29' });
+    const telur = mon.items.find((i) => i.kode_bahan === 'BHN-04');
+    expect(telur?.sisa).toBe(12);
+    expect(telur?.stok_kedaluwarsa).toBe(10);
+    expect(telur?.stok_layak_pakai).toBe(2);
+  });
 });

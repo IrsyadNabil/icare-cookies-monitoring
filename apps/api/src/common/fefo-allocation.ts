@@ -212,6 +212,12 @@ interface ActiveLot {
   sisa: number;
 }
 
+function isLotExpiredOn(lot: ActiveLot, onDate: string): boolean {
+  return Boolean(
+    lot.input.tgl_kedaluwarsa && lot.input.tgl_kedaluwarsa <= onDate,
+  );
+}
+
 function compareLotsFefo(a: ActiveLot, b: ActiveLot): number {
   const expA = a.input.tgl_kedaluwarsa ?? '9999-12-31';
   const expB = b.input.tgl_kedaluwarsa ?? '9999-12-31';
@@ -299,6 +305,7 @@ export function allocateFefoLots(params: {
 
   const activeLots: ActiveLot[] = [];
   let pendingDebt = 0;
+  let unallocatedUsable = 0;
 
   for (const event of events) {
     if (event.type === 'masuk') {
@@ -345,14 +352,15 @@ export function allocateFefoLots(params: {
         qty = deductFromLots(validLots, qty);
       }
 
+      if (qty > 0 && unallocatedUsable > 0) {
+        const take = Math.min(unallocatedUsable, qty);
+        unallocatedUsable = round2(unallocatedUsable - take);
+        qty = round2(qty - take);
+      }
+
       if (qty > 0) {
         const expiredLots = activeLots
-          .filter(
-            (l) =>
-              l.sisa > 0 &&
-              l.input.tgl_kedaluwarsa &&
-              l.input.tgl_kedaluwarsa <= event.tanggal,
-          )
+          .filter((l) => l.sisa > 0 && isLotExpiredOn(l, event.tanggal))
           .sort(compareLotsFefo);
         qty = deductFromLots(expiredLots, qty);
       }
@@ -371,11 +379,23 @@ export function allocateFefoLots(params: {
         add = round2(add - paid);
         pendingDebt = round2(pendingDebt - paid);
       }
-      if (add > 0 && activeLots.length > 0) {
-        const lastActive =
-          [...activeLots].reverse().find((l) => l.sisa > 0) ??
-          activeLots[activeLots.length - 1];
-        lastActive.sisa = round2(lastActive.sisa + add);
+      if (add > 0) {
+        const targetLot =
+          [...activeLots]
+            .reverse()
+            .find((l) => l.sisa > 0 && !isLotExpiredOn(l, event.tanggal)) ??
+          [...activeLots]
+            .reverse()
+            .find(
+              (l) =>
+                !isLotExpiredOn(l, event.tanggal) &&
+                !isLotExpiredOn(l, referenceDate),
+            );
+        if (targetLot) {
+          targetLot.sisa = round2(targetLot.sisa + add);
+        } else {
+          unallocatedUsable = round2(unallocatedUsable + add);
+        }
       }
       continue;
     }
@@ -386,21 +406,40 @@ export function allocateFefoLots(params: {
 
       if (isExpiryDisposal) {
         const expiredLots = activeLots
-          .filter(
-            (l) =>
-              l.sisa > 0 &&
-              l.input.tgl_kedaluwarsa &&
-              l.input.tgl_kedaluwarsa <= event.tanggal,
-          )
+          .filter((l) => l.sisa > 0 && isLotExpiredOn(l, event.tanggal))
           .sort(compareLotsFefo);
         qty = deductFromLots(expiredLots, qty);
-      }
 
-      if (qty > 0) {
-        const remainingLots = activeLots
-          .filter((l) => l.sisa > 0)
+        if (qty > 0) {
+          const remainingLots = activeLots
+            .filter((l) => l.sisa > 0)
+            .sort(compareLotsFefo);
+          qty = deductFromLots(remainingLots, qty);
+        }
+
+        if (qty > 0 && unallocatedUsable > 0) {
+          const take = Math.min(unallocatedUsable, qty);
+          unallocatedUsable = round2(unallocatedUsable - take);
+          qty = round2(qty - take);
+        }
+      } else {
+        const validLots = activeLots
+          .filter((l) => l.sisa > 0 && !isLotExpiredOn(l, event.tanggal))
           .sort(compareLotsFefo);
-        qty = deductFromLots(remainingLots, qty);
+        qty = deductFromLots(validLots, qty);
+
+        if (qty > 0 && unallocatedUsable > 0) {
+          const take = Math.min(unallocatedUsable, qty);
+          unallocatedUsable = round2(unallocatedUsable - take);
+          qty = round2(qty - take);
+        }
+
+        if (qty > 0) {
+          const remainingLots = activeLots
+            .filter((l) => l.sisa > 0)
+            .sort(compareLotsFefo);
+          qty = deductFromLots(remainingLots, qty);
+        }
       }
 
       if (qty > 0) {
