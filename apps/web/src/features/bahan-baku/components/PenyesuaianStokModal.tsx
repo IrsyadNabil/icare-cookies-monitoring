@@ -101,8 +101,8 @@ export function PenyesuaianStokModal({
       return;
     }
 
-    if (!alasan.trim()) {
-      setError('Alasan penyesuaian wajib diisi (aturan A-05 & R-10).');
+    if (alasan.trim().length < 3) {
+      setError('Alasan penyesuaian wajib diisi (minimal 3 karakter).');
       return;
     }
 
