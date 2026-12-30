@@ -39,7 +39,7 @@ interface Catatan {
   info: [label: string, isi: string | null | undefined][];
 }
 
-const SATUAN = ['kg', 'g', 'butir', 'pcs', 'ml', 'liter', 'sdt'];
+const SATUAN = ['kg', 'g', 'gram', 'ons', 'butir', 'pcs', 'bungkus', 'sachet', 'ml', 'liter', 'sdt', 'sdm'];
 
 const GAYA = {
   masuk: 'bg-emerald-50 text-[#155E3E]',

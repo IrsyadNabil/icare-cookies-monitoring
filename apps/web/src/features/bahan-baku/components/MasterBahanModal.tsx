@@ -13,7 +13,7 @@ interface MasterBahanModalProps {
   onSaveBaru: (item: MasterBahan, jumlahAwal: number, kedaluwarsa: string) => Promise<string | null>;
 }
 
-const SATUAN = ['kg', 'g', 'butir', 'pcs', 'ml', 'liter', 'sdt'];
+const SATUAN = ['kg', 'g', 'gram', 'ons', 'butir', 'pcs', 'bungkus', 'sachet', 'ml', 'liter', 'sdt', 'sdm'];
 
 export function MasterBahanModal({ open, masterBahan, onClose, onSaveBaru }: MasterBahanModalProps) {
   const [nama, setNama] = useState('');
