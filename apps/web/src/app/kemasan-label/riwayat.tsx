@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { gramDariNama, namaTanpaBerat } from '@cookies/shared';
 import { X } from 'lucide-react';
 import { StatusBadge } from '@/components/StatusBadge';
 import { formatNumberId } from '@/features/bahan-baku/rules';
@@ -52,7 +53,11 @@ export default function Riwayat({
 }: Props) {
   const bolehKelola = role === 'ADMIN';
   const [edit, setEdit] = useState(false);
-  const [nama, setNama] = useState(item.nama);
+  const kemasan = item.jenis === 'kemasan';
+  const namaAwal = kemasan ? namaTanpaBerat(item.nama) : item.nama;
+  const beratAwal = String(gramDariNama(item.nama) ?? '');
+  const [nama, setNama] = useState(namaAwal);
+  const [berat, setBerat] = useState(beratAwal);
   const [ukuran, setUkuran] = useState(item.ukuran ?? '');
   const [minimum, setMinimum] = useState(String(item.stok_minimum));
   const [tahapHapus, setTahapHapus] = useState<0 | 1>(0);
@@ -166,7 +171,8 @@ export default function Riwayat({
   function batalEdit() {
     setEdit(false);
     setTahapHapus(0);
-    setNama(item.nama);
+    setNama(namaAwal);
+    setBerat(beratAwal);
     setUkuran(item.ukuran ?? '');
     setMinimum(String(item.stok_minimum));
     setPesanGagal('');
@@ -222,13 +228,29 @@ export default function Riwayat({
                   setPesanGagal('Nama dan stok minimum wajib diisi.');
                   return;
                 }
-                kirim('PATCH', { nama, ukuran, stok_minimum: Number(minimum) }, 'Data barang sudah diubah.');
+                if (kemasan && !(Number(berat) > 0)) {
+                  setPesanGagal('Berat kemasan (gram) wajib diisi.');
+                  return;
+                }
+                const namaSimpan = kemasan ? `${namaTanpaBerat(nama)} ${Number(berat)} g`.trim() : nama;
+                kirim('PATCH', { nama: namaSimpan, ukuran, stok_minimum: Number(minimum) }, 'Data barang sudah diubah.');
               }}
             >
               <label className="block text-sm font-semibold text-zinc-900">
                 Nama barang
                 <input className={isian} value={nama} onChange={(e) => setNama(e.target.value)} />
               </label>
+              {kemasan && (
+                <label className="block text-sm font-semibold text-zinc-900">
+                  Berat (gram)
+                  <input
+                    className={isian}
+                    inputMode="numeric"
+                    value={berat}
+                    onChange={(e) => /^\d*$/.test(e.target.value) && setBerat(e.target.value)}
+                  />
+                </label>
+              )}
               {item.jenis === 'label' && (
                 <label className="block text-sm font-semibold text-zinc-900">
                   Ukuran

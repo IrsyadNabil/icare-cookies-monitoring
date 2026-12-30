@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { CreateBatchInput, createBatchSchema } from '@cookies/shared';
+import { pcsPerKemasan } from '@cookies/shared';
 import { z } from 'zod';
 import {
   allocateFefoLots,
@@ -283,6 +284,13 @@ export class BatchesService {
         await this.cekStokMaterial(tx, input.material ?? []);
         await this.cekLotBahan(tx, input.material ?? []);
 
+        const isi = await this.hitungIsiKemasan(tx, input.material ?? [], true);
+        if (isi > input.jumlah_diproduksi) {
+          throw new BadRequestException(
+            `Isi kemasan ${isi} pcs melebihi cookies yang bagus (${input.jumlah_diproduksi} pcs).`,
+          );
+        }
+
         return tx.batchProduksi.create({
           data: {
             kode_batch: kodeBatch,
@@ -372,6 +380,27 @@ export class BatchesService {
             throw new BadRequestException(
               'Jumlah reject tidak boleh melebihi jumlah diproduksi.',
             );
+          }
+
+          // Data lama (isi sudah melebihi hasil) tidak ikut diblokir
+          if (nextJumlahDiproduksi < existing.jumlah_diproduksi) {
+            const terpasang = await tx.pemakaianMaterialBatch.findMany({
+              where: { kode_batch: kodeBatch, jenis: 'kemasan', deleted_at: null },
+            });
+            const isi = await this.hitungIsiKemasan(
+              tx,
+              terpasang.map((m) => ({
+                jenis: m.jenis,
+                kode_material: m.kode_material,
+                jumlah_terpakai: Number(m.jumlah_terpakai),
+              })),
+              false,
+            );
+            if (isi <= existing.jumlah_diproduksi && isi > nextJumlahDiproduksi) {
+              throw new BadRequestException(
+                `Sudah ${isi} pcs yang masuk kemasan, jumlah produk jadi tidak boleh di bawah itu.`,
+              );
+            }
           }
 
           const sisaStok = nextJumlahDiproduksi - totalKeluar;
@@ -464,6 +493,28 @@ export class BatchesService {
           ];
           await this.cekStokMaterial(tx, materialItem);
           await this.cekLotBahan(tx, materialItem);
+          if (input.jenis === 'kemasan') {
+            const terpasang = await tx.pemakaianMaterialBatch.findMany({
+              where: { kode_batch: kodeBatch, jenis: 'kemasan', deleted_at: null },
+            });
+            const isi = await this.hitungIsiKemasan(
+              tx,
+              [
+                ...terpasang.map((m) => ({
+                  jenis: m.jenis,
+                  kode_material: m.kode_material,
+                  jumlah_terpakai: Number(m.jumlah_terpakai),
+                })),
+                ...materialItem,
+              ],
+              true,
+            );
+            if (isi > batch.jumlah_diproduksi) {
+              throw new BadRequestException(
+                `Isi kemasan ${isi} pcs melebihi cookies yang bagus (${batch.jumlah_diproduksi} pcs).`,
+              );
+            }
+          }
 
           const created = await tx.pemakaianMaterialBatch.create({
             data: {
@@ -517,6 +568,30 @@ export class BatchesService {
     return new Intl.DateTimeFormat('en-CA', {
       timeZone: 'Asia/Jakarta',
     }).format(new Date());
+  }
+
+  // Total pcs cookies yang masuk ke kemasan (berat dibaca dari nama kemasan)
+  private async hitungIsiKemasan(
+    tx: Prisma.TransactionClient,
+    material: { jenis: string; kode_material: string; jumlah_terpakai: number }[],
+    wajibAdaBerat: boolean,
+  ) {
+    let total = 0;
+    for (const m of material) {
+      if (m.jenis !== 'kemasan') continue;
+      const kemasan = await tx.masterKemasan.findUnique({
+        where: { kode_kemasan: m.kode_material },
+      });
+      const isi = kemasan ? pcsPerKemasan(kemasan.nama_ukuran) : null;
+      if (isi === null) {
+        if (!wajibAdaBerat) continue;
+        throw new BadRequestException(
+          `Berat kemasan ${m.kode_material} belum diisi. Lengkapi di menu Kemasan & Label.`,
+        );
+      }
+      total += isi * m.jumlah_terpakai;
+    }
+    return total;
   }
 
   // D-09: lot yang dipilih harus milik bahan yang dipakai dan belum kedaluwarsa

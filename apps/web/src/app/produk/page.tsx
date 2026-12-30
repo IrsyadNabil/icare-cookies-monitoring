@@ -231,7 +231,7 @@ function ProdukPageContent() {
       }
       const qty = Number(row.jumlah_per_pcs.replace(',', '.'));
       if (!Number.isFinite(qty) || qty <= 0) {
-        setError(`Jumlah per pcs pada baris template #${i + 1} harus lebih dari 0.`);
+        setError(`Jumlah per resep pada baris template #${i + 1} harus lebih dari 0.`);
         return;
       }
       const key = `${row.jenis}:${row.kode_material}`;
@@ -454,16 +454,16 @@ function ProdukPageContent() {
                 </div>
               </div>
 
-              {/* Template Material Produksi per 1 pcs */}
+              {/* Template Material Produksi per 1 resep */}
               <div className="space-y-4 rounded-2xl border border-zinc-200/80 bg-[#F7FAF8] p-4 sm:p-5">
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                   <div>
                     <h3 className="flex items-center gap-2 text-base font-semibold text-zinc-900">
                       <Layers className="h-4 w-4 text-[#155E3E]" aria-hidden="true" />
-                      Template Material Produksi (per 1 pcs)
+                      Template Material Produksi (per 1 resep)
                     </h3>
                     <p className="mt-0.5 text-sm text-zinc-600">
-                      Atur takaran bahan, kemasan, label, atau perlengkapan per 1 kemasan agar otomatis terhitung saat mencatat batch produksi baru.
+                      Atur takaran bahan atau perlengkapan per 1 resep (kemasan dan label dipilih saat mencatat batch) agar otomatis terhitung saat mencatat batch produksi baru.
                     </p>
                   </div>
 
@@ -565,7 +565,7 @@ function ProdukPageContent() {
 
                           <div className="sm:col-span-3">
                             <label className="mb-1 block text-xs font-semibold text-zinc-500 sm:hidden">
-                              Takaran per 1 pcs
+                              Takaran per 1 resep
                             </label>
                             <div className="relative flex items-center">
                               <input
@@ -573,7 +573,7 @@ function ProdukPageContent() {
                                 step="any"
                                 min="0.0001"
                                 required
-                                aria-label={`Jumlah per pcs baris ${index + 1}`}
+                                aria-label={`Jumlah per resep baris ${index + 1}`}
                                 value={row.jumlah_per_pcs}
                                 onChange={(e) =>
                                   updateTemplateRow(
