@@ -641,7 +641,7 @@ export default function NewBatchPage() {
                   {punyaTemplate
                     ? 'Material dihitung otomatis dari template varian produk. Tambah material hanya jika ada tambahan di luar template.'
                     : isAdmin
-                      ? 'Varian terpilih belum memiliki template material. Anda bisa tambah manual di sini atau atur templatenya di menu Produk.'
+                      ? 'Varian terpilih belum memiliki template material. Anda bisa tambah manual di sini atau atur templatenya di Batch Produksi, tab Varian Produk.'
                       : 'Varian terpilih belum memiliki template material. Tambahkan pemakaian material secara manual di sini atau hubungi Admin untuk mengatur template.'}
                 </p>
               </div>
@@ -654,7 +654,7 @@ export default function NewBatchPage() {
               >
                 {isAdmin && (
                   <Link
-                    href="/produk"
+                    href="/batches?tab=varian"
                     className="inline-flex min-h-[44px] items-center justify-center whitespace-nowrap rounded-full border border-zinc-200 bg-white px-4 text-sm font-semibold text-zinc-700 transition hover:bg-zinc-50 sm:px-5"
                   >
                     Atur Template

@@ -411,6 +411,14 @@ export default function BatchDetailPage() {
                 </div>
                 <div className="flex flex-col items-start gap-2 sm:items-end">
                   <StatusBadge status={batch.status} />
+                  {user && user.peran !== 'OPERATOR' && (
+                    <Link
+                      href={`/batch/${encodeURIComponent(batch.kode_batch)}`}
+                      className="inline-flex min-h-[40px] items-center text-sm font-semibold text-[#155E3E] hover:underline"
+                    >
+                      Telusuri asal bahan
+                    </Link>
+                  )}
                   {canDeleteBatch && (
                     <>
                       <button

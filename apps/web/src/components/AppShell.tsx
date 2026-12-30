@@ -38,7 +38,6 @@ interface NavItem {
 }
 
 const ALL_ROLES: PeranType[] = ['ADMIN', 'OPERATOR', 'PENGURUS', 'PEMBINA'];
-const PRODUCTION_ROLES: PeranType[] = ['ADMIN', 'OPERATOR', 'PENGURUS'];
 const REPORT_ROLES: PeranType[] = ['ADMIN', 'PENGURUS', 'PEMBINA'];
 
 const NAV_ITEMS: NavItem[] = [
@@ -82,7 +81,7 @@ const NAV_ITEMS: NavItem[] = [
     label: 'Produk',
     mobileLabel: 'Produk',
     icon: Package,
-    roles: PRODUCTION_ROLES,
+    roles: ALL_ROLES,
   },
   {
     href: '/laporan',
@@ -361,11 +360,7 @@ function AppShellContent({
       router.push('/kemasan-label');
       return;
     }
-    if (
-      lower.includes('produk') &&
-      user &&
-      PRODUCTION_ROLES.includes(user.peran)
-    ) {
+    if (lower.includes('produk')) {
       router.push('/produk');
       return;
     }

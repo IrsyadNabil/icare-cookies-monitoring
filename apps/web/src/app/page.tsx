@@ -613,7 +613,7 @@ function DashboardContent({
               className="grid grid-cols-2 gap-4 xl:grid-cols-4"
             >
               <Link
-                href="/batches"
+                href="/produk?tab=jadi"
                 className="group relative flex flex-col justify-between rounded-3xl bg-gradient-to-br from-[#0B3D26] via-[#0F5132] to-[#198754] p-5 text-white transition hover:opacity-95 sm:p-6"
               >
                 <div className="flex items-start justify-between gap-2">
@@ -716,7 +716,7 @@ function DashboardContent({
                     </p>
                   </div>
                   <Link
-                    href="/batches"
+                    href="/produk?tab=jadi"
                     className="text-sm font-semibold text-[#155E3E] hover:underline"
                   >
                     Lihat semua
@@ -816,10 +816,10 @@ function DashboardContent({
                 </div>
 
                 <Link
-                  href="/batches"
+                  href="/produk?tab=jadi"
                   className="mt-5 inline-flex min-h-[44px] w-full items-center justify-center rounded-full bg-[#155E3E] px-5 text-sm font-semibold text-white transition hover:bg-[#104A31]"
                 >
-                  Buka Daftar Batch
+                  Buka Produk Jadi
                 </Link>
               </div>
             </section>

@@ -5,7 +5,6 @@ import { useCallback, useEffect, useState } from 'react';
 import { useKonfirmasi } from '@/components/Konfirmasi';
 import { useSessionQuery } from '@/features/auth';
 import { ShowMoreControl } from '@/components/ShowMoreControl';
-import { StatusBadge } from '@/components/StatusBadge';
 import {
   TUJUAN_KELUAR,
   createProdukKeluar,
@@ -38,7 +37,9 @@ export function ProdukKeluarSection() {
   const [keterangan, setKeterangan] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [ok, setOk] = useState<string | null>(null);
-  const [batchVisible, setBatchVisible] = useState(PAGE_SIZE);
+  const [filterBatch, setFilterBatch] = useState('');
+  const [filterVarian, setFilterVarian] = useState('');
+  const bolehCatat = Boolean(user) && user?.peran !== 'PEMBINA';
   const [riwayatVisible, setRiwayatVisible] = useState(PAGE_SIZE);
 
   const { konfirmasi, dialogKonfirmasi } = useKonfirmasi();
@@ -88,6 +89,17 @@ export function ProdukKeluarSection() {
     }
   }, [isBatchExpired, tujuan]);
 
+  const namaVarian = new Map(batches.map((b) => [b.kode_batch, b.nama_produk]));
+  const tersaring = riwayat.filter(
+    (r) =>
+      (!filterBatch || r.kode_batch === filterBatch) &&
+      (!filterVarian || namaVarian.get(r.kode_batch) === filterVarian),
+  );
+  const totalPerTujuan = TUJUAN_KELUAR.map((t) => ({
+    tujuan: t,
+    jumlah: tersaring.filter((r) => r.tujuan === t).reduce((a, r) => a + r.jumlah, 0),
+  }));
+
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
@@ -136,6 +148,7 @@ export function ProdukKeluarSection() {
       {dialogKonfirmasi}
 
       {/* Form Produk Keluar */}
+      {bolehCatat && (
       <form
         onSubmit={submit}
         className="w-full space-y-5 rounded-3xl border border-zinc-200/80 bg-white p-5 sm:p-8"
@@ -271,6 +284,7 @@ export function ProdukKeluarSection() {
           {submitting ? 'Menyimpan...' : 'Simpan Produk Keluar'}
         </button>
       </form>
+      )}
 
       {loadError && (
         <div
@@ -298,139 +312,82 @@ export function ProdukKeluarSection() {
       ) : !loadError ? (
         <>
 
-      {/* Tabel Stok Produk per Batch */}
-      <section className="overflow-hidden rounded-3xl border border-zinc-200/80 bg-white">
-        <div className="border-b border-zinc-200/80 px-5 py-4 sm:px-6">
-          <h2 className="text-lg font-bold text-zinc-900">
-            Stok Produk per Batch
-          </h2>
-        </div>
-
-        {/* Mobile */}
-        <ul className="divide-y divide-zinc-100 md:hidden">
-          {batches.slice(0, batchVisible).map((b) => (
-            <li key={b.kode_batch} className="space-y-2 p-5">
-              <div className="flex items-start justify-between gap-2">
-                <div>
-                  <p className="font-mono text-base font-bold text-zinc-900">
-                    {b.kode_batch}
-                  </p>
-                  <p className="text-base text-zinc-600">
-                    Tanggal kedaluwarsa {formatDateId(b.tanggal_expired)}
-                  </p>
-                </div>
-                <StatusBadge status={b.status} />
-              </div>
-              <div className="flex items-center justify-between text-base text-zinc-600">
-                <span className="tabular-nums">
-                  Sisa <strong className="text-zinc-900">{b.sisa} pcs</strong>{' '}
-                  (dari {b.jumlah_diproduksi})
-                </span>
-                {bolehJejak && (
-                  <Link
-                    className="inline-flex min-h-[44px] items-center font-semibold text-[#155E3E] hover:underline"
-                    href={`/batch/${b.kode_batch}`}
-                  >
-                    Telusuri
-                  </Link>
-                )}
-              </div>
-            </li>
-          ))}
-        </ul>
-
-        {/* Desktop */}
-        <div className="hidden overflow-x-auto md:block">
-          <table className="w-full text-left text-base">
-            <thead className="border-b border-zinc-200/80 bg-[#F7FAF8] text-sm uppercase tracking-wider text-zinc-600">
-              <tr>
-                <th className="px-6 py-4 font-semibold">Batch</th>
-                <th className="px-4 py-4 text-right font-semibold">
-                  Diproduksi
-                </th>
-                <th className="px-4 py-4 text-right font-semibold">Keluar</th>
-                <th className="px-4 py-4 text-right font-semibold">Sisa</th>
-                <th className="px-4 py-4 font-semibold">Tanggal Kedaluwarsa</th>
-                <th className="px-4 py-4 font-semibold">Status</th>
-                {bolehJejak && <th className="px-6 py-4 font-semibold">Aksi</th>}
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-zinc-100">
-              {batches.slice(0, batchVisible).map((b) => (
-                <tr
-                  key={b.kode_batch}
-                  className="transition hover:bg-emerald-50/35"
-                >
-                  <td className="px-6 py-4 font-mono font-semibold text-zinc-900">
-                    {b.kode_batch}
-                  </td>
-                  <td className="px-4 py-4 text-right tabular-nums text-zinc-600">
-                    {b.jumlah_diproduksi}
-                  </td>
-                  <td className="px-4 py-4 text-right tabular-nums text-zinc-600">
-                    {b.jumlah_keluar}
-                  </td>
-                  <td className="px-4 py-4 text-right font-bold tabular-nums text-zinc-900">
-                    {b.sisa}
-                  </td>
-                  <td className="px-4 py-4 text-base tabular-nums text-zinc-600">
-                    {formatDateId(b.tanggal_expired)}
-                  </td>
-                  <td className="px-4 py-4">
-                    <StatusBadge status={b.status} />
-                  </td>
-                  {bolehJejak && (
-                    <td className="px-6 py-4">
-                      <Link
-                        className="inline-flex min-h-[44px] items-center text-base font-semibold text-[#155E3E] hover:underline"
-                        href={`/batch/${b.kode_batch}`}
-                      >
-                        Telusuri
-                      </Link>
-                    </td>
-                  )}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-        <ShowMoreControl
-          shownCount={Math.min(batchVisible, batches.length)}
-          totalCount={batches.length}
-          pageSize={PAGE_SIZE}
-          itemLabel="batch"
-          onShowMore={() => setBatchVisible((prev) => prev + PAGE_SIZE)}
-          onShowLess={() => setBatchVisible(PAGE_SIZE)}
-        />
-      </section>
-
       {/* Riwayat Produk Keluar */}
       <section className="overflow-hidden rounded-3xl border border-zinc-200/80 bg-white">
         <div className="border-b border-zinc-200/80 px-5 py-4 sm:px-6">
           <h2 className="text-lg font-bold text-zinc-900">
             Riwayat Produk Keluar
           </h2>
+          <div className="mt-3 grid gap-3 sm:grid-cols-2">
+            <select
+              aria-label="Filter varian produk"
+              className={field}
+              value={filterVarian}
+              onChange={(e) => {
+                setFilterVarian(e.target.value);
+                setFilterBatch('');
+                setRiwayatVisible(PAGE_SIZE);
+              }}
+            >
+              <option value="">Semua varian produk</option>
+              {[...new Set(namaVarian.values())].map((n) => (
+                <option key={n} value={n}>{n}</option>
+              ))}
+            </select>
+            <select
+              aria-label="Filter batch"
+              className={field}
+              value={filterBatch}
+              onChange={(e) => {
+                setFilterBatch(e.target.value);
+                setRiwayatVisible(PAGE_SIZE);
+              }}
+            >
+              <option value="">Semua batch</option>
+              {batches
+                .filter((b) => !filterVarian || b.nama_produk === filterVarian)
+                .map((b) => (
+                  <option key={b.kode_batch} value={b.kode_batch}>{b.kode_batch}</option>
+                ))}
+            </select>
+          </div>
+          <p className="mt-3 text-sm text-zinc-600">
+            {totalPerTujuan.map((t) => `${t.tujuan[0].toUpperCase()}${t.tujuan.slice(1)}: ${t.jumlah} pcs`).join(', ')}
+          </p>
         </div>
 
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[520px] text-left text-base">
+          <table className="w-full min-w-[720px] text-left text-base">
             <thead className="border-b border-zinc-200/80 bg-[#F7FAF8] text-sm uppercase tracking-wider text-zinc-600">
               <tr>
                 <th className="px-6 py-4 font-semibold">Tanggal</th>
                 <th className="px-4 py-4 font-semibold">Batch</th>
+                <th className="px-4 py-4 font-semibold">Varian</th>
                 <th className="px-4 py-4 text-right font-semibold">Jumlah</th>
                 <th className="px-4 py-4 font-semibold">Tujuan</th>
                 <th className="px-6 py-4 font-semibold">Keterangan</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-zinc-100">
-              {riwayat.slice(0, riwayatVisible).map((r) => (
+              {tersaring.slice(0, riwayatVisible).map((r) => (
                 <tr key={r.id} className="transition hover:bg-emerald-50/35">
                   <td className="px-6 py-4 text-base tabular-nums text-zinc-600">
                     {formatDateId(r.tanggal)}
                   </td>
-                  <td className="px-4 py-4 font-mono font-semibold text-zinc-900">
-                    {r.kode_batch}
+                  <td className="whitespace-nowrap px-4 py-4 font-mono font-semibold text-zinc-900">
+                    {bolehJejak ? (
+                      <Link
+                        className="inline-flex min-h-[44px] items-center text-[#155E3E] hover:underline"
+                        href={`/batch/${encodeURIComponent(r.kode_batch)}`}
+                      >
+                        {r.kode_batch}
+                      </Link>
+                    ) : (
+                      r.kode_batch
+                    )}
+                  </td>
+                  <td className="px-4 py-4 text-zinc-700">
+                    {namaVarian.get(r.kode_batch) ?? '—'}
                   </td>
                   <td className="px-4 py-4 text-right font-bold tabular-nums text-zinc-900">
                     {r.jumlah}
@@ -443,10 +400,10 @@ export function ProdukKeluarSection() {
                   </td>
                 </tr>
               ))}
-              {riwayat.length === 0 && (
+              {tersaring.length === 0 && (
                 <tr>
                   <td
-                    colSpan={5}
+                    colSpan={6}
                     className="px-6 py-8 text-center text-zinc-500"
                   >
                     Belum ada riwayat produk keluar.
@@ -457,8 +414,8 @@ export function ProdukKeluarSection() {
           </table>
         </div>
         <ShowMoreControl
-          shownCount={Math.min(riwayatVisible, riwayat.length)}
-          totalCount={riwayat.length}
+          shownCount={Math.min(riwayatVisible, tersaring.length)}
+          totalCount={tersaring.length}
           pageSize={PAGE_SIZE}
           itemLabel="riwayat produk keluar"
           onShowMore={() => setRiwayatVisible((prev) => prev + PAGE_SIZE)}
