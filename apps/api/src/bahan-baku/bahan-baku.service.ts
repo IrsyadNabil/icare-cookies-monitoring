@@ -34,6 +34,7 @@ import type {
   UserRole,
 } from './bahan-baku.dto';
 import { ulangiJikaBentrok } from '../common/ulangi-jika-bentrok';
+import { hariIniWib } from '../common/tanggal';
 
 const DEFAULT_EXPIRY_WARNING_DAYS = 10;
 
@@ -1023,7 +1024,7 @@ export class BahanBakuService {
     const jumlah = Number(dto.jumlah);
     const sumber = dto.sumber?.trim();
     const tanggalStr =
-      dto.tanggal?.trim() || new Date().toISOString().slice(0, 10);
+      dto.tanggal?.trim() || hariIniWib();
     const dicatatOleh = dto.dicatat_oleh ?? 2;
 
     if (!kode) {
@@ -1321,7 +1322,7 @@ export class BahanBakuService {
     const selisih = Number(dto.selisih);
     let alasan = dto.alasan?.trim();
     const tanggalStr =
-      dto.tanggal?.trim() || new Date().toISOString().slice(0, 10);
+      dto.tanggal?.trim() || hariIniWib();
     const dicatatOleh = dto.dicatat_oleh ?? 3;
 
     if (!kode) {
