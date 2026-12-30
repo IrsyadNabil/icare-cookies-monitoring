@@ -410,27 +410,27 @@ function AppShellContent({
       {/* Sidebar Kiri (Desktop fixed, Mobile slide-over) */}
       <aside
         aria-label="Navigasi samping"
-        className={`fixed inset-y-0 left-0 z-50 flex w-72 flex-col justify-between border-r border-zinc-200/80 bg-white transition-transform duration-200 lg:w-64 lg:translate-x-0 ${
+        className={`fixed inset-y-0 left-0 z-50 flex w-72 flex-col justify-between border-r border-zinc-200/80 bg-white transition-transform duration-200 lg:w-[272px] lg:translate-x-0 ${
           sidebarOpen ? 'translate-x-0' : '-translate-x-full'
         }`}
       >
         <div className="flex flex-col overflow-y-auto">
-          {/* Brand iCare BRMP + Logo Kementerian Pertanian RI */}
+          {/* Brand MAIZSTOCK */}
           <div className="flex items-center justify-between gap-2 px-4 py-4">
-            <Link href="/" className="flex min-w-0 items-center gap-2.5 py-1">
+            <Link href="/" className="flex min-w-0 items-center gap-3 py-1">
               <Image
-                src="/images/logo-kementan.svg"
-                alt="Logo Kementerian Pertanian Republik Indonesia"
-                width={38}
-                height={38}
-                className="h-9 w-9 shrink-0 object-contain"
+                src="/images/logo-maizstock.svg"
+                alt="Logo MAIZSTOCK"
+                width={40}
+                height={40}
+                className="h-10 w-10 shrink-0 rounded-xl object-contain shadow-xs ring-1 ring-zinc-200/80"
               />
-              <span className="min-w-0 leading-tight">
-                <span className="block text-[17px] font-bold tracking-tight text-[#1D1D1F]">
-                  iCare BRMP
+              <span className="flex min-w-0 flex-col justify-center">
+                <span className="block truncate text-[16px] font-bold leading-none tracking-[0.06em] text-[#1D1D1F]">
+                  MAIZSTOCK
                 </span>
-                <span className="block text-[12.5px] leading-snug text-[#6E6E73]">
-                  Kementerian Pertanian RI
+                <span className="mt-1.5 block truncate text-[12px] font-medium leading-none text-[#6E6E73]">
+                  Inventory &amp; Production
                 </span>
               </span>
             </Link>
@@ -509,10 +509,19 @@ function AppShellContent({
             </div>
           </div>
         )}
+        {/* Identitas organisasi minimalis (desktop) */}
+        <div className="hidden border-t border-zinc-100 px-5 py-3.5 lg:block">
+          <p className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
+            ICARE Pasuruan
+          </p>
+          <p className="mt-0.5 text-[12px] text-[#6E6E73]">
+            Koperasi Jagung Jaya Abadi
+          </p>
+        </div>
       </aside>
 
       {/* Area Konten Utama */}
-      <div className="flex min-h-screen flex-col lg:pl-64">
+      <div className="flex min-h-screen flex-col lg:pl-[272px]">
         {/* Topbar */}
         <header className="sticky top-0 z-30 border-b border-zinc-200/70 bg-white/95 backdrop-blur-xs">
           <div className="mx-auto flex max-w-[1600px] items-center justify-between gap-2 px-3 py-2.5 sm:gap-3 sm:px-6 sm:py-3">
@@ -526,24 +535,27 @@ function AppShellContent({
                 <Menu className="h-5 w-5" aria-hidden="true" />
               </button>
 
-              {/* Brand iCare BRMP di header untuk HP & layar kecil (sidebar tersembunyi) */}
+              {/* Brand MAIZSTOCK di header untuk HP & layar kecil (sidebar tersembunyi) */}
               <Link
                 href="/"
-                className="flex min-w-0 items-center gap-2 sm:shrink-0 sm:gap-2.5 lg:hidden"
+                className="flex min-w-0 items-center gap-2.5 sm:shrink-0 lg:hidden"
               >
                 <Image
-                  src="/images/logo-kementan.svg"
-                  alt="Logo Kementerian Pertanian Republik Indonesia"
+                  src="/images/logo-maizstock.svg"
+                  alt="Logo MAIZSTOCK"
                   width={36}
                   height={36}
-                  className="h-8 w-8 shrink-0 object-contain sm:h-9 sm:w-9"
+                  className="h-9 w-9 shrink-0 rounded-xl object-contain shadow-xs ring-1 ring-zinc-200/80"
                 />
-                <span className="min-w-0 leading-tight">
-                  <span className="block text-[15px] font-bold tracking-tight text-[#1D1D1F] sm:text-[17px]">
-                    iCare BRMP
+                <span className="flex min-w-0 flex-col justify-center">
+                  <span className="block truncate text-[15px] font-bold leading-none tracking-[0.05em] text-[#1D1D1F] sm:text-[16px]">
+                    MAIZSTOCK
                   </span>
-                  <span className="block text-[10.5px] leading-snug text-[#6E6E73] sm:text-[12.5px]">
-                    Kementerian Pertanian RI
+                  <span className="mt-1 block truncate text-[11px] font-medium leading-none text-[#6E6E73] sm:text-[12px]">
+                    <span className="sm:hidden">ICARE Pasuruan</span>
+                    <span className="hidden sm:inline">
+                      Inventory &amp; Production
+                    </span>
                   </span>
                 </span>
               </Link>

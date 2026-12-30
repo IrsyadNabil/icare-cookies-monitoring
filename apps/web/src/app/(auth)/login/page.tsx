@@ -4,9 +4,9 @@ import { Loader2 } from 'lucide-react';
 import { LoginView } from '@/features/auth';
 
 export const metadata: Metadata = {
-  title: 'Masuk | iCare BRMP',
+  title: 'Masuk | MAIZSTOCK',
   description:
-    'Masuk ke ruang kerja sistem monitoring pertanian dan produksi iCare BRMP.',
+    'Masuk ke MAIZSTOCK — Sistem Digital Pengelolaan Bahan Baku dan Produksi Cookies Maizie.',
 };
 
 function LoginFallback() {

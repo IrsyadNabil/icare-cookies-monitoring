@@ -573,7 +573,7 @@ function DashboardContent({
             <p className="mt-1 text-sm text-zinc-500 sm:text-base">
               {data
                 ? `Pantau stok & batch produksi · ${formatDateId(data.meta.referenceDate)}`
-                : 'Monitoring produksi Cookies Jagung KWT Dahlia Indah'}
+                : 'Sistem digital pengelolaan bahan baku & produksi Cookies Maizie'}
             </p>
           </div>
 

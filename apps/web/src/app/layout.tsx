@@ -31,11 +31,11 @@ const satoshi = localFont({
 });
 
 export const metadata: Metadata = {
-  title: 'iCare BRMP | Sistem Monitoring Terpadu',
+  title: 'MAIZSTOCK | Smart Inventory & Production System',
   description:
-    'Aplikasi monitoring persediaan bahan, proses produksi, dan distribusi iCare BRMP.',
+    'Sistem digital pengelolaan stok bahan baku, produksi, dan persediaan produk jadi cookies Maizie — ICARE Pasuruan · Koperasi Jagung Jaya Abadi.',
   icons: {
-    icon: '/images/logo-kementan.svg',
+    icon: '/images/logo-maizstock.svg',
   },
 };
 

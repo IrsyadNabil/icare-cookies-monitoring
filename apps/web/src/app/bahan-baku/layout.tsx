@@ -1,9 +1,9 @@
 import type { Metadata } from 'next';
 
 export const metadata: Metadata = {
-  title: 'Bahan Baku | iCare BRMP',
+  title: 'Bahan Baku | MAIZSTOCK',
   description:
-    'Monitoring penerimaan, pemakaian batch, penyesuaian stok, dan kedaluwarsa bahan baku cookies jagung.',
+    'Pengelolaan penerimaan, pemakaian batch, penyesuaian stok, dan kedaluwarsa bahan baku cookies Maizie.',
 };
 
 export default function BahanBakuLayout({
