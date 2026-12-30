@@ -390,9 +390,11 @@ export function ProdukJadiSection() {
                   <div className="mt-3 flex items-center justify-between text-sm text-zinc-600">
                     <span>Tanggal kedaluwarsa {formatTanggalID(batch.tanggal_expired)}</span>
                     <span className="font-medium text-zinc-800">
-                      {batch.sisa_hari < 0
-                        ? `Lewat ${Math.abs(batch.sisa_hari)} hari`
-                        : `${batch.sisa_hari} hari lagi`}
+                      {batch.sisa_hari === 0
+                        ? 'Kedaluwarsa hari ini'
+                        : batch.sisa_hari < 0
+                          ? `Lewat ${Math.abs(batch.sisa_hari)} hari`
+                          : `${batch.sisa_hari} hari lagi`}
                     </span>
                   </div>
 
