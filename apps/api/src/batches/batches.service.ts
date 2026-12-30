@@ -234,6 +234,18 @@ export class BatchesService {
    * D-01, D-02, D-03, D-04, D-07, R-03, R-04, R-06: buat batch baru beserta materialnya.
    */
   async create(rawBody: unknown) {
+    const [batch] = await this.createBanyak([rawBody]);
+    return batch;
+  }
+
+  // 1 atau 2 varian disimpan sekaligus: kalau satu gagal, semuanya batal
+  async createBanyak(rawList: unknown) {
+    if (!Array.isArray(rawList) || rawList.length < 1 ) {
+      throw new BadRequestException('Isi 1 atau 2 varian produk.');
+    }
+
+    const siapSimpan = await Promise.all(
+      rawList.map(async (rawBody: unknown) => {
     const parsed = createBatchSchema.safeParse(rawBody);
     if (!parsed.success) {
       throw new BadRequestException({
@@ -267,9 +279,21 @@ export class BatchesService {
     );
     const status = calculateBatchStatus(input.jumlah_diproduksi, tanggalExpired);
 
+        return { input, produk, tanggalProduksi, jumlahReject, tanggalExpired, status };
+      }),
+    );
+    if (new Set(siapSimpan.map((b) => b.input.kode_produk)).size !== siapSimpan.length) {
+      throw new BadRequestException('Varian produk tidak boleh sama.');
+    }
+
     // Serializable: mencegah konflik kode_batch & stok minus saat input bersamaan
     const created = await ulangiJikaBentrok(() => this.prisma.$transaction(
       async (tx) => {
+        const hasil: Prisma.BatchProduksiGetPayload<{
+          include: { produk: true; material: true; keluar: { select: { jumlah: true } } };
+        }>[] = [];
+        // Berurutan, supaya cek stok varian kedua sudah menghitung pemakaian varian pertama
+        for (const { input, tanggalProduksi, jumlahReject, tanggalExpired, status } of siapSimpan) {
         const kodeBatch =
           input.kode_batch ?? (await this.generateNextKodeBatch(tanggalProduksi, tx));
 
@@ -291,7 +315,7 @@ export class BatchesService {
           );
         }
 
-        return tx.batchProduksi.create({
+        hasil.push(await tx.batchProduksi.create({
           data: {
             kode_batch: kodeBatch,
             tanggal_produksi: tanggalProduksi,
@@ -322,10 +346,12 @@ export class BatchesService {
             select: { jumlah: true },
           },
         },
-      });
+      }));
+        }
+        return hasil;
     }, { isolationLevel: 'Serializable' }));
 
-    return this.enrichBatch(created);
+    return Promise.all(created.map((row) => this.enrichBatch(row)));
   }
 
   /**
