@@ -83,7 +83,7 @@ export class OutflowsService {
       if (!batch) throw new NotFoundException('Batch tidak ditemukan.');
       if (dto.tanggal < batch.tanggal_produksi) throw new BadRequestException(`Tanggal tidak boleh sebelum produksi (${batch.tanggal_produksi}).`);
       const tanggalExpired = day(batch.tanggal_expired);
-      if (dto.tanggal > tanggalExpired && dto.tujuan !== 'rusak') {
+      if (dto.tanggal >= tanggalExpired && dto.tujuan !== 'rusak') {
         throw new BadRequestException(
           `Batch ${batch.kode_batch} sudah kedaluwarsa (${tanggalExpired}) dan hanya boleh dikeluarkan dengan tujuan rusak (pemusnahan).`,
         );
@@ -107,7 +107,7 @@ export class OutflowsService {
         if (!batch || batch.deleted_at) throw new NotFoundException('Batch tidak ditemukan.');
         if (dto.tanggal < day(batch.tanggal_produksi)) throw new BadRequestException(`Tanggal tidak boleh sebelum produksi (${day(batch.tanggal_produksi)}).`);
         const tanggalExpired = day(batch.tanggal_expired);
-        if (dto.tanggal > tanggalExpired && dto.tujuan !== 'rusak') {
+        if (dto.tanggal >= tanggalExpired && dto.tujuan !== 'rusak') {
           throw new BadRequestException(
             `Batch ${batch.kode_batch} sudah kedaluwarsa (${tanggalExpired}) dan hanya boleh dikeluarkan dengan tujuan rusak (pemusnahan).`,
           );

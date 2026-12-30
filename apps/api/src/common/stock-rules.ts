@@ -113,7 +113,7 @@ export function calculateBatchStatus(
   if (sisa <= 0) {
     return { status: 'Habis', sisaHari };
   }
-  if (sisaHari < 0) {
+  if (sisaHari <= 0) {
     return { status: 'Expired', sisaHari };
   }
   if (sisaHari <= warningDays) {

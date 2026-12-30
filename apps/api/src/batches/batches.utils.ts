@@ -49,7 +49,7 @@ export function calculateBatchStatus(
     return 'Habis';
   }
   const sisaHari = calculateRemainingDays(tanggalExpired, referenceDate);
-  if (sisaHari < 0) {
+  if (sisaHari <= 0) {
     return 'Expired';
   }
   if (sisaHari <= batasPeringatanHari) {

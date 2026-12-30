@@ -400,9 +400,11 @@ export default function BatchDetailPage() {
                       {formatTanggalID(batch.tanggal_expired)}
                     </span>{' '}
                     (
-                    {batch.sisa_hari < 0
-                      ? `lewat ${Math.abs(batch.sisa_hari)} hari`
-                      : `${batch.sisa_hari} hari lagi`}
+                    {batch.sisa_hari === 0
+                      ? 'Kedaluwarsa hari ini'
+                      : batch.sisa_hari < 0
+                        ? `Lewat ${Math.abs(batch.sisa_hari)} hari`
+                        : `${batch.sisa_hari} hari lagi`}
                     )
                   </p>
                   <p className="text-sm text-zinc-500">
