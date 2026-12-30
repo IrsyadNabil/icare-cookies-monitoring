@@ -3,7 +3,7 @@
 import { apiFetch } from '@/lib/api-client';
 import { FormEvent, useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { createBatchSchema } from '@cookies/shared';
+import { createBatchSchema, gramDariNama, pcsPerKemasan, PCS_PER_RESEP } from '@cookies/shared';
 import { useRouter } from 'next/navigation';
 import { useKonfirmasi } from '@/components/Konfirmasi';
 import { AppShell } from '@/components/AppShell';
@@ -66,6 +66,10 @@ export default function NewBatchPage() {
   // Bagian 2: Hasil Produksi
   const [jumlahDiproduksi, setJumlahDiproduksi] = useState('');
   const [jumlahReject, setJumlahReject] = useState('0');
+  const [jumlahResep, setJumlahResep] = useState('1');
+  const [isiKemasan, setIsiKemasan] = useState<
+    { kode: string; jumlah: string; label: string | null }[]
+  >([{ kode: '', jumlah: '', label: null }]);
 
   // Bagian 3: Pemakaian Material
   const [materials, setMaterials] = useState<MaterialRow[]>([]);
@@ -204,14 +208,48 @@ export default function NewBatchPage() {
   }, [tanggalProduksi, selectedProduk]);
 
   const templateAktif = selectedProduk?.template_material;
-  const punyaTemplate = adaResep(kodeProduk, templateAktif);
-  const otomatis = hitungMaterial(
-    kodeProduk,
-    Number(jumlahDiproduksi),
-    Number(jumlahReject || 0),
-    stok,
-    templateAktif,
+  // Template bahan & perlengkapan dibaca sebagai takaran per 1 resep.
+  // Kemasan & label dipilih sendiri di bagian Kemasan.
+  const templateResep = templateAktif?.filter(
+    (t) => t.jenis === 'bahan' || t.jenis === 'perlengkapan',
   );
+  const punyaTemplate = adaResep(kodeProduk, templateResep);
+  const hasilHitung = hitungMaterial(
+    kodeProduk,
+    Number(jumlahResep),
+    0,
+    stok,
+    templateResep,
+  );
+  const otomatis = {
+    baris: hasilHitung.baris.filter((m) => m.jenis !== 'kemasan' && m.jenis !== 'label'),
+    masalah: hasilHitung.masalah.filter((m) => !/^Stok (kemasan|label) /.test(m)),
+  };
+
+  const stokKemasan = stok.filter((s) => s.jenis === 'kemasan');
+  const stokLabel = stok.filter((s) => s.jenis === 'label');
+  const barisKemasan = isiKemasan.map((row) => {
+    const item = stokKemasan.find((s) => s.kode === row.kode);
+    const gram = item ? gramDariNama(item.nama) : null;
+    // Label yang ukurannya sama dipilih otomatis, tetap bisa diganti
+    const labelCocok = stokLabel.find(
+      (l) => gram !== null && gramDariNama(l.nama) === gram,
+    );
+    return {
+      ...row,
+      label: row.label ?? labelCocok?.kode ?? '',
+      pcs: item ? pcsPerKemasan(item.nama) : null,
+      jumlahNum: Number(row.jumlah || 0),
+      item,
+    };
+  });
+  const pcsBagus = Number(jumlahDiproduksi || 0) - Number(jumlahReject || 0);
+  const pcsDikemas = barisKemasan.reduce((t, r) => t + (r.pcs ?? 0) * r.jumlahNum, 0);
+  const sisaPcs = pcsBagus - pcsDikemas;
+
+  function ubahKemasan(index: number, ubahan: Partial<(typeof isiKemasan)[number]>) {
+    setIsiKemasan((prev) => prev.map((r, i) => (i === index ? { ...r, ...ubahan } : r)));
+  }
 
   const bahanDipakai = [
     ...new Set([
@@ -278,6 +316,10 @@ export default function NewBatchPage() {
 
     const diproduksiNum = Number(jumlahDiproduksi);
     const rejectNum = Number(jumlahReject || 0);
+    if (!(Number(jumlahResep) > 0)) {
+      setError('Jumlah resep harus lebih dari 0.');
+      return;
+    }
     if (!Number.isInteger(diproduksiNum) || diproduksiNum <= 0) {
       setError('Jumlah produk jadi harus berupa angka bulat lebih dari 0.');
       return;
@@ -285,6 +327,40 @@ export default function NewBatchPage() {
     if (!Number.isInteger(rejectNum) || rejectNum < 0) {
       setError('Jumlah reject tidak boleh negatif.');
       return;
+    }
+
+    const jadiNum = diproduksiNum - rejectNum;
+    if (jadiNum <= 0) {
+      setError('Reject harus lebih kecil dari total cookies.');
+      return;
+    }
+    const dipilih = barisKemasan.filter((r) => r.kode);
+    for (const r of dipilih) {
+      if (r.pcs === null) {
+        setError(`Berat ${r.item?.nama ?? r.kode} belum diisi. Lengkapi di menu Kemasan & Label.`);
+        return;
+      }
+      if (!Number.isInteger(r.jumlahNum) || r.jumlahNum <= 0) {
+        setError('Jumlah kemasan harus angka bulat lebih dari 0.');
+        return;
+      }
+    }
+    if (sisaPcs < 0) {
+      setError(`Cookies kurang ${-sisaPcs} pcs untuk kemasan yang dipilih.`);
+      return;
+    }
+    const dibutuhkan = new Map<string, number>();
+    for (const r of dipilih) {
+      for (const kunci of [`kemasan:${r.kode}`, ...(r.label ? [`label:${r.label}`] : [])]) {
+        dibutuhkan.set(kunci, (dibutuhkan.get(kunci) ?? 0) + r.jumlahNum);
+      }
+    }
+    for (const [kunci, jumlah] of dibutuhkan) {
+      const barang = stok.find((s) => `${s.jenis}:${s.kode}` === kunci);
+      if (barang && jumlah > barang.sisa) {
+        setError(`Stok ${barang.nama} tidak cukup: butuh ${jumlah}, sisa ${barang.sisa}.`);
+        return;
+      }
     }
 
     if (otomatis.masalah.length > 0) {
@@ -339,6 +415,15 @@ export default function NewBatchPage() {
         jumlah_terpakai: m.jumlah,
         jumlah_rusak: 0,
       })),
+      ...[...dibutuhkan].map(([kunci, jumlah]) => {
+        const [jenis, kode] = kunci.split(':');
+        return {
+          jenis: jenis as JenisMaterial,
+          kode_material: kode,
+          jumlah_terpakai: jumlah,
+          jumlah_rusak: 0,
+        };
+      }),
       ...materials
         .filter((m) => m.kode_material.trim() !== '')
         .map((m) => ({
@@ -380,8 +465,10 @@ export default function NewBatchPage() {
       rincian: [
         ['Varian', selectedProduk?.nama_produk ?? kodeProduk],
         ['Tanggal produksi', formatTanggalID(`${tanggalProduksi}T00:00:00Z`)],
-        ['Jumlah diproduksi', `${diproduksiNum} pcs`],
+        ['Total cookies', `${diproduksiNum} pcs`],
         ['Jumlah reject', `${rejectNum} pcs`],
+        ['Produk jadi', `${jadiNum} pcs`],
+        ['Sisa belum dikemas', `${sisaPcs} pcs`],
         [
           'Baris material',
           material.length,
@@ -398,7 +485,7 @@ export default function NewBatchPage() {
       const created = await createBatch({
         tanggal_produksi: tanggalProduksi,
         kode_produk: kodeProduk,
-        jumlah_diproduksi: diproduksiNum,
+        jumlah_diproduksi: jadiNum,
         jumlah_reject: rejectNum,
         pelaksana: pelaksana.trim(),
         catatan: catatan.trim() || null,
@@ -600,17 +687,36 @@ export default function NewBatchPage() {
                 2. Hasil Produksi
               </h2>
               <p className="text-sm text-zinc-500">
-                Catat jumlah kemasan produk jadi dan produk yang reject/gagal.
+                1 resep sekitar {PCS_PER_RESEP} pcs (1 pcs = 10 g). Isi total cookies yang jadi, termasuk yang reject.
               </p>
             </div>
 
             <div className="grid gap-5 sm:grid-cols-2">
+              <div className="sm:col-span-2">
+                <label htmlFor="jumlah_resep" className="mb-1.5 block text-base font-medium text-zinc-900">
+                  Jumlah resep
+                </label>
+                <input
+                  id="jumlah_resep"
+                  type="number"
+                  min={1}
+                  step={1}
+                  required
+                  value={jumlahResep}
+                  onChange={(e) => {
+                    setJumlahResep(e.target.value);
+                    setJumlahDiproduksi(String(Number(e.target.value) * PCS_PER_RESEP || ''));
+                  }}
+                  className="min-h-[44px] w-full rounded-xl border border-zinc-300 bg-white px-4 text-base text-zinc-900 focus:border-emerald-600 focus:outline-none"
+                />
+              </div>
+
               <div>
                 <label
                   htmlFor="jumlah_diproduksi"
                   className="mb-1.5 block text-base font-medium text-zinc-900"
                 >
-                  Jumlah diproduksi (pcs)
+                  Total cookies (pcs)
                 </label>
                 <input
                   id="jumlah_diproduksi"
@@ -620,7 +726,7 @@ export default function NewBatchPage() {
                   required
                   value={jumlahDiproduksi}
                   onChange={(e) => setJumlahDiproduksi(e.target.value)}
-                  placeholder="Contoh: 100"
+                  placeholder="Contoh: 70"
                   className="min-h-[44px] w-full rounded-xl border border-zinc-300 bg-white px-4 text-base text-zinc-900 focus:border-emerald-600 focus:outline-none"
                 />
               </div>
@@ -723,7 +829,7 @@ export default function NewBatchPage() {
                 {templateAktif && templateAktif.length > 0
                   ? ` (${templateAktif.length} material)`
                   : ''}
-                . Isi <strong>Jumlah diproduksi (pcs)</strong> di atas untuk melihat rincian otomatis pemakaian material.
+                . Isi <strong>Jumlah resep</strong> di atas untuk melihat rincian otomatis pemakaian material.
               </div>
             )}
 
@@ -985,6 +1091,87 @@ export default function NewBatchPage() {
                 ))}
               </div>
             )}
+          </section>
+
+          <section className="space-y-4 p-5 sm:p-8">
+            <div>
+              <h2 className="text-lg font-semibold text-zinc-900">4. Kemasan</h2>
+              <p className="text-sm text-zinc-500">
+                Boleh lebih dari satu ukuran. Stok kemasan dan label terpotong otomatis.
+              </p>
+            </div>
+
+            {barisKemasan.map((row, index) => (
+              <div key={index} className="grid gap-3 sm:grid-cols-[2fr_1fr_2fr_auto] sm:items-end">
+                <label className="block text-sm font-medium text-zinc-700">
+                  Kemasan
+                  <select
+                    value={row.kode}
+                    onChange={(e) => ubahKemasan(index, { kode: e.target.value, label: null })}
+                    className="mt-1 min-h-[44px] w-full rounded-xl border border-zinc-300 bg-white px-3 text-base text-zinc-900"
+                  >
+                    <option value="">Pilih kemasan</option>
+                    {stokKemasan.map((k) => (
+                      <option key={k.kode} value={k.kode}>
+                        {k.nama} (sisa {k.sisa}
+                        {pcsPerKemasan(k.nama) === null ? ', berat belum diisi' : `, isi ${pcsPerKemasan(k.nama)} pcs`})
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="block text-sm font-medium text-zinc-700">
+                  Jumlah
+                  <input
+                    type="number"
+                    min={1}
+                    step={1}
+                    value={row.jumlah}
+                    onChange={(e) => ubahKemasan(index, { jumlah: e.target.value })}
+                    className="mt-1 min-h-[44px] w-full rounded-xl border border-zinc-300 bg-white px-3 text-base text-zinc-900"
+                  />
+                </label>
+                <label className="block text-sm font-medium text-zinc-700">
+                  Label
+                  <select
+                    value={row.label}
+                    onChange={(e) => ubahKemasan(index, { label: e.target.value })}
+                    className="mt-1 min-h-[44px] w-full rounded-xl border border-zinc-300 bg-white px-3 text-base text-zinc-900"
+                  >
+                    <option value="">Tanpa label</option>
+                    {stokLabel.map((l) => (
+                      <option key={l.kode} value={l.kode}>
+                        {l.nama} (sisa {l.sisa})
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <button
+                  type="button"
+                  onClick={() => setIsiKemasan((prev) => prev.filter((_, i) => i !== index))}
+                  className="min-h-[44px] px-2 text-sm font-medium text-rose-700 hover:underline"
+                >
+                  Hapus
+                </button>
+              </div>
+            ))}
+
+            <button
+              type="button"
+              onClick={() => setIsiKemasan((prev) => [...prev, { kode: '', jumlah: '', label: null }])}
+              className="min-h-[44px] rounded-full border border-emerald-200 bg-emerald-50/50 px-4 text-sm font-semibold text-[#155E3E]"
+            >
+              + Tambah kemasan
+            </button>
+
+            <p
+              aria-live="polite"
+              className={`rounded-2xl border px-4 py-3 text-sm ${sisaPcs < 0 ? 'border-rose-200 bg-rose-50 text-rose-900' : 'border-zinc-200 text-zinc-800'}`}
+            >
+              Produk jadi {pcsBagus} pcs, dikemas {pcsDikemas} pcs,{' '}
+              <strong>
+                {sisaPcs < 0 ? `kurang ${-sisaPcs} pcs` : `sisa ${sisaPcs} pcs (${sisaPcs * 10} g)`}
+              </strong>
+            </p>
           </section>
 
           {/* Aksi bawah */}

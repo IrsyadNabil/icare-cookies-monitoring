@@ -1,5 +1,6 @@
 'use client';
 
+import { namaTanpaBerat } from '@cookies/shared';
 import React, { useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import { AppShell } from '@/components/AppShell';
@@ -76,6 +77,7 @@ export default function KemasanLabelPage() {
   const [masterJenis, setMasterJenis] = useState<ItemType>('kemasan');
   const [masterJumlah, setMasterJumlah] = useState('');
   const [masterNama, setMasterNama] = useState('');
+  const [masterBerat, setMasterBerat] = useState('');
   const [masterUkuran, setMasterUkuran] = useState('');
   const [masterMin, setMasterMin] = useState('100');
 
@@ -222,6 +224,7 @@ export default function KemasanLabelPage() {
     // Form barang baru selalu mulai dari kosong
     setMasterJenis('kemasan');
     setMasterNama('');
+    setMasterBerat('');
     setMasterUkuran('');
     setMasterJumlah('');
     setMasterMin('100');
@@ -300,8 +303,16 @@ export default function KemasanLabelPage() {
 
   async function handleMasterSubmit(e: React.FormEvent) {
     e.preventDefault();
-    const nama = masterNama.trim();
-    if (!nama) {
+    let nama = masterNama.trim();
+    if (masterJenis === 'kemasan') {
+      const berat = Number(masterBerat);
+      if (!(berat > 0)) {
+        setToast({ type: 'err', text: 'Berat kemasan (gram) wajib diisi.' });
+        return;
+      }
+      nama = `${namaTanpaBerat(nama)} ${berat} g`.trim();
+    }
+    if (!masterNama.trim()) {
       setToast({ type: 'err', text: 'Nama barang wajib diisi.' });
       return;
     }
@@ -1097,12 +1108,28 @@ export default function KemasanLabelPage() {
                     <input
                       id="barang-nama"
                       type="text"
-                      placeholder="Standing pouch 100 g"
+                      placeholder="Standing pouch"
                       value={masterNama}
                       onChange={(e) => setMasterNama(e.target.value)}
                       className="min-h-[44px] w-full rounded-2xl border border-zinc-200 bg-white px-4 text-sm text-zinc-900 focus:border-[#155E3E] focus:outline-none sm:text-base"
                     />
                   </div>
+                  {masterJenis === 'kemasan' && (
+                    <div>
+                      <label htmlFor="barang-berat" className="mb-1.5 block text-sm font-semibold text-zinc-900">
+                        Berat (gram)
+                      </label>
+                      <input
+                        id="barang-berat"
+                        type="text"
+                        inputMode="numeric"
+                        placeholder="100"
+                        value={masterBerat}
+                        onChange={(e) => /^\d*$/.test(e.target.value) && setMasterBerat(e.target.value)}
+                        className="min-h-[44px] w-full rounded-2xl border border-zinc-200 bg-white px-4 text-sm tabular-nums text-zinc-900 focus:border-[#155E3E] focus:outline-none sm:text-base"
+                      />
+                    </div>
+                  )}
                   {masterJenis === 'label' && (
                     <div>
                       <label htmlFor="barang-ukuran" className="mb-1.5 block text-sm font-semibold text-zinc-900">
