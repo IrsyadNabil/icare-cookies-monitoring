@@ -3,6 +3,7 @@ import { DemoStore } from '../common/demo-store';
 import { calculateBatchStatus, sortBatchesFefo, validateNonNegativeStock } from '../common/stock-rules';
 import { PrismaService } from '../prisma/prisma.service';
 import { ulangiJikaBentrok } from '../common/ulangi-jika-bentrok';
+import { hariIniWib } from '../common/tanggal';
 
 export const TUJUAN = ['penjualan', 'sampel', 'hibah', 'rusak'] as const;
 export interface CreateOutflowDto {
@@ -19,7 +20,7 @@ export class OutflowsService {
   constructor(private readonly prisma: PrismaService, private readonly demo: DemoStore) {}
 
   /** D-05 dan R-08: batch dengan sisa, expired terdekat paling atas. */
-  async listBatches(referenceDate: string = day(new Date())) {
+  async listBatches(referenceDate: string = hariIniWib()) {
     const rows: { kode_batch: string; nama_produk: string; jumlah_diproduksi: number; tanggal_expired: string; keluar: number }[] = this.prisma.useDemoMode
       ? this.demo.batches.map((b) => ({
           ...b,
