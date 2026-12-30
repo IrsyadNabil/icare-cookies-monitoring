@@ -66,6 +66,12 @@ export class BatchesController {
     return this.batchesService.create(body);
   }
 
+  @Post('banyak')
+  @Roles('ADMIN', 'OPERATOR', 'PENGURUS')
+  createBanyak(@Body('batches') batches: unknown) {
+    return this.batchesService.createBanyak(batches);
+  }
+
   @Patch(':kode_batch/hasil')
   @Roles('ADMIN', 'OPERATOR', 'PENGURUS')
   updateHasil(

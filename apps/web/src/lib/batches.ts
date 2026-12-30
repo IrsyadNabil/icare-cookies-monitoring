@@ -182,6 +182,15 @@ export function createBatch(
   });
 }
 
+export function createBatches(
+  batches: CreateBatchPayload[],
+): Promise<BatchProduksi[]> {
+  return apiFetch<BatchProduksi[]>('/batches/banyak', {
+    method: 'POST',
+    body: JSON.stringify({ batches }),
+  });
+}
+
 export async function deleteBatch(kodeBatch: string): Promise<void> {
   await apiFetch<void>(`/batches/${encodeURIComponent(kodeBatch)}`, {
     method: 'DELETE',
