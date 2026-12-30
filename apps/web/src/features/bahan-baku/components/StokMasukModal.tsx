@@ -73,12 +73,6 @@ export function StokMasukModal({
   const satuan = selectedMaster?.satuan ?? 'kg';
   const sudahKedaluwarsa =
     tglKedaluwarsa !== '' && tglKedaluwarsa <= REFERENCE_DATE;
-  const isTepung =
-    kodeBahan === 'BHN-01' ||
-    Boolean(selectedMaster?.nama_bahan.toLowerCase().includes('tepung'));
-  const opsiSumber = isTepung
-    ? ['Hasil penepungan KWT', 'Pembelian']
-    : ['Pembelian', 'Pemasok mitra'];
 
   const handleFormSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -95,8 +89,8 @@ export function StokMasukModal({
       return;
     }
 
-    if (!opsiSumber.includes(sumber)) {
-      setError('Pilih sumber bahan.');
+    if (!sumber.trim()) {
+      setError('Sumber bahan wajib diisi.');
       return;
     }
 
@@ -112,7 +106,7 @@ export function StokMasukModal({
         ['Bahan', selectedMaster?.nama_bahan ?? kodeBahan],
         ['Tanggal', tanggal],
         ['Jumlah masuk', `${jumlah.toLocaleString('id-ID')} ${satuan}`],
-        ['Sumber', sumber],
+        ['Sumber', sumber.trim()],
         ['Kedaluwarsa', formatDateId(tglKedaluwarsa)],
       ],
       catatan: sudahKedaluwarsa
@@ -186,12 +180,7 @@ export function StokMasukModal({
           </label>
           <label className={label}>
             Sumber
-            <select required value={opsiSumber.includes(sumber) ? sumber : ''} onChange={(e) => setSumber(e.target.value)} className={isian}>
-              <option value="" disabled>Pilih sumber</option>
-              {opsiSumber.map((opsi) => (
-                <option key={opsi} value={opsi}>{opsi}</option>
-              ))}
-            </select>
+            <input type="text" required placeholder="Contoh: Pembelian, Hasil penepungan KWT" value={sumber} onChange={(e) => setSumber(e.target.value)} className={isian} />
           </label>
           <label className={label}>
             Tanggal Kedaluwarsa (wajib)
