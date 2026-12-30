@@ -68,7 +68,7 @@ export function LoginView() {
             width={48}
             height={48}
             priority
-            className="h-12 w-12 shrink-0 rounded-2xl bg-white shadow-lg ring-1 ring-white/40"
+            className="h-12 w-12 shrink-0 rounded-2xl bg-[#175E3E] shadow-lg ring-1 ring-white/40"
           />
           <div className="flex flex-col justify-center drop-shadow-sm">
             <p className="text-[19px] font-bold leading-none tracking-[0.06em] text-white">
@@ -135,7 +135,7 @@ export function LoginView() {
                 width={44}
                 height={44}
                 priority
-                className="h-11 w-11 shrink-0 rounded-xl bg-white shadow-md ring-1 ring-white/30"
+                className="h-11 w-11 shrink-0 rounded-xl bg-[#175E3E] shadow-md ring-1 ring-white/30"
               />
               <div className="flex flex-col justify-center">
                 <p className="text-[17px] font-bold leading-none tracking-[0.06em] text-white">
