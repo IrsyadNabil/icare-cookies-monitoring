@@ -576,17 +576,6 @@ function DashboardContent({
                 : 'Sistem digital pengelolaan bahan baku & produksi Cookies Maizie'}
             </p>
           </div>
-
-          {canInputMasuk && (
-            <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
-              <Link
-                href="/perlengkapan?aksi=masuk"
-                className="inline-flex min-h-[44px] items-center justify-center rounded-full border border-zinc-300 bg-white px-5 text-sm font-semibold text-zinc-900 transition hover:bg-zinc-50 sm:text-base"
-              >
-                Barang Masuk
-              </Link>
-            </div>
-          )}
         </section>
 
         {/* Loading State */}
