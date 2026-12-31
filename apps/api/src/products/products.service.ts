@@ -332,12 +332,22 @@ export class ProductsService {
         if (!product || product.deleted_at) {
           throw new NotFoundException(`Produk ${kodeProduk} tidak ditemukan`);
         }
-        const batchCount = await tx.batchProduksi.count({
-          where: { kode_produk: kodeProduk, deleted_at: null },
-        });
-        if (batchCount > 0) {
+        const [batchCount, hasilKemasanCount] = await Promise.all([
+          tx.batchProduksi.count({
+            where: { kode_produk: kodeProduk, deleted_at: null },
+          }),
+          tx.hasilKemasanBatch.count({
+            where: {
+              kode_produk: kodeProduk,
+              deleted_at: null,
+              batch: { deleted_at: null },
+            },
+          }),
+        ]);
+        const totalRefs = batchCount + hasilKemasanCount;
+        if (totalRefs > 0) {
           throw new ConflictException(
-            `Produk ${kodeProduk} tidak dapat dihapus karena masih digunakan oleh ${batchCount} batch produksi.`,
+            `Produk ${kodeProduk} tidak dapat dihapus karena masih digunakan oleh ${totalRefs} catatan batch produksi.`,
           );
         }
 

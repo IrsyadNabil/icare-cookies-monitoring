@@ -366,11 +366,19 @@ function AppShellContent({
 
     if (searchIndexData) {
       for (const b of searchIndexData.produkBatch) {
+        const varianList = b.hasil_kemasan ?? [];
+        const produkLabel =
+          varianList.length > 1
+            ? varianList.map((h) => h.nama_produk).join(', ')
+            : b.nama_produk;
+        const varianKeywords = varianList
+          .map((h) => `${h.nama_produk} ${h.kode_produk}`)
+          .join(' ');
         items.push({
           id: `batch-${b.kode_batch}`,
-          label: `${b.kode_batch} · ${b.nama_produk}`,
+          label: `${b.kode_batch} · ${produkLabel}`,
           category: 'Batch',
-          keywords: `${b.kode_batch} ${b.nama_produk} ${b.kode_produk} batch produk`.toLowerCase(),
+          keywords: `${b.kode_batch} ${b.nama_produk} ${b.kode_produk} ${varianKeywords} batch produk`.toLowerCase(),
           href: `/batches/${encodeURIComponent(b.kode_batch)}`,
           exactCode: b.kode_batch.toUpperCase(),
         });

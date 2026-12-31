@@ -17,6 +17,9 @@ describe('BatchesService', () => {
       update: jest.Mock;
       delete: jest.Mock;
     };
+    hasilKemasanBatch: {
+      update: jest.Mock;
+    };
     masterProduk: {
       findUnique: jest.Mock;
     };
@@ -68,6 +71,9 @@ describe('BatchesService', () => {
         create: jest.fn(),
         update: jest.fn(),
         delete: jest.fn(),
+      },
+      hasilKemasanBatch: {
+        update: jest.fn(),
       },
       masterProduk: {
         findUnique: jest.fn(),
@@ -1038,5 +1044,87 @@ describe('BatchesService.previewKodeBatch', () => {
 
   it('menolak tanggal yang tidak valid', async () => {
     await expect(buat([]).previewKodeBatch('2026-02-31')).rejects.toThrow('YYYY-MM-DD');
+  });
+});
+
+describe('BatchesService multi-variant hasil_kemasan sync', () => {
+  const createSvc = (hasilKemasanRows: Array<Record<string, unknown>>) => {
+    const tx = {
+      batchProduksi: {
+        findUnique: jest.fn().mockResolvedValue({
+          kode_batch: 'CKJ-261231-02',
+          jumlah_diproduksi: 10,
+          jumlah_reject: 0,
+          tanggal_expired: new Date(Date.UTC(2027, 0, 30)),
+          catatan: null,
+          deleted_at: null,
+          keluar: [],
+          hasil_kemasan: hasilKemasanRows,
+        }),
+        update: jest.fn().mockResolvedValue({
+          kode_batch: 'CKJ-261231-02',
+          jumlah_diproduksi: 12,
+          jumlah_reject: 0,
+          tanggal_expired: new Date(Date.UTC(2027, 0, 30)),
+          produk: { kode_produk: 'CKJ-250', nama_produk: 'Cookies jagung 250 g' },
+          material: [],
+          keluar: [],
+          hasil_kemasan: hasilKemasanRows.map((h) => ({ ...h, jumlah_kemasan: 12 })),
+        }),
+        findUniqueOrThrow: jest.fn().mockResolvedValue({
+          kode_batch: 'CKJ-261231-02',
+          jumlah_diproduksi: 10,
+          jumlah_reject: 0,
+          tanggal_expired: new Date(Date.UTC(2027, 0, 30)),
+          produk: { kode_produk: 'CKJ-250', nama_produk: 'Cookies jagung 250 g' },
+          material: [],
+          keluar: [],
+          hasil_kemasan: hasilKemasanRows,
+        }),
+      },
+      hasilKemasanBatch: { update: jest.fn() },
+      masterKemasan: { findUnique: jest.fn().mockResolvedValue({ deleted_at: null, nama_ukuran: 'Kemasan 250 g' }) },
+      kemasanMasuk: { aggregate: jest.fn().mockResolvedValue({ _sum: { jumlah: 100 } }) },
+      pemakaianMaterialBatch: {
+        aggregate: jest.fn().mockResolvedValue({ _sum: { jumlah_terpakai: 0, jumlah_rusak: 0 } }),
+        create: jest.fn().mockResolvedValue({ id: 99 }),
+      },
+      penyesuaianStok: { aggregate: jest.fn().mockResolvedValue({ _sum: { selisih: 0 } }) },
+      logAktivitas: { create: jest.fn() },
+    };
+    const prisma = {
+      $transaction: jest.fn(async (cb: (client: typeof tx) => unknown) => cb(tx)),
+    } as unknown as PrismaService;
+    return { service: new BatchesService(prisma), tx };
+  };
+
+  it('menolak perubahan jumlah total pada batch multi-varian', async () => {
+    const { service, tx } = createSvc([
+      { id: 1, kode_batch: 'CKJ-261231-02', kode_produk: 'CKJ-250', kode_kemasan: 'KMS-01', jumlah_kemasan: 8, keluar: [], produk: { nama_produk: 'Cookies jagung 250 g' } },
+      { id: 2, kode_batch: 'CKJ-261231-02', kode_produk: 'CKJ-500', kode_kemasan: 'KMS-02', jumlah_kemasan: 2, keluar: [], produk: { nama_produk: 'Cookies jagung 500 g' } },
+    ]);
+    await expect(service.updateHasil('CKJ-261231-02', { jumlah_diproduksi: 12 })).rejects.toThrow('multi-varian');
+    expect(tx.batchProduksi.update).not.toHaveBeenCalled();
+  });
+
+  it('menyinkronkan hasil_kemasan saat batch satu varian diubah jumlahnya', async () => {
+    const { service, tx } = createSvc([
+      { id: 1, kode_batch: 'CKJ-261231-02', kode_produk: 'CKJ-250', kode_kemasan: 'KMS-01', jumlah_kemasan: 10, keluar: [], produk: { nama_produk: 'Cookies jagung 250 g' } },
+    ]);
+    await service.updateHasil('CKJ-261231-02', { jumlah_diproduksi: 12 });
+    expect(tx.hasilKemasanBatch.update).toHaveBeenCalledWith({
+      where: { id: 1 },
+      data: { jumlah_kemasan: 12 },
+    });
+  });
+
+  it('mengizinkan tambah kemasan lewat addMaterial pada batch bersatuan kemasan', async () => {
+    const { service, tx } = createSvc([
+      { id: 1, kode_batch: 'CKJ-261231-02', kode_produk: 'CKJ-250', kode_kemasan: 'KMS-01', jumlah_kemasan: 10, keluar: [], produk: { nama_produk: 'Cookies jagung 250 g' } },
+    ]);
+    await expect(
+      service.addMaterial('CKJ-261231-02', { jenis: 'kemasan', kode_material: 'KMS-01', jumlah_terpakai: 1, jumlah_rusak: 0 }),
+    ).resolves.toMatchObject({ kode_batch: 'CKJ-261231-02' });
+    expect(tx.pemakaianMaterialBatch.create).toHaveBeenCalled();
   });
 });

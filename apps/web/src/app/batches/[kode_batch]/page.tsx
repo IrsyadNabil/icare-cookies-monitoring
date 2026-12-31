@@ -283,11 +283,19 @@ function BatchDetailContent() {
 
   async function handleSaveHasil(e: FormEvent) {
     e.preventDefault();
+    const isMultiVarian = (batch?.hasil_kemasan?.length ?? 0) > 1;
     const setuju = await konfirmasi({
       judul: 'Simpan perubahan hasil produksi?',
       rincian: [
         ['Batch', kodeBatch],
-        ['Jumlah diproduksi', `${Number(jumlahDiproduksi)} pcs`],
+        ...(isMultiVarian
+          ? []
+          : ([
+              [
+                'Jumlah diproduksi',
+                `${Number(jumlahDiproduksi)} ${batch?.hasil_kemasan?.length ? 'kemasan' : 'pcs'}`,
+              ],
+            ] as [string, string][])),
         ['Jumlah reject', `${Number(jumlahReject || 0)} pcs`],
       ],
     });
@@ -297,7 +305,7 @@ function BatchDetailContent() {
     setHasilError(null);
     try {
       const updated = await updateBatchHasil(kodeBatch, {
-        jumlah_diproduksi: Number(jumlahDiproduksi),
+        ...(isMultiVarian ? {} : { jumlah_diproduksi: Number(jumlahDiproduksi) }),
         jumlah_reject: Number(jumlahReject || 0),
         catatan: catatan.trim() || null,
       });
@@ -444,7 +452,7 @@ function BatchDetailContent() {
           const effectiveStatus = selectedVarian
             ? selectedVarian.sisa_kemasan <= 0
               ? 'Habis'
-              : batch.sisa_hari < 0
+              : batch.sisa_hari <= 0
                 ? 'Expired'
                 : batch.sisa_hari <= 10
                   ? 'Mendekati expired'
@@ -1037,17 +1045,25 @@ function BatchDetailContent() {
                       htmlFor="edit_diproduksi"
                       className="mb-1.5 block text-base font-medium text-zinc-900"
                     >
-                      Jumlah diproduksi (pcs)
+                      Jumlah diproduksi (
+                      {batch.hasil_kemasan?.length ? 'kemasan' : 'pcs'})
                     </label>
                     <input
                       id="edit_diproduksi"
                       type="number"
                       min={1}
                       required
+                      disabled={(batch.hasil_kemasan?.length ?? 0) > 1}
                       value={jumlahDiproduksi}
                       onChange={(e) => setJumlahDiproduksi(e.target.value)}
-                      className="min-h-[44px] w-full rounded-2xl border border-zinc-200 bg-white px-4 text-sm text-zinc-900 focus:border-[#155E3E] focus:outline-none sm:text-base"
+                      className="min-h-[44px] w-full rounded-2xl border border-zinc-200 bg-white px-4 text-sm text-zinc-900 focus:border-[#155E3E] focus:outline-none disabled:bg-zinc-100 disabled:text-zinc-500 sm:text-base"
                     />
+                    {(batch.hasil_kemasan?.length ?? 0) > 1 && (
+                      <p className="mt-1 text-xs text-zinc-500">
+                        Jumlah total dikunci untuk batch multi-varian agar rincian
+                        kemasan tetap sinkron.
+                      </p>
+                    )}
                   </div>
                   <div>
                     <label

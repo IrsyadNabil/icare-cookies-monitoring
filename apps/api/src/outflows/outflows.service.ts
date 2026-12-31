@@ -1,4 +1,5 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { gramDariNama } from '@cookies/shared';
 import { DemoStore } from '../common/demo-store';
 import { calculateBatchStatus, sortBatchesFefo, validateNonNegativeStock } from '../common/stock-rules';
 import { PrismaService } from '../prisma/prisma.service';
@@ -65,18 +66,27 @@ export class OutflowsService {
           jumlah_diproduksi: b.jumlah_diproduksi,
           tanggal_expired: day(b.tanggal_expired),
           keluar: b.keluar.reduce((a, k) => a + k.jumlah, 0),
-          hasil_kemasan: (b.hasil_kemasan ?? []).map((h) => {
-            const jumlah_keluar = (h.keluar ?? []).reduce((a, k) => a + k.jumlah, 0);
-            return {
-              id: h.id,
-              kode_produk: h.kode_produk,
-              nama_produk: h.produk?.nama_produk ?? h.kode_produk,
-              kode_kemasan: h.kode_kemasan ?? null,
-              jumlah_kemasan: h.jumlah_kemasan,
-              jumlah_keluar,
-              sisa: Math.max(0, h.jumlah_kemasan - jumlah_keluar),
-            };
-          }),
+          hasil_kemasan: (b.hasil_kemasan ?? [])
+            .map((h) => {
+              const jumlah_keluar = (h.keluar ?? []).reduce((a, k) => a + k.jumlah, 0);
+              return {
+                id: h.id,
+                kode_produk: h.kode_produk,
+                nama_produk: h.produk?.nama_produk ?? h.kode_produk,
+                kode_kemasan: h.kode_kemasan ?? null,
+                jumlah_kemasan: h.jumlah_kemasan,
+                jumlah_keluar,
+                sisa: Math.max(0, h.jumlah_kemasan - jumlah_keluar),
+              };
+            })
+            .sort((a, b) => {
+              const ga = gramDariNama(a.nama_produk) ?? Number.MAX_SAFE_INTEGER;
+              const gb = gramDariNama(b.nama_produk) ?? Number.MAX_SAFE_INTEGER;
+              if (ga !== gb) return ga - gb;
+              const nameCmp = a.nama_produk.localeCompare(b.nama_produk, 'id');
+              if (nameCmp !== 0) return nameCmp;
+              return a.id - b.id;
+            }),
         }));
     return sortBatchesFefo(
       rows.map((b) => {
@@ -263,7 +273,7 @@ export class OutflowsService {
           sisa - jumlah,
           batch.tanggal_expired,
           10,
-          dto.tanggal,
+          hariIniWib(),
         ).status;
         if (nextStatus !== batch.status) {
           await tx.batchProduksi.update({

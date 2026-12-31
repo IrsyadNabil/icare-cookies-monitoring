@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { JenisMaterial } from '@prisma/client';
+import { gramDariNama } from '@cookies/shared';
 import { PrismaService } from '../prisma/prisma.service';
 import { DemoStore } from '../common/demo-store';
 import { PerlengkapanService } from '../perlengkapan/perlengkapan.service';
@@ -159,12 +160,15 @@ export class DashboardService {
       ) {
         return false;
       }
-      if (
-        query?.produk &&
-        query.produk !== 'semua' &&
-        b.kode_produk.toLowerCase() !== query.produk.toLowerCase()
-      ) {
-        return false;
+      if (query?.produk && query.produk !== 'semua') {
+        const qProd = query.produk.toLowerCase();
+        const matchesInduk = b.kode_produk.toLowerCase() === qProd;
+        const matchesVarian = (b.hasil_kemasan ?? []).some(
+          (h) => h.kode_produk.toLowerCase() === qProd,
+        );
+        if (!matchesInduk && !matchesVarian) {
+          return false;
+        }
       }
       return true;
     });
@@ -213,9 +217,24 @@ export class DashboardService {
       bahanExpiryWarnings,
     );
 
-    const daftarProduk = Array.from(
-      new Map(allBatches.map((b) => [b.kode_produk, b.nama_produk])).entries(),
-    ).map(([kode_produk, nama_produk]) => ({ kode_produk, nama_produk }));
+    const produkMap = new Map<string, string>();
+    for (const b of allBatches) {
+      if (b.hasil_kemasan && b.hasil_kemasan.length > 0) {
+        for (const h of b.hasil_kemasan) {
+          produkMap.set(h.kode_produk, h.nama_produk);
+        }
+      } else {
+        produkMap.set(b.kode_produk, b.nama_produk);
+      }
+    }
+    const daftarProduk = Array.from(produkMap.entries())
+      .map(([kode_produk, nama_produk]) => ({ kode_produk, nama_produk }))
+      .sort((a, b) => {
+        const ga = gramDariNama(a.nama_produk) ?? Number.MAX_SAFE_INTEGER;
+        const gb = gramDariNama(b.nama_produk) ?? Number.MAX_SAFE_INTEGER;
+        if (ga !== gb) return ga - gb;
+        return a.nama_produk.localeCompare(b.nama_produk, 'id');
+      });
 
     return {
       meta: {
@@ -281,13 +300,25 @@ export class DashboardService {
   ): InAppNotification[] {
     const list: InAppNotification[] = [];
 
+    const formatBatchProdukLabel = (b: BatchSummaryRow) => {
+      if (b.hasil_kemasan && b.hasil_kemasan.length > 1) {
+        const sisaVarian = b.hasil_kemasan.filter((h) => h.sisa > 0);
+        if (sisaVarian.length > 0) {
+          return sisaVarian
+            .map((h) => `${h.nama_produk} (${h.sisa})`)
+            .join(', ');
+        }
+      }
+      return b.nama_produk;
+    };
+
     for (const b of batchExpired) {
       list.push({
         id: `batch-exp-${b.kode_batch}`,
         level: 'kritis',
         kategori: 'batch_expired',
-        judul: `Batch ${b.kode_batch} sudah expired`,
-        pesan: `${b.nama_produk} masih tersisa ${b.sisa} pcs dan melewati tanggal expired (${b.tanggal_expired}).`,
+        judul: `Batch ${b.kode_batch} sudah kedaluwarsa`,
+        pesan: `${formatBatchProdukLabel(b)} masih tersisa ${b.sisa} ${b.hasil_kemasan?.length ? 'kemasan' : 'pcs'} dan melewati tanggal kedaluwarsa (${b.tanggal_expired}).`,
         targetPath: '/#stok-utama',
         tanggal: b.tanggal_expired,
       });
@@ -298,8 +329,8 @@ export class DashboardService {
         id: `batch-near-${b.kode_batch}`,
         level: 'peringatan',
         kategori: 'batch_mendekati_expired',
-        judul: `Batch ${b.kode_batch} mendekati expired`,
-        pesan: `${b.nama_produk} tersisa ${b.sisa} pcs, kedaluwarsa dalam ${b.sisa_hari} hari (${b.tanggal_expired}). Utamakan keluar (FEFO).`,
+        judul: `Batch ${b.kode_batch} mendekati kedaluwarsa`,
+        pesan: `${formatBatchProdukLabel(b)} tersisa ${b.sisa} ${b.hasil_kemasan?.length ? 'kemasan' : 'pcs'}, kedaluwarsa dalam ${b.sisa_hari} hari (${b.tanggal_expired}). Utamakan keluar (FEFO).`,
         targetPath: '/#stok-utama',
         tanggal: b.tanggal_expired,
       });
@@ -816,17 +847,26 @@ export class DashboardService {
         sisa_hari: sisaHari,
         status,
         pelaksana: b.pelaksana,
-        hasil_kemasan: (b.hasil_kemasan ?? []).map((h) => {
-          const keluarVarian = (h.keluar ?? []).reduce((a, k) => a + k.jumlah, 0);
-          return {
-            id: h.id,
-            kode_produk: h.kode_produk,
-            nama_produk: h.produk?.nama_produk ?? h.kode_produk,
-            jumlah_kemasan: h.jumlah_kemasan,
-            jumlah_keluar: keluarVarian,
-            sisa: Math.max(0, h.jumlah_kemasan - keluarVarian),
-          };
-        }),
+        hasil_kemasan: (b.hasil_kemasan ?? [])
+          .map((h) => {
+            const keluarVarian = (h.keluar ?? []).reduce((a, k) => a + k.jumlah, 0);
+            return {
+              id: h.id,
+              kode_produk: h.kode_produk,
+              nama_produk: h.produk?.nama_produk ?? h.kode_produk,
+              jumlah_kemasan: h.jumlah_kemasan,
+              jumlah_keluar: keluarVarian,
+              sisa: Math.max(0, h.jumlah_kemasan - keluarVarian),
+            };
+          })
+          .sort((a, b) => {
+            const ga = gramDariNama(a.nama_produk) ?? Number.MAX_SAFE_INTEGER;
+            const gb = gramDariNama(b.nama_produk) ?? Number.MAX_SAFE_INTEGER;
+            if (ga !== gb) return ga - gb;
+            const nameCmp = a.nama_produk.localeCompare(b.nama_produk, 'id');
+            if (nameCmp !== 0) return nameCmp;
+            return a.id - b.id;
+          }),
       };
     });
 

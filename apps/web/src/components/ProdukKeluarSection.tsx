@@ -91,7 +91,7 @@ export function ProdukKeluarSection() {
       : undefined;
   const isBatchExpired = Boolean(
     terpilih &&
-      (terpilih.status === 'Expired' || tanggal > terpilih.tanggal_expired),
+      (terpilih.status === 'Expired' || tanggal >= terpilih.tanggal_expired),
   );
 
   useEffect(() => {

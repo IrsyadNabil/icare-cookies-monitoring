@@ -9,6 +9,7 @@ import {
   CreateBatchInput,
   createBatchSchema,
   formatSuffixUkuran,
+  gramDariNama,
   pcsPerKemasan,
 } from '@cookies/shared';
 import { z } from 'zod';
@@ -19,6 +20,9 @@ import {
 import {
   calculateDaysRemaining,
   calculateStockBalance,
+  hitungSaldoLangsungLot,
+  hitungSisaLot,
+  roundStock,
 } from '../common/stock-rules';
 import { PrismaService } from '../prisma/prisma.service';
 import {
@@ -105,18 +109,27 @@ export class BatchesService {
       batch.tanggal_expired,
       batasHari,
     );
-    const hasil_kemasan = (batch.hasil_kemasan ?? []).map((h) => {
-      const jumlah_keluar = (h.keluar ?? []).reduce(
-        (sum, k) => sum + k.jumlah,
-        0,
-      );
-      return {
-        ...h,
-        nama_produk: h.produk?.nama_produk ?? h.kode_produk,
-        jumlah_keluar,
-        sisa_kemasan: Math.max(0, h.jumlah_kemasan - jumlah_keluar),
-      };
-    });
+    const hasil_kemasan = (batch.hasil_kemasan ?? [])
+      .map((h) => {
+        const jumlah_keluar = (h.keluar ?? []).reduce(
+          (sum, k) => sum + k.jumlah,
+          0,
+        );
+        return {
+          ...h,
+          nama_produk: h.produk?.nama_produk ?? h.kode_produk,
+          jumlah_keluar,
+          sisa_kemasan: Math.max(0, h.jumlah_kemasan - jumlah_keluar),
+        };
+      })
+      .sort((a, b) => {
+        const ga = gramDariNama(a.nama_produk) ?? Number.MAX_SAFE_INTEGER;
+        const gb = gramDariNama(b.nama_produk) ?? Number.MAX_SAFE_INTEGER;
+        if (ga !== gb) return ga - gb;
+        const nameCmp = a.nama_produk.localeCompare(b.nama_produk, 'id');
+        if (nameCmp !== 0) return nameCmp;
+        return a.id - b.id;
+      });
 
     return {
       ...batch,
@@ -320,7 +333,7 @@ export class BatchesService {
     const parsed = createBatchSchema.safeParse(rawBody);
     if (!parsed.success) {
       throw new BadRequestException({
-        message: 'Validasi batch gagal',
+        message: parsed.error.issues[0]?.message ?? 'Validasi batch gagal',
         errors: parsed.error.flatten().fieldErrors,
       });
     }
@@ -434,9 +447,9 @@ export class BatchesService {
           throw new ConflictException(`Kode batch ${kodeBatch} sudah ada`);
         }
 
-        // Tolak pemakaian material yang akan membuat stok negatif.
-        await this.cekStokMaterial(tx, input.material ?? []);
+        // Tolak pemakaian lot tidak valid/kedaluwarsa dan stok negatif.
         await this.cekLotBahan(tx, input.material ?? []);
+        await this.cekStokMaterial(tx, input.material ?? []);
 
         if (input.satuan_hasil === 'kemasan') {
           const kemasanDipakai = (input.material ?? [])
@@ -541,6 +554,16 @@ export class BatchesService {
                 where: { deleted_at: null },
                 select: { jumlah: true },
               },
+              hasil_kemasan: {
+                where: { deleted_at: null },
+                orderBy: { id: 'asc' },
+                include: {
+                  keluar: {
+                    where: { deleted_at: null },
+                    select: { jumlah: true },
+                  },
+                },
+              },
             },
           });
 
@@ -548,12 +571,23 @@ export class BatchesService {
             throw new NotFoundException(`Batch ${kodeBatch} tidak ditemukan`);
           }
 
+          const hasilKemasanList = existing.hasil_kemasan ?? [];
           const totalKeluar = existing.keluar.reduce(
             (sum, item) => sum + item.jumlah,
             0,
           );
           const nextJumlahDiproduksi =
             input.jumlah_diproduksi ?? existing.jumlah_diproduksi;
+
+          if (
+            hasilKemasanList.length > 1 &&
+            input.jumlah_diproduksi !== undefined &&
+            input.jumlah_diproduksi !== existing.jumlah_diproduksi
+          ) {
+            throw new BadRequestException(
+              'Jumlah total batch multi-varian tidak dapat diubah langsung agar rincian tiap varian tetap sinkron.',
+            );
+          }
 
           if (nextJumlahDiproduksi < totalKeluar) {
             throw new BadRequestException(
@@ -570,8 +604,11 @@ export class BatchesService {
             );
           }
 
-          // Data lama (isi sudah melebihi hasil) tidak ikut diblokir
-          if (nextJumlahDiproduksi < existing.jumlah_diproduksi) {
+          // Data lama (isi sudah melebihi hasil) tidak ikut diblokir; lewati pada batch satuan kemasan
+          if (
+            hasilKemasanList.length === 0 &&
+            nextJumlahDiproduksi < existing.jumlah_diproduksi
+          ) {
             const terpasang = await tx.pemakaianMaterialBatch.findMany({
               where: { kode_batch: kodeBatch, jenis: 'kemasan', deleted_at: null },
             });
@@ -589,6 +626,17 @@ export class BatchesService {
                 `Sudah ${isi} pcs yang masuk kemasan, jumlah produk jadi tidak boleh di bawah itu.`,
               );
             }
+          }
+
+          if (
+            hasilKemasanList.length === 1 &&
+            input.jumlah_diproduksi !== undefined &&
+            input.jumlah_diproduksi !== existing.jumlah_diproduksi
+          ) {
+            await tx.hasilKemasanBatch.update({
+              where: { id: hasilKemasanList[0].id },
+              data: { jumlah_kemasan: nextJumlahDiproduksi },
+            });
           }
 
           const sisaStok = nextJumlahDiproduksi - totalKeluar;
@@ -681,6 +729,12 @@ export class BatchesService {
         async (tx) => {
           const batch = await tx.batchProduksi.findUnique({
             where: { kode_batch: kodeBatch },
+            include: {
+              hasil_kemasan: {
+                where: { deleted_at: null },
+                select: { id: true },
+              },
+            },
           });
           if (!batch || batch.deleted_at) {
             throw new NotFoundException(`Batch ${kodeBatch} tidak ditemukan`);
@@ -697,7 +751,10 @@ export class BatchesService {
           ];
           await this.cekStokMaterial(tx, materialItem);
           await this.cekLotBahan(tx, materialItem);
-          if (input.jenis === 'kemasan') {
+          if (
+            input.jenis === 'kemasan' &&
+            (batch.hasil_kemasan?.length ?? 0) === 0
+          ) {
             const terpasang = await tx.pemakaianMaterialBatch.findMany({
               where: { kode_batch: kodeBatch, jenis: 'kemasan', deleted_at: null },
             });
@@ -814,29 +871,161 @@ export class BatchesService {
     return total;
   }
 
-  // D-09: lot yang dipilih harus milik bahan yang dipakai dan belum kedaluwarsa
+  // D-09: lot yang dipilih harus milik bahan yang dipakai, belum kedaluwarsa, dan saldonya cukup
   private async cekLotBahan(
     tx: Prisma.TransactionClient,
     material: CreateBatchInput['material'],
   ) {
     const todayIso = this.todayJakartaIso();
+    const kebutuhanPerLot = new Map<
+      string,
+      { kode: string; idMasuk: number; jumlah: number }
+    >();
+    const kodeList = new Set<string>();
+
     for (const m of material ?? []) {
       if (!m.id_bahan_masuk) continue;
-      const lot = await tx.bahanMasuk.findFirst({
-        where: { id: m.id_bahan_masuk, deleted_at: null },
-      });
-      if (m.jenis !== 'bahan' || lot?.kode_bahan !== m.kode_material) {
+      if (m.jenis !== 'bahan') {
         throw new BadRequestException(
           `Lot bahan tidak sesuai untuk ${m.kode_material}.`,
         );
       }
+      const key = `${m.kode_material}:${m.id_bahan_masuk}`;
+      const qty = roundStock(m.jumlah_terpakai + (m.jumlah_rusak ?? 0));
+      const prev = kebutuhanPerLot.get(key);
+      kebutuhanPerLot.set(key, {
+        kode: m.kode_material,
+        idMasuk: m.id_bahan_masuk,
+        jumlah: roundStock((prev?.jumlah ?? 0) + qty),
+      });
+      kodeList.add(m.kode_material);
+    }
+
+    if (kebutuhanPerLot.size === 0) return;
+
+    const dataByKode = new Map<
+      string,
+      {
+        lotMasuk: Array<{
+          id: number;
+          kode_bahan: string;
+          no_lot?: string | null;
+          tanggal: Date;
+          tgl_kedaluwarsa: Date | null;
+          jumlah: Prisma.Decimal | number | string;
+        }>;
+        pemakaianRows: Array<{
+          id: number;
+          id_bahan_masuk: number | null;
+          jumlah_terpakai: Prisma.Decimal | number | string;
+          jumlah_rusak: Prisma.Decimal | number | string;
+          batch: { tanggal_produksi: Date };
+        }>;
+        penyesuaianRows: Array<{
+          id: number;
+          tanggal: Date;
+          selisih: Prisma.Decimal | number | string;
+          alasan: string;
+        }>;
+      }
+    >();
+
+    for (const kode of kodeList) {
+      const [lotMasuk, pemakaianRows, penyesuaianRows] = await Promise.all([
+        tx.bahanMasuk.findMany({
+          where: { kode_bahan: kode, deleted_at: null },
+        }),
+        tx.pemakaianMaterialBatch.findMany({
+          where: { jenis: 'bahan', kode_material: kode, deleted_at: null },
+          select: {
+            id: true,
+            id_bahan_masuk: true,
+            jumlah_terpakai: true,
+            jumlah_rusak: true,
+            batch: { select: { tanggal_produksi: true } },
+          },
+        }),
+        tx.penyesuaianStok.findMany({
+          where: { jenis_item: 'bahan', kode_item: kode, deleted_at: null },
+          select: {
+            id: true,
+            tanggal: true,
+            selisih: true,
+            alasan: true,
+          },
+        }),
+      ]);
+      dataByKode.set(kode, { lotMasuk, pemakaianRows, penyesuaianRows });
+    }
+
+    for (const { kode, idMasuk, jumlah } of kebutuhanPerLot.values()) {
+      const data = dataByKode.get(kode)!;
+      const lot = data.lotMasuk.find((l) => l.id === idMasuk);
+      if (!lot || lot.kode_bahan !== kode) {
+        throw new BadRequestException(`Lot bahan tidak sesuai untuk ${kode}.`);
+      }
+
       if (lot.tgl_kedaluwarsa) {
         const expStr = lot.tgl_kedaluwarsa.toISOString().slice(0, 10);
         if (calculateDaysRemaining(expStr, todayIso) <= 0) {
           throw new BadRequestException(
-            `Lot bahan ${m.kode_material} (${lot.no_lot ?? `#${lot.id}`}) sudah kedaluwarsa (${expStr}) dan tidak boleh digunakan untuk produksi.`,
+            `Lot bahan ${kode} (${lot.no_lot ?? `#${lot.id}`}) sudah kedaluwarsa (${expStr}) dan tidak boleh digunakan untuk produksi.`,
           );
         }
+      }
+
+      const usedOnLot = roundStock(
+        data.pemakaianRows
+          .filter((p) => p.id_bahan_masuk === lot.id)
+          .reduce(
+            (sum, p) =>
+              sum + Number(p.jumlah_terpakai) + Number(p.jumlah_rusak ?? 0),
+            0,
+          ),
+      );
+      const saldoLangsung = hitungSaldoLangsungLot(
+        Number(lot.jumlah),
+        usedOnLot,
+      );
+      const sisaFefoMap = hitungSisaLot(
+        data.lotMasuk.map((l) => ({
+          id: l.id,
+          tanggal: l.tanggal.toISOString().slice(0, 10),
+          jumlah: Number(l.jumlah),
+          tgl_kedaluwarsa: l.tgl_kedaluwarsa
+            ? l.tgl_kedaluwarsa.toISOString().slice(0, 10)
+            : null,
+        })),
+        data.pemakaianRows.map((p) => ({
+          tanggal: p.batch.tanggal_produksi.toISOString().slice(0, 10),
+          jumlah: roundStock(
+            Number(p.jumlah_terpakai) + Number(p.jumlah_rusak ?? 0),
+          ),
+          idLot: p.id_bahan_masuk,
+        })),
+        data.penyesuaianRows.map((s) => ({
+          tanggal: s.tanggal.toISOString().slice(0, 10),
+          selisih: Number(s.selisih),
+          alasan: s.alasan,
+        })),
+      );
+      const tersedia = Math.max(
+        0,
+        roundStock(
+          Math.min(saldoLangsung, sisaFefoMap.get(lot.id) ?? saldoLangsung),
+        ),
+      );
+      const labelLot = lot.no_lot ?? `#${lot.id}`;
+
+      if (tersedia <= 0) {
+        throw new BadRequestException(
+          `Stok lot ${labelLot} (${kode}) sudah habis (sisa 0).`,
+        );
+      }
+      if (jumlah > tersedia) {
+        throw new BadRequestException(
+          `Stok lot ${labelLot} (${kode}) tidak cukup. Dibutuhkan ${jumlah}, tersedia ${tersedia}.`,
+        );
       }
     }
   }
@@ -867,45 +1056,31 @@ export class BatchesService {
     }
 
     for (const { jenis, kode, jumlah } of dibutuhkan.values()) {
-      const masuk =
+      const master =
         jenis === 'bahan'
-          ? await tx.bahanMasuk.aggregate({
-              where: { kode_bahan: kode, deleted_at: null },
-              _sum: { jumlah: true },
+          ? await tx.masterBahan.findUnique({
+              where: { kode_bahan: kode },
+              select: { deleted_at: true },
             })
           : jenis === 'kemasan'
-            ? await tx.kemasanMasuk.aggregate({
-                where: { kode_kemasan: kode, deleted_at: null },
-                _sum: { jumlah: true },
+            ? await tx.masterKemasan.findUnique({
+                where: { kode_kemasan: kode },
+                select: { deleted_at: true },
               })
             : jenis === 'label'
-              ? await tx.labelMasuk.aggregate({
-                  where: { kode_label: kode, deleted_at: null },
-                  _sum: { jumlah: true },
+              ? await tx.masterLabel.findUnique({
+                  where: { kode_label: kode },
+                  select: { deleted_at: true },
                 })
-              : await tx.perlengkapanMasuk.aggregate({
-                  where: { kode_perlengkapan: kode, deleted_at: null },
-                  _sum: { jumlah: true },
+              : await tx.masterPerlengkapan.findUnique({
+                  where: { kode_perlengkapan: kode },
+                  select: { deleted_at: true },
                 });
-      const pakai = await tx.pemakaianMaterialBatch.aggregate({
-        where: { jenis, kode_material: kode, deleted_at: null },
-        _sum: { jumlah_terpakai: true, jumlah_rusak: true },
-      });
-      const koreksi = await tx.penyesuaianStok.aggregate({
-        where: { jenis_item: jenis, kode_item: kode, deleted_at: null },
-        _sum: { selisih: true },
-      });
-
-      const totalTerpakai = Number(pakai._sum.jumlah_terpakai ?? 0);
-      const totalRusak = Number(pakai._sum.jumlah_rusak ?? 0);
-      const totalPenyesuaian = Number(koreksi._sum.selisih ?? 0);
-
-      const sisa = calculateStockBalance({
-        totalMasuk: Number(masuk._sum.jumlah ?? 0),
-        totalTerpakai,
-        totalRusak,
-        totalPenyesuaian,
-      });
+      if (!master || master.deleted_at) {
+        throw new BadRequestException(
+          `Material ${jenis} ${kode} tidak ditemukan atau sudah dihapus.`,
+        );
+      }
 
       if (jenis === 'bahan') {
         const [lotMasuk, pemakaianRows, penyesuaianRows, logRows] =
@@ -950,8 +1125,30 @@ export class BatchesService {
             }),
           ]);
 
+        const totalMasuk = (lotMasuk ?? []).reduce(
+          (sum, lot) => sum + Number(lot.jumlah),
+          0,
+        );
+        const totalTerpakai = (pemakaianRows ?? []).reduce(
+          (sum, p) => sum + Number(p.jumlah_terpakai),
+          0,
+        );
+        const totalRusak = (pemakaianRows ?? []).reduce(
+          (sum, p) => sum + Number(p.jumlah_rusak ?? 0),
+          0,
+        );
+        const totalPenyesuaian = (penyesuaianRows ?? []).reduce(
+          (sum, s) => sum + Number(s.selisih),
+          0,
+        );
+        const sisa = calculateStockBalance({
+          totalMasuk,
+          totalTerpakai,
+          totalRusak,
+          totalPenyesuaian,
+        });
+
         const logOrder = extractBahanLogOrder(logRows ?? []);
-        const round2 = (v: number) => Math.round(v * 100) / 100;
         const todayIso = this.todayJakartaIso();
         const fefoLots = allocateFefoLots({
           masukList: (lotMasuk ?? []).map((lot) => ({
@@ -985,7 +1182,7 @@ export class BatchesService {
           referenceDate: todayIso,
         });
 
-        const stokKedaluwarsa = round2(
+        const stokKedaluwarsa = roundStock(
           fefoLots
             .filter(
               (l) => l.perkiraan_sisa > 0 && l.expiry_status === 'kedaluwarsa',
@@ -993,7 +1190,7 @@ export class BatchesService {
             .reduce((acc, l) => acc + l.perkiraan_sisa, 0),
         );
 
-        const stokLayakPakai = Math.max(0, round2(sisa - stokKedaluwarsa));
+        const stokLayakPakai = Math.max(0, roundStock(sisa - stokKedaluwarsa));
         if (stokKedaluwarsa > 0 && jumlah > stokLayakPakai) {
           if (stokLayakPakai <= 0) {
             throw new BadRequestException(
@@ -1004,12 +1201,49 @@ export class BatchesService {
             `Stok layak pakai bahan baku ${kode} tidak cukup. Dibutuhkan ${jumlah}, layak pakai ${stokLayakPakai} (${stokKedaluwarsa} sudah kedaluwarsa dan tidak boleh dipakai).`,
           );
         }
+
+        if (jumlah > sisa) {
+          throw new BadRequestException(
+            `Stok bahan baku ${kode} tidak cukup. Dibutuhkan ${jumlah}, sisa ${sisa}.`,
+          );
+        }
+        continue;
       }
+
+      const masuk =
+        jenis === 'kemasan'
+          ? await tx.kemasanMasuk.aggregate({
+              where: { kode_kemasan: kode, deleted_at: null },
+              _sum: { jumlah: true },
+            })
+          : jenis === 'label'
+            ? await tx.labelMasuk.aggregate({
+                where: { kode_label: kode, deleted_at: null },
+                _sum: { jumlah: true },
+              })
+            : await tx.perlengkapanMasuk.aggregate({
+                where: { kode_perlengkapan: kode, deleted_at: null },
+                _sum: { jumlah: true },
+              });
+      const pakai = await tx.pemakaianMaterialBatch.aggregate({
+        where: { jenis, kode_material: kode, deleted_at: null },
+        _sum: { jumlah_terpakai: true, jumlah_rusak: true },
+      });
+      const koreksi = await tx.penyesuaianStok.aggregate({
+        where: { jenis_item: jenis, kode_item: kode, deleted_at: null },
+        _sum: { selisih: true },
+      });
+
+      const sisa = calculateStockBalance({
+        totalMasuk: Number(masuk._sum.jumlah ?? 0),
+        totalTerpakai: Number(pakai._sum.jumlah_terpakai ?? 0),
+        totalRusak: Number(pakai._sum.jumlah_rusak ?? 0),
+        totalPenyesuaian: Number(koreksi._sum.selisih ?? 0),
+      });
 
       if (jumlah > sisa) {
         throw new BadRequestException(
-          `Stok ${jenis === 'bahan' ? 'bahan baku' : jenis} ${kode} tidak cukup. ` +
-            `Dibutuhkan ${jumlah}, sisa ${sisa}.`,
+          `Stok ${jenis} ${kode} tidak cukup. Dibutuhkan ${jumlah}, sisa ${sisa}.`,
         );
       }
     }

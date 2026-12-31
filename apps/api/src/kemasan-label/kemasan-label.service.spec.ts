@@ -228,4 +228,38 @@ describe('KemasanLabelService deletions', () => {
       }),
     );
   });
+
+  it('hides depleted (Habis) batches in getReconciliation even when label differs', async () => {
+    const prisma = {
+      batchProduksi: {
+        findMany: jest.fn().mockResolvedValue([
+          {
+            kode_batch: 'CKJ-261120-01',
+            tanggal_produksi: new Date('2026-11-20T00:00:00.000Z'),
+            jumlah_diproduksi: 45,
+            produk: { nama_produk: 'Cookies jagung 500 g' },
+            keluar: [{ jumlah: 45 }],
+            material: [
+              { jenis: 'kemasan', kode_material: 'KMS-02', jumlah_terpakai: 45 },
+              { jenis: 'label', kode_material: 'LBL-01', jumlah_terpakai: 0 },
+            ],
+          },
+          {
+            kode_batch: 'CKJ-261201-01',
+            tanggal_produksi: new Date('2026-12-01T00:00:00.000Z'),
+            jumlah_diproduksi: 20,
+            produk: { nama_produk: 'Cookies jagung 250 g' },
+            keluar: [{ jumlah: 5 }],
+            material: [
+              { jenis: 'kemasan', kode_material: 'KMS-01', jumlah_terpakai: 20 },
+              { jenis: 'label', kode_material: 'LBL-01', jumlah_terpakai: 18 },
+            ],
+          },
+        ]),
+      },
+    } as unknown as PrismaService;
+    const svc = new KemasanLabelService(prisma);
+    const rows = await svc.getReconciliation();
+    expect(rows.map((r) => r.kode_batch)).toEqual(['CKJ-261201-01']);
+  });
 });

@@ -158,12 +158,22 @@ function DashboardContent({
     if (!data) return [];
     const rows: ActionRow[] = [];
 
+    const formatBatchLabel = (b: DashboardResponse['produkBatch'][number]) => {
+      if (b.hasil_kemasan && b.hasil_kemasan.length > 1) {
+        const sisaVarian = b.hasil_kemasan.filter((h) => h.sisa > 0);
+        if (sisaVarian.length > 0) {
+          return sisaVarian.map((h) => h.nama_produk).join(', ');
+        }
+      }
+      return b.nama_produk;
+    };
+
     for (const b of data.peringatan.batchExpired) {
       rows.push({
         id: `batch-exp-${b.kode_batch}`,
         priority: 0,
-        barang: `${b.nama_produk} (${b.kode_batch})`,
-        sisa: `${formatNumberId(b.sisa)} pcs`,
+        barang: `${formatBatchLabel(b)} (${b.kode_batch})`,
+        sisa: `${formatNumberId(b.sisa)} ${b.hasil_kemasan?.length ? 'kemasan' : 'pcs'}`,
         statusLevel: 'kritis',
         href: `/batches/${encodeURIComponent(b.kode_batch)}?from=beranda`,
       });
@@ -185,8 +195,8 @@ function DashboardContent({
       rows.push({
         id: `batch-near-${b.kode_batch}`,
         priority: 1,
-        barang: `${b.nama_produk} (${b.kode_batch})`,
-        sisa: `${formatNumberId(b.sisa)} pcs`,
+        barang: `${formatBatchLabel(b)} (${b.kode_batch})`,
+        sisa: `${formatNumberId(b.sisa)} ${b.hasil_kemasan?.length ? 'kemasan' : 'pcs'}`,
         statusLevel: 'mendesak',
         href: `/batches/${encodeURIComponent(b.kode_batch)}?from=beranda`,
       });
@@ -548,11 +558,17 @@ function DashboardContent({
     if (!data) return [];
     return data.produkBatch.flatMap((b) => {
       if (b.hasil_kemasan && b.hasil_kemasan.length > 0) {
-        const sorted = [...b.hasil_kemasan].sort((x, y) => {
-          const gx = gramDariNama(x.nama_produk) ?? Number.POSITIVE_INFINITY;
-          const gy = gramDariNama(y.nama_produk) ?? Number.POSITIVE_INFINITY;
-          return gx !== gy ? gx - gy : x.id - y.id;
-        });
+        const sorted = [...b.hasil_kemasan]
+          .filter(
+            (h) =>
+              produkFilter === 'semua' ||
+              h.kode_produk.toLowerCase() === produkFilter.toLowerCase(),
+          )
+          .sort((x, y) => {
+            const gx = gramDariNama(x.nama_produk) ?? Number.POSITIVE_INFINITY;
+            const gy = gramDariNama(y.nama_produk) ?? Number.POSITIVE_INFINITY;
+            return gx !== gy ? gx - gy : x.id - y.id;
+          });
         return sorted.map((h) => ({
           ...b,
           rowKey: `${b.kode_batch}::${h.id}`,
@@ -573,7 +589,7 @@ function DashboardContent({
       }
       return [{ ...b, rowKey: b.kode_batch }];
     });
-  }, [data]);
+  }, [data, produkFilter]);
 
   const groupedProdukBatches = useMemo(() => {
     const map = new Map<string, typeof produkBatchRows>();

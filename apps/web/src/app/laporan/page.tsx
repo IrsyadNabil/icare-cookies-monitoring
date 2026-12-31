@@ -373,6 +373,8 @@ export default function LaporanPage() {
   const [products, setProducts] = useState<MasterProduk[]>([]);
   const [groupVisible, setGroupVisible] = useState(GROUP_PAGE_SIZE);
   const [itemsError, setItemsError] = useState<string | null>(null);
+  const [downloadingFormat, setDownloadingFormat] = useState<'xlsx' | 'pdf' | null>(null);
+  const [downloadError, setDownloadError] = useState<string | null>(null);
   const aktif = LAPORAN.find((l) => l.jenis === jenis)!;
 
   // Pilihan dropdown item diambil dari kartu stok tanpa filter (satu baris per item).
@@ -436,24 +438,78 @@ export default function LaporanPage() {
       return;
     }
     const controller = new AbortController();
-    setLoading(true);
-    setError(null);
-    setGroupVisible(GROUP_PAGE_SIZE);
-    fetchReport(jenis, params, controller.signal)
-      .then((res) => {
-        setData(res);
-        setLoading(false);
-      })
-      .catch((err: unknown) => {
-        if (err instanceof DOMException && err.name === 'AbortError') return;
-        setData(null);
-        setError(
-          err instanceof Error ? err.message : 'Gagal memuat data laporan.',
-        );
-        setLoading(false);
+    const kodeInput = (params.kode_batch ?? '').trim();
+    const exactMatch =
+      jenis === 'ketertelusuran' &&
+      batches.some((b) => b.kode_batch.toLowerCase() === kodeInput.toLowerCase());
+    const delayMs = jenis === 'ketertelusuran' && !exactMatch ? 350 : 0;
+
+    setDownloadError(null);
+    const timer = window.setTimeout(() => {
+      setLoading(true);
+      setError(null);
+      setGroupVisible(GROUP_PAGE_SIZE);
+      fetchReport(jenis, params, controller.signal)
+        .then((res) => {
+          setData(res);
+          setLoading(false);
+        })
+        .catch((err: unknown) => {
+          if (err instanceof DOMException && err.name === 'AbortError') return;
+          setData(null);
+          setError(
+            err instanceof Error ? err.message : 'Gagal memuat data laporan.',
+          );
+          setLoading(false);
+        });
+    }, delayMs);
+
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [jenis, params, retryCount, batches]);
+
+  async function handleDownload(format: 'xlsx' | 'pdf') {
+    setDownloadingFormat(format);
+    setDownloadError(null);
+    try {
+      const res = await fetch(reportDownloadUrl(jenis, params, format), {
+        credentials: 'include',
       });
-    return () => controller.abort();
-  }, [jenis, params, retryCount]);
+      if (res.status === 401) {
+        window.location.assign('/login');
+        return;
+      }
+      if (!res.ok) {
+        let message = `Gagal mengunduh laporan (${format.toUpperCase()}).`;
+        try {
+          const body = (await res.json()) as { message?: string | string[] };
+          if (typeof body.message === 'string') message = body.message;
+          else if (Array.isArray(body.message) && body.message[0]) {
+            message = body.message[0];
+          }
+        } catch {
+          // ignore non-JSON body
+        }
+        setDownloadError(message);
+        return;
+      }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `laporan-${jenis}.${format}`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    } catch {
+      setDownloadError('Tidak dapat terhubung ke server untuk mengunduh laporan.');
+    } finally {
+      setDownloadingFormat(null);
+    }
+  }
 
   const set = (k: string, v: string) => setParams((p) => ({ ...p, [k]: v }));
 
@@ -626,19 +682,30 @@ export default function LaporanPage() {
           )}
 
           {data && !loading && (
-            <div className="flex flex-wrap gap-2.5 border-t border-zinc-100 pt-4">
-              <a
-                className="inline-flex min-h-[44px] items-center justify-center rounded-full bg-[#155E3E] px-5 text-base font-semibold text-white transition hover:bg-[#104A31]"
-                href={reportDownloadUrl(jenis, params, 'xlsx')}
-              >
-                Unduh Excel
-              </a>
-              <a
-                className="inline-flex min-h-[44px] items-center justify-center rounded-full border border-emerald-200 bg-white px-5 text-base font-semibold text-[#155E3E] transition hover:bg-emerald-50"
-                href={reportDownloadUrl(jenis, params, 'pdf')}
-              >
-                Unduh PDF
-              </a>
+            <div className="space-y-2.5 border-t border-zinc-100 pt-4">
+              <div className="flex flex-wrap gap-2.5">
+                <button
+                  type="button"
+                  disabled={downloadingFormat !== null}
+                  onClick={() => void handleDownload('xlsx')}
+                  className="inline-flex min-h-[44px] cursor-pointer items-center justify-center rounded-full bg-[#155E3E] px-5 text-base font-semibold text-white transition hover:bg-[#104A31] disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  {downloadingFormat === 'xlsx' ? 'Mengunduh...' : 'Unduh Excel'}
+                </button>
+                <button
+                  type="button"
+                  disabled={downloadingFormat !== null}
+                  onClick={() => void handleDownload('pdf')}
+                  className="inline-flex min-h-[44px] cursor-pointer items-center justify-center rounded-full border border-emerald-200 bg-white px-5 text-base font-semibold text-[#155E3E] transition hover:bg-emerald-50 disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  {downloadingFormat === 'pdf' ? 'Mengunduh...' : 'Unduh PDF'}
+                </button>
+              </div>
+              {downloadError && (
+                <p role="alert" className="text-sm font-medium text-rose-700">
+                  {downloadError}
+                </p>
+              )}
             </div>
           )}
         </section>

@@ -17,6 +17,7 @@ describe('ProductsService', () => {
       delete: jest.Mock;
     };
     batchProduksi: { count: jest.Mock };
+    hasilKemasanBatch: { count: jest.Mock };
     templateMaterialProduk: {
       deleteMany: jest.Mock;
       createMany: jest.Mock;
@@ -35,6 +36,7 @@ describe('ProductsService', () => {
         delete: jest.fn(),
       },
       batchProduksi: { count: jest.fn() },
+      hasilKemasanBatch: { count: jest.fn().mockResolvedValue(0) },
       templateMaterialProduk: {
         deleteMany: jest.fn().mockResolvedValue({ count: 0 }),
         createMany: jest.fn().mockResolvedValue({ count: 0 }),
@@ -294,6 +296,18 @@ describe('ProductsService', () => {
     await expect(service.delete('CKJ-250')).rejects.toThrow(ConflictException);
     expect(prismaMock.masterProduk.update).not.toHaveBeenCalled();
     expect(prismaMock.masterProduk.delete).not.toHaveBeenCalled();
+  });
+
+  it('blocks deleting products referenced only by HasilKemasanBatch', async () => {
+    prismaMock.masterProduk.findUnique.mockResolvedValue({
+      kode_produk: 'CKJ-500',
+      deleted_at: null,
+    });
+    prismaMock.batchProduksi.count.mockResolvedValue(0);
+    prismaMock.hasilKemasanBatch.count.mockResolvedValue(1);
+
+    await expect(service.delete('CKJ-500')).rejects.toThrow(ConflictException);
+    expect(prismaMock.masterProduk.update).not.toHaveBeenCalled();
   });
 
   it('soft deletes an unreferenced product and logs activity', async () => {

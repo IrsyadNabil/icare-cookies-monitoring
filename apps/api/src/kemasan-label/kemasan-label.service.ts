@@ -339,7 +339,7 @@ export class KemasanLabelService {
           status: selisih === 0 ? 'Sesuai' : 'Perlu dicek',
         };
       })
-      .filter((row) => row.sisaBatch > 0 || row.selisih !== 0)
+      .filter((row) => row.sisaBatch > 0)
       .map(({ sisaBatch: _sisaBatch, ...row }) => row);
   }
 
