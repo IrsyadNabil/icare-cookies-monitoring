@@ -639,17 +639,29 @@ export function ProdukJadiSection() {
                   </tbody>
                 </table>
               </div>
+              <ShowMoreControl
+                shownCount={visibleGroups.length}
+                totalCount={groupedBatches.length}
+                pageSize={PAGE_SIZE}
+                itemLabel="batch"
+                onShowMore={() => setVisibleCount((prev) => prev + PAGE_SIZE)}
+                onShowLess={() => setVisibleCount(PAGE_SIZE)}
+              />
             </div>
 
-            <ShowMoreControl
-              shownCount={visibleGroups.length}
-              totalCount={groupedBatches.length}
-              pageSize={PAGE_SIZE}
-              itemLabel="batch"
-              bordered={false}
-              onShowMore={() => setVisibleCount((prev) => prev + PAGE_SIZE)}
-              onShowLess={() => setVisibleCount(PAGE_SIZE)}
-            />
+            {groupedBatches.length > PAGE_SIZE && (
+              <div className="lg:hidden">
+                <ShowMoreControl
+                  shownCount={visibleGroups.length}
+                  totalCount={groupedBatches.length}
+                  pageSize={PAGE_SIZE}
+                  itemLabel="batch"
+                  bordered={false}
+                  onShowMore={() => setVisibleCount((prev) => prev + PAGE_SIZE)}
+                  onShowLess={() => setVisibleCount(PAGE_SIZE)}
+                />
+              </div>
+            )}
           </>
         )}
       </div>

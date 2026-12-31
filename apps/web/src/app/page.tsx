@@ -3,7 +3,7 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { gramDariNama } from '@cookies/shared';
-import { ArrowUpRight } from 'lucide-react';
+import { ArrowUpRight, FileBarChart2, Users } from 'lucide-react';
 import { AppShell } from '@/components/AppShell';
 import { ShowMoreControl } from '@/components/ShowMoreControl';
 import { StatusBadge } from '@/components/StatusBadge';
@@ -54,24 +54,20 @@ const STATUS_FILTER_LABEL: Record<string, string> = {
   Habis: 'Habis',
 };
 
-const LOW_STOCK_JENIS_TO_TAB: Record<string, StockSectionTab> = {
-  'Bahan baku': 'bahan',
-  Kemasan: 'kemasan',
-  Label: 'label',
-  Perlengkapan: 'perlengkapan',
+const LOW_STOCK_JENIS_TO_HREF: Record<string, string> = {
+  'Bahan baku': '/bahan-baku',
+  Kemasan: '/kemasan-label',
+  Label: '/kemasan-label',
+  Perlengkapan: '/perlengkapan',
 };
 
 interface ActionRow {
   id: string;
   priority: number;
   barang: string;
-  subLabel: string;
   sisa: string;
-  batasAtauTanggal: string;
-  tindakan: string;
   statusLevel: AlertLevel;
   href: string;
-  tab?: StockSectionTab;
 }
 
 const DASHBOARD_PAGE_SIZE = 10;
@@ -93,10 +89,11 @@ function DashboardContent({
   onModeChange: (mode: 'demo' | 'database') => void;
 }) {
   const { data: user } = useSessionQuery();
-  const canInputMasuk =
+  const canViewReports =
     user?.peran === 'ADMIN' ||
-    user?.peran === 'OPERATOR' ||
-    user?.peran === 'PENGURUS';
+    user?.peran === 'PENGURUS' ||
+    user?.peran === 'PEMBINA';
+  const isAdmin = user?.peran === 'ADMIN';
 
   const [data, setData] = useState<DashboardResponse | null>(null);
   const [loading, setLoading] = useState(true);
@@ -165,10 +162,7 @@ function DashboardContent({
         id: `batch-exp-${b.kode_batch}`,
         priority: 0,
         barang: `${b.nama_produk} (${b.kode_batch})`,
-        subLabel: 'Kedaluwarsa',
         sisa: `${formatNumberId(b.sisa)} pcs`,
-        batasAtauTanggal: formatDateId(b.tanggal_expired),
-        tindakan: 'Pisahkan, jangan dijual',
         statusLevel: 'kritis',
         href: `/batches/${encodeURIComponent(b.kode_batch)}?from=beranda`,
       });
@@ -180,13 +174,9 @@ function DashboardContent({
         id: `bahan-exp-${bahan.id_masuk}`,
         priority: isExpired ? 0 : 1,
         barang: bahan.nama_bahan,
-        subLabel: isExpired ? 'Kedaluwarsa' : 'Hampir kedaluwarsa',
         sisa: `${formatNumberId(bahan.jumlah)} ${bahan.satuan}`,
-        batasAtauTanggal: formatDateId(bahan.tanggal_kedaluwarsa),
-        tindakan: isExpired ? 'Pisahkan / buang bahan' : 'Pakai lebih dulu',
         statusLevel: isExpired ? 'kritis' : 'mendesak',
-        href: isExpired ? '/bahan-baku' : '#stok-utama',
-        tab: isExpired ? undefined : 'bahan',
+        href: '/bahan-baku',
       });
     }
 
@@ -195,10 +185,7 @@ function DashboardContent({
         id: `batch-near-${b.kode_batch}`,
         priority: 1,
         barang: `${b.nama_produk} (${b.kode_batch})`,
-        subLabel: 'Hampir kedaluwarsa',
         sisa: `${formatNumberId(b.sisa)} pcs`,
-        batasAtauTanggal: formatDateId(b.tanggal_expired),
-        tindakan: 'Jual lebih dulu',
         statusLevel: 'mendesak',
         href: `/batches/${encodeURIComponent(b.kode_batch)}?from=beranda`,
       });
@@ -210,16 +197,9 @@ function DashboardContent({
         id: `stok-low-${item.jenis}-${item.kode}`,
         priority: habis ? 1 : 2,
         barang: item.nama,
-        subLabel: habis ? 'Stok habis' : 'Stok menipis',
         sisa: `${formatNumberId(item.sisa)} ${item.satuan}`,
-        batasAtauTanggal: `Min ${formatNumberId(item.stok_minimum)} ${item.satuan}`,
-        tindakan: 'Beli lagi',
         statusLevel: habis ? 'kritis' : 'peringatan',
-        href: item.jenis === 'Perlengkapan' ? '/perlengkapan' : '#stok-utama',
-        tab:
-          item.jenis === 'Perlengkapan'
-            ? undefined
-            : LOW_STOCK_JENIS_TO_TAB[item.jenis],
+        href: LOW_STOCK_JENIS_TO_HREF[item.jenis] ?? '/',
       });
     }
 
@@ -621,6 +601,28 @@ function DashboardContent({
                 : 'Sistem digital pengelolaan bahan baku & produksi Cookies Maizie'}
             </p>
           </div>
+          {(canViewReports || isAdmin) && (
+            <div className="flex flex-wrap items-center gap-2">
+              {canViewReports && (
+                <Link
+                  href="/laporan"
+                  className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-full bg-[#155E3E] px-5 text-sm font-semibold text-white transition hover:bg-[#104A31] sm:text-base"
+                >
+                  <FileBarChart2 className="h-4 w-4" aria-hidden="true" />
+                  Dapatkan Laporan
+                </Link>
+              )}
+              {isAdmin && (
+                <Link
+                  href="/akun"
+                  className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-full border border-zinc-200 bg-white px-4 text-sm font-semibold text-zinc-800 transition hover:border-emerald-200 hover:bg-emerald-50 hover:text-[#155E3E] lg:hidden"
+                >
+                  <Users className="h-4 w-4 text-[#155E3E]" aria-hidden="true" />
+                  Kelola Akun
+                </Link>
+              )}
+            </div>
+          )}
         </section>
 
         {/* Loading State */}
@@ -792,80 +794,55 @@ function DashboardContent({
                 </div>
               </div>
 
-              {/* Kartu Perlu Tindakan (terinspirasi Reminders di referensi) */}
-              <div className="flex flex-col justify-between rounded-3xl border border-zinc-200/80 bg-white p-6 lg:col-span-5">
-                <div>
-                  <div className="flex items-center justify-between gap-2">
-                    <h2 className="text-lg font-bold text-zinc-900">
-                      Perlu Tindakan
-                    </h2>
-                    <span className="inline-flex min-w-[72px] items-center justify-center rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold tabular-nums text-[#155E3E]">
-                      {actionRows.length} item
-                    </span>
-                  </div>
-
-                  {actionRows.length === 0 ? (
-                    <p className="mt-6 text-base text-zinc-500">
-                      Semua stok dan batch dalam kondisi aman. Tidak ada
-                      peringatan mendesak saat ini.
-                    </p>
-                  ) : (
-                    <ul className="mt-4 divide-y divide-zinc-100">
-                      {actionRows.slice(0, 4).map((row) => {
-                        const rowContent = (
-                          <>
-                            <div className="min-w-0">
-                              <p className="truncate text-sm font-semibold text-zinc-900">
-                                {row.barang}
-                              </p>
-                              <p className="mt-0.5 text-xs text-zinc-500">
-                                {row.tindakan} · {row.batasAtauTanggal}
-                              </p>
-                            </div>
-                            <span
-                              className={`inline-flex min-w-[72px] shrink-0 items-center justify-center rounded-full px-2.5 py-1 text-xs font-semibold tabular-nums ${
-                                row.statusLevel === 'kritis'
-                                  ? 'bg-rose-50 text-rose-700'
-                                  : row.statusLevel === 'mendesak'
-                                    ? 'bg-orange-50 text-orange-800'
-                                    : 'bg-yellow-50 text-yellow-800'
-                              }`}
-                            >
-                              {row.sisa}
-                            </span>
-                          </>
-                        );
-                        const rowClass =
-                          '-mx-2 flex w-[calc(100%+1rem)] cursor-pointer items-center justify-between gap-3 rounded-xl px-2 py-3 text-left transition hover:bg-zinc-50 active:bg-zinc-50';
-
-                        return (
-                          <li key={row.id}>
-                            {row.href.startsWith('#') ? (
-                              <button
-                                type="button"
-                                onClick={() => openStockTab(row.tab ?? 'bahan')}
-                                className={rowClass}
-                              >
-                                {rowContent}
-                              </button>
-                            ) : (
-                              <Link href={row.href} className={rowClass}>
-                                {rowContent}
-                              </Link>
-                            )}
-                          </li>
-                        );
-                      })}
-                    </ul>
-                  )}
+              {/* Kartu Perlu Tindakan */}
+              <div className="flex flex-col rounded-3xl border border-zinc-200/80 bg-white p-6 lg:col-span-5">
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className="text-lg font-bold text-zinc-900">
+                    Perlu Tindakan
+                  </h2>
+                  <span className="inline-flex min-w-[72px] items-center justify-center rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold tabular-nums text-[#155E3E]">
+                    {actionRows.length} item
+                  </span>
                 </div>
 
-                <Link
-                  href="/produk?tab=jadi"
-                  className="mt-5 inline-flex min-h-[44px] w-full items-center justify-center rounded-full bg-[#155E3E] px-5 text-sm font-semibold text-white transition hover:bg-[#104A31]"
-                >
-                  Buka Produk Jadi
-                </Link>
+                {actionRows.length === 0 ? (
+                  <p className="mt-6 text-base text-zinc-500">
+                    Semua stok dan batch dalam kondisi aman. Tidak ada
+                    peringatan mendesak saat ini.
+                  </p>
+                ) : (
+                  <ul className="mt-4 divide-y divide-zinc-100">
+                    {actionRows.slice(0, 5).map((row) => (
+                      <li
+                        key={row.id}
+                        className="flex items-center justify-between gap-3 py-3 first:pt-1 last:pb-0"
+                      >
+                        <p className="min-w-0 flex-1 truncate text-sm font-semibold text-zinc-900">
+                          {row.barang}
+                        </p>
+                        <div className="flex shrink-0 items-center gap-2">
+                          <span
+                            className={`inline-flex min-w-[68px] items-center justify-center rounded-full px-2.5 py-1 text-xs font-semibold tabular-nums ${
+                              row.statusLevel === 'kritis'
+                                ? 'bg-rose-50 text-rose-700'
+                                : row.statusLevel === 'mendesak'
+                                  ? 'bg-orange-50 text-orange-800'
+                                  : 'bg-yellow-50 text-yellow-800'
+                            }`}
+                          >
+                            {row.sisa}
+                          </span>
+                          <Link
+                            href={row.href}
+                            className="inline-flex min-h-[34px] shrink-0 items-center justify-center rounded-full border border-emerald-200 bg-emerald-50/60 px-3.5 text-xs font-semibold text-[#155E3E] transition hover:bg-[#155E3E] hover:text-white"
+                          >
+                            Buka
+                          </Link>
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                )}
               </div>
             </section>
 
@@ -945,7 +922,7 @@ function DashboardContent({
 
               <div
                 key={activeTab}
-                className="animate-tab-enter min-h-[440px] md:min-h-[360px]"
+                className="animate-tab-enter"
               >
                 {tabAlerts[activeTab].notes.length > 0 && (
                   <div

@@ -339,9 +339,14 @@ export function BahanBakuWorkspace() {
     <AppShell modeBadge={apiMode ?? undefined}>
       <div className="flex flex-col gap-6">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <h1 className="text-2xl font-bold tracking-tight text-zinc-900 sm:text-3xl">
-            Bahan Baku
-          </h1>
+          <div>
+            <h1 className="text-2xl font-bold tracking-tight text-zinc-900 sm:text-3xl">
+              Bahan Baku
+            </h1>
+            <p className="mt-1 text-sm text-zinc-500 sm:text-base">
+              Kelola stok masuk, pemakaian produksi, dan masa simpan bahan baku.
+            </p>
+          </div>
           {allowManageMaster && (
             <button
               type="button"

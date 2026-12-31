@@ -16,6 +16,7 @@ import {
   Menu,
   Package,
   Search,
+  ShoppingBag,
   Tags,
   Users,
   Wrench,
@@ -85,7 +86,7 @@ const NAV_ITEMS: NavItem[] = [
     href: '/produk',
     label: 'Produk',
     mobileLabel: 'Produk',
-    icon: Package,
+    icon: ShoppingBag,
     roles: ALL_ROLES,
   },
   {
@@ -103,6 +104,15 @@ const NAV_ITEMS: NavItem[] = [
     roles: ['ADMIN'],
   },
 ];
+
+const MOBILE_BOTTOM_HREFS = [
+  '/',
+  '/bahan-baku',
+  '/batches',
+  '/produk',
+  '/kemasan-label',
+  '/perlengkapan',
+] as const;
 
 function isNavActive(pathname: string, href: string): boolean {
   if (href === '/') return pathname === '/';
@@ -345,10 +355,12 @@ function AppShellContent({
     return NAV_ITEMS.filter((item) => item.roles.includes(user.peran));
   }, [user]);
 
-  const mobileBottomItems = useMemo(
-    () => visibleNavItems.slice(0, 4),
-    [visibleNavItems],
-  );
+  const mobileBottomItems = useMemo(() => {
+    const byHref = new Map(visibleNavItems.map((item) => [item.href, item]));
+    return MOBILE_BOTTOM_HREFS.map((href) => byHref.get(href)).filter(
+      (item): item is NavItem => Boolean(item),
+    );
+  }, [visibleNavItems]);
 
   // Build unified global search index across all stock categories and visible menus (O(n))
   const globalSearchCatalog = useMemo<GlobalSearchItem[]>(() => {
@@ -1219,18 +1231,18 @@ function AppShellContent({
         )}
 
         {/* Konten halaman */}
-        <main className="mx-auto w-full max-w-[1600px] flex-1 px-4 py-6 pb-24 sm:px-6 sm:py-7 lg:pb-10">
+        <main className="mx-auto w-full max-w-[1600px] flex-1 px-4 pt-6 pb-[calc(6rem+env(safe-area-inset-bottom))] sm:px-6 sm:pt-7 md:pb-[calc(6.5rem+env(safe-area-inset-bottom))] lg:pb-10">
           {children}
         </main>
       </div>
 
-      {/* Bottom Navigation Mobile (menyesuaikan hak akses peran) */}
+      {/* Bottom Navigation Mobile & Tablet (menyesuaikan hak akses peran) */}
       <nav
-        aria-label="Navigasi bawah ponsel"
-        className="fixed inset-x-0 bottom-0 z-30 border-t border-zinc-200/80 bg-white/95 px-2 py-1.5 backdrop-blur-xs md:hidden"
+        aria-label="Navigasi bawah"
+        className="fixed inset-x-0 bottom-0 z-30 border-t border-zinc-200/80 bg-white/95 px-2 pt-1.5 pb-[calc(0.375rem+env(safe-area-inset-bottom))] backdrop-blur-xs lg:hidden"
       >
         <div
-          className="mx-auto grid max-w-md gap-1"
+          className="mx-auto grid max-w-xl gap-0.5 md:max-w-3xl md:gap-1"
           style={{
             gridTemplateColumns: `repeat(${Math.max(1, mobileBottomItems.length)}, minmax(0, 1fr))`,
           }}
@@ -1243,14 +1255,26 @@ function AppShellContent({
                 key={item.href}
                 href={item.href}
                 aria-current={active ? 'page' : undefined}
-                className={`flex min-h-[48px] flex-col items-center justify-center gap-0.5 rounded-xl px-1 text-[11px] font-medium transition sm:text-[13px] ${
+                className={`group relative flex min-h-[50px] flex-col items-center justify-center gap-1 px-0.5 pt-1 pb-1.5 text-[10px] font-medium transition duration-150 active:scale-95 sm:text-[12px] md:min-h-[56px] ${
                   active
-                    ? 'bg-emerald-50 font-semibold text-[#155E3E]'
-                    : 'text-zinc-600 hover:text-zinc-900'
+                    ? 'font-semibold text-[#155E3E]'
+                    : 'text-zinc-500 hover:text-[#155E3E] active:text-[#155E3E]'
                 }`}
               >
-                <Icon className="h-5 w-5" aria-hidden="true" />
+                <Icon
+                  className="h-5 w-5 transition-transform duration-150 group-hover:-translate-y-0.5"
+                  strokeWidth={active ? 2.3 : 1.8}
+                  aria-hidden="true"
+                />
                 <span className="max-w-full truncate">{item.mobileLabel}</span>
+                <span
+                  aria-hidden="true"
+                  className={`absolute bottom-0 left-1/2 h-[3px] w-7 -translate-x-1/2 rounded-full transition-all duration-150 ${
+                    active
+                      ? 'scale-x-100 bg-[#155E3E] opacity-100'
+                      : 'scale-x-0 bg-[#155E3E]/45 opacity-0 group-hover:scale-x-75 group-hover:opacity-100 group-active:scale-x-100 group-active:opacity-100'
+                  }`}
+                />
               </Link>
             );
           })}
