@@ -967,7 +967,7 @@ function DashboardContent({
                             e.target.value as 'semua' | '7d' | '30d' | 'bulan_ini',
                           )
                         }
-                        className="min-h-[44px] w-full rounded-2xl border border-zinc-200 bg-white px-4 text-sm text-zinc-900 focus:border-emerald-600 focus:outline-none sm:w-auto sm:rounded-full"
+                        className="h-11 w-full rounded-2xl border border-zinc-200 bg-white px-4 py-2 text-sm text-zinc-900 focus:border-emerald-600 focus:outline-none sm:w-auto sm:rounded-full"
                       >
                         <option value="semua">Semua periode</option>
                         <option value="7d">7 hari ke depan</option>
@@ -981,7 +981,7 @@ function DashboardContent({
                         aria-label="Filter jenis kemasan"
                         value={jenisKemasan}
                         onChange={(e) => setJenisKemasan(e.target.value)}
-                        className="min-h-[44px] w-full rounded-2xl border border-zinc-200 bg-white px-4 text-sm text-zinc-900 focus:border-emerald-600 focus:outline-none sm:w-auto sm:rounded-full"
+                        className="h-11 w-full rounded-2xl border border-zinc-200 bg-white px-4 py-2 text-sm text-zinc-900 focus:border-emerald-600 focus:outline-none sm:w-auto sm:rounded-full"
                       >
                         <option value="semua">Semua jenis kemasan</option>
                         {data.kemasan.map((item) => (
@@ -997,7 +997,7 @@ function DashboardContent({
                         aria-label="Filter jenis label"
                         value={jenisLabel}
                         onChange={(e) => setJenisLabel(e.target.value)}
-                        className="min-h-[44px] w-full rounded-2xl border border-zinc-200 bg-white px-4 text-sm text-zinc-900 focus:border-emerald-600 focus:outline-none sm:w-auto sm:rounded-full"
+                        className="h-11 w-full rounded-2xl border border-zinc-200 bg-white px-4 py-2 text-sm text-zinc-900 focus:border-emerald-600 focus:outline-none sm:w-auto sm:rounded-full"
                       >
                         <option value="semua">Semua jenis label</option>
                         {data.label.map((item) => (
@@ -1015,8 +1015,8 @@ function DashboardContent({
                     </p>
                   ) : (
                     <>
-                      {/* Mobile */}
-                      <ul className="divide-y divide-zinc-100 md:hidden">
+                      {/* Mobile & Tablet */}
+                      <ul className="divide-y divide-zinc-100 lg:hidden">
                         {activeSimpleMaterials.slice(0, tabVisible).map((row) => {
                           const expiryInfo =
                             activeTab === 'bahan'
@@ -1058,32 +1058,32 @@ function DashboardContent({
                       </ul>
 
                       {/* Desktop */}
-                      <div className="hidden overflow-x-auto md:block">
-                        <table className="w-full text-left text-base">
+                      <div className="hidden overflow-x-auto lg:block">
+                        <table className="w-full text-left text-sm xl:text-base">
                           <thead className="border-b border-zinc-200/80 bg-[#F7FAF8] text-xs uppercase tracking-wider text-zinc-500">
                             <tr>
-                              <th className="px-6 py-4 font-semibold">
+                              <th className="px-4 py-3.5 font-semibold xl:px-6 xl:py-4">
                                 Nama Barang
                               </th>
-                              <th className="px-4 py-4 text-right font-semibold">
+                              <th className="px-3 py-3.5 text-right font-semibold xl:px-4 xl:py-4">
                                 Sisa
                               </th>
-                              <th className="px-4 py-4 text-right font-semibold">
+                              <th className="px-3 py-3.5 text-right font-semibold xl:px-4 xl:py-4">
                                 Minimum
                               </th>
-                              <th className="px-4 py-4 font-semibold">
+                              <th className="px-3 py-3.5 font-semibold xl:px-4 xl:py-4">
                                 Satuan
                               </th>
                               {activeTab === 'bahan' ? (
-                                <th className="px-4 py-4 font-semibold">
+                                <th className="px-3 py-3.5 font-semibold xl:px-4 xl:py-4">
                                   Kedaluwarsa Terdekat
                                 </th>
                               ) : (
-                                <th className="px-4 py-4 text-right font-semibold">
+                                <th className="px-3 py-3.5 text-right font-semibold xl:px-4 xl:py-4">
                                   Rusak
                                 </th>
                               )}
-                              <th className="px-6 py-4 font-semibold">
+                              <th className="px-4 py-3.5 font-semibold xl:px-6 xl:py-4">
                                 Status
                               </th>
                             </tr>
@@ -1099,28 +1099,28 @@ function DashboardContent({
                                   key={row.kode}
                                   className="transition hover:bg-emerald-50/35"
                                 >
-                                  <td className="px-6 py-4 font-medium text-zinc-900">
+                                  <td className="px-4 py-3.5 font-medium text-zinc-900 xl:px-6 xl:py-4">
                                     {row.nama}
                                   </td>
-                                  <td className="px-4 py-4 text-right font-bold tabular-nums text-zinc-900">
+                                  <td className="px-3 py-3.5 text-right font-bold tabular-nums text-zinc-900 xl:px-4 xl:py-4">
                                     {formatNumberId(row.sisa)}
                                   </td>
-                                  <td className="px-4 py-4 text-right tabular-nums text-zinc-500">
+                                  <td className="px-3 py-3.5 text-right tabular-nums text-zinc-500 xl:px-4 xl:py-4">
                                     {formatNumberId(row.stok_minimum)}
                                   </td>
-                                  <td className="px-4 py-4 text-sm text-zinc-500">
+                                  <td className="px-3 py-3.5 text-sm text-zinc-500 xl:px-4 xl:py-4">
                                     {row.satuan}
                                   </td>
                                   {activeTab === 'bahan' ? (
-                                    <td className="px-4 py-4 text-sm tabular-nums text-zinc-600">
+                                    <td className="px-3 py-3.5 text-sm tabular-nums text-zinc-600 xl:px-4 xl:py-4">
                                       {expiryInfo?.dateLabel ?? '—'}
                                     </td>
                                   ) : (
-                                    <td className="px-4 py-4 text-right tabular-nums text-zinc-600">
+                                    <td className="px-3 py-3.5 text-right tabular-nums text-zinc-600 xl:px-4 xl:py-4">
                                       {formatNumberId(row.total_rusak)}
                                     </td>
                                   )}
-                                  <td className="px-6 py-4">
+                                  <td className="px-4 py-3.5 xl:px-6 xl:py-4">
                                     {expiryInfo &&
                                     row.status !== 'Aman' ? (
                                       <div className="flex flex-wrap items-center gap-1.5">
@@ -1171,7 +1171,7 @@ function DashboardContent({
                       aria-label="Filter status batch"
                       value={statusFilter}
                       onChange={(e) => setStatusFilter(e.target.value)}
-                      className="min-h-[44px] w-full rounded-2xl border border-zinc-200 bg-white px-4 text-sm text-zinc-900 focus:border-emerald-600 focus:outline-none sm:w-auto sm:rounded-full"
+                      className="h-11 w-full rounded-2xl border border-zinc-200 bg-white px-4 py-2 text-sm text-zinc-900 focus:border-emerald-600 focus:outline-none sm:w-auto sm:rounded-full"
                     >
                       <option value="semua">Semua status</option>
                       <option value="Expired">Kedaluwarsa</option>
@@ -1186,7 +1186,7 @@ function DashboardContent({
                       aria-label="Filter varian produk"
                       value={produkFilter}
                       onChange={(e) => setProdukFilter(e.target.value)}
-                      className="min-h-[44px] w-full rounded-2xl border border-zinc-200 bg-white px-4 text-sm text-zinc-900 focus:border-emerald-600 focus:outline-none sm:w-auto sm:rounded-full"
+                      className="h-11 w-full rounded-2xl border border-zinc-200 bg-white px-4 py-2 text-sm text-zinc-900 focus:border-emerald-600 focus:outline-none sm:w-auto sm:rounded-full"
                     >
                       <option value="semua">Semua produk</option>
                       {data.daftarProduk.map((p) => (
@@ -1221,8 +1221,8 @@ function DashboardContent({
                     </p>
                   ) : (
                     <>
-                      {/* Mobile */}
-                      <ul className="divide-y divide-zinc-100 md:hidden">
+                      {/* Mobile & Tablet */}
+                      <ul className="divide-y divide-zinc-100 lg:hidden">
                         {data.produkBatch.slice(0, tabVisible).map((b) => (
                           <li key={b.kode_batch} className="space-y-2 p-5">
                             <div className="flex items-start justify-between gap-2">
@@ -1253,29 +1253,29 @@ function DashboardContent({
                       </ul>
 
                       {/* Desktop */}
-                      <div className="hidden overflow-x-auto md:block">
-                        <table className="w-full text-left text-base">
+                      <div className="hidden overflow-x-auto lg:block">
+                        <table className="w-full text-left text-sm xl:text-base">
                           <thead className="border-b border-zinc-200/80 bg-[#F7FAF8] text-xs uppercase tracking-wider text-zinc-500">
                             <tr>
-                              <th className="px-6 py-4 font-semibold">
+                              <th className="px-4 py-3.5 font-semibold whitespace-nowrap xl:px-6 xl:py-4">
                                 Kode Batch
                               </th>
-                              <th className="px-4 py-4 font-semibold">
+                              <th className="px-3 py-3.5 font-semibold xl:px-4 xl:py-4">
                                 Produk
                               </th>
-                              <th className="px-4 py-4 text-right font-semibold">
+                              <th className="px-3 py-3.5 text-right font-semibold whitespace-nowrap xl:px-4 xl:py-4">
                                 Produksi
                               </th>
-                              <th className="px-4 py-4 text-right font-semibold">
+                              <th className="px-3 py-3.5 text-right font-semibold whitespace-nowrap xl:px-4 xl:py-4">
                                 Keluar
                               </th>
-                              <th className="px-4 py-4 text-right font-semibold">
+                              <th className="px-3 py-3.5 text-right font-semibold whitespace-nowrap xl:px-4 xl:py-4">
                                 Sisa (pcs)
                               </th>
-                              <th className="px-4 py-4 font-semibold">
+                              <th className="px-3 py-3.5 font-semibold whitespace-nowrap xl:px-4 xl:py-4">
                                 Kedaluwarsa
                               </th>
-                              <th className="px-6 py-4 font-semibold">
+                              <th className="px-4 py-3.5 font-semibold whitespace-nowrap xl:px-6 xl:py-4">
                                 Status
                               </th>
                             </tr>
@@ -1286,7 +1286,7 @@ function DashboardContent({
                                 key={b.kode_batch}
                                 className="transition hover:bg-emerald-50/35"
                               >
-                                <td className="px-6 py-4 font-mono font-semibold">
+                                <td className="px-4 py-3.5 font-mono font-semibold whitespace-nowrap xl:px-6 xl:py-4">
                                   <Link
                                     href={`/batches/${encodeURIComponent(b.kode_batch)}`}
                                     className="text-[#155E3E] hover:underline"
@@ -1294,22 +1294,22 @@ function DashboardContent({
                                     {b.kode_batch}
                                   </Link>
                                 </td>
-                                <td className="px-4 py-4 text-zinc-700">
+                                <td className="px-3 py-3.5 text-zinc-700 xl:px-4 xl:py-4">
                                   {b.nama_produk}
                                 </td>
-                                <td className="px-4 py-4 text-right tabular-nums text-zinc-500">
+                                <td className="px-3 py-3.5 text-right tabular-nums text-zinc-500 whitespace-nowrap xl:px-4 xl:py-4">
                                   {b.jumlah_diproduksi}
                                 </td>
-                                <td className="px-4 py-4 text-right tabular-nums text-zinc-500">
+                                <td className="px-3 py-3.5 text-right tabular-nums text-zinc-500 whitespace-nowrap xl:px-4 xl:py-4">
                                   {b.jumlah_keluar}
                                 </td>
-                                <td className="px-4 py-4 text-right font-bold tabular-nums text-zinc-900">
+                                <td className="px-3 py-3.5 text-right font-bold tabular-nums text-zinc-900 whitespace-nowrap xl:px-4 xl:py-4">
                                   {b.sisa}
                                 </td>
-                                <td className="px-4 py-4 text-sm tabular-nums text-zinc-600">
+                                <td className="px-3 py-3.5 text-sm tabular-nums text-zinc-600 whitespace-nowrap xl:px-4 xl:py-4">
                                   {formatDateId(b.tanggal_expired)}
                                 </td>
-                                <td className="px-6 py-4">
+                                <td className="px-4 py-3.5 whitespace-nowrap xl:px-6 xl:py-4">
                                   <StatusBadge status={b.status} />
                                 </td>
                               </tr>
@@ -1344,7 +1344,7 @@ function DashboardContent({
                         aria-label="Filter kategori perlengkapan"
                         value={kategoriPerlengkapan}
                         onChange={(e) => setKategoriPerlengkapan(e.target.value)}
-                        className="min-h-[44px] w-full rounded-2xl border border-zinc-200 bg-white px-4 text-sm text-zinc-900 focus:border-emerald-600 focus:outline-none sm:w-auto sm:rounded-full"
+                        className="h-11 w-full rounded-2xl border border-zinc-200 bg-white px-4 py-2 text-sm text-zinc-900 focus:border-emerald-600 focus:outline-none sm:w-auto sm:rounded-full"
                       >
                         <option value="semua">Semua kategori</option>
                         <option value="APD/higiene">APD / Higiene</option>
@@ -1357,7 +1357,7 @@ function DashboardContent({
                         aria-label="Filter jenis perlengkapan"
                         value={jenisPerlengkapan}
                         onChange={(e) => setJenisPerlengkapan(e.target.value)}
-                        className="min-h-[44px] w-full rounded-2xl border border-zinc-200 bg-white px-4 text-sm text-zinc-900 focus:border-emerald-600 focus:outline-none sm:w-auto sm:rounded-full"
+                        className="h-11 w-full rounded-2xl border border-zinc-200 bg-white px-4 py-2 text-sm text-zinc-900 focus:border-emerald-600 focus:outline-none sm:w-auto sm:rounded-full"
                       >
                         <option value="semua">Semua jenis perlengkapan</option>
                         {data.perlengkapan.map((item) => (
@@ -1385,8 +1385,8 @@ function DashboardContent({
                     </p>
                   ) : (
                     <>
-                      {/* Mobile */}
-                      <ul className="divide-y divide-zinc-100 md:hidden">
+                      {/* Mobile & Tablet */}
+                      <ul className="divide-y divide-zinc-100 lg:hidden">
                         {filteredPerlengkapan.slice(0, tabVisible).map((item) => (
                           <li
                             key={item.kode_perlengkapan}
@@ -1412,26 +1412,26 @@ function DashboardContent({
                       </ul>
 
                       {/* Desktop */}
-                      <div className="hidden overflow-x-auto md:block">
-                        <table className="w-full text-left text-base">
+                      <div className="hidden overflow-x-auto lg:block">
+                        <table className="w-full text-left text-sm xl:text-base">
                           <thead className="border-b border-zinc-200/80 bg-[#F7FAF8] text-xs uppercase tracking-wider text-zinc-500">
                             <tr>
-                              <th className="px-6 py-4 font-semibold">
+                              <th className="px-4 py-3.5 font-semibold xl:px-6 xl:py-4">
                                 Perlengkapan
                               </th>
-                              <th className="px-4 py-4 font-semibold">
+                              <th className="px-3 py-3.5 font-semibold xl:px-4 xl:py-4">
                                 Kategori
                               </th>
-                              <th className="px-4 py-4 text-right font-semibold">
+                              <th className="px-3 py-3.5 text-right font-semibold xl:px-4 xl:py-4">
                                 Sisa
                               </th>
-                              <th className="px-4 py-4 text-right font-semibold">
+                              <th className="px-3 py-3.5 text-right font-semibold xl:px-4 xl:py-4">
                                 Minimum
                               </th>
-                              <th className="px-4 py-4 font-semibold">
+                              <th className="px-3 py-3.5 font-semibold xl:px-4 xl:py-4">
                                 Satuan
                               </th>
-                              <th className="px-6 py-4 font-semibold">
+                              <th className="px-4 py-3.5 font-semibold xl:px-6 xl:py-4">
                                 Status
                               </th>
                             </tr>
@@ -1442,10 +1442,10 @@ function DashboardContent({
                                 key={item.kode_perlengkapan}
                                 className="transition hover:bg-emerald-50/35"
                               >
-                                <td className="px-6 py-4 font-medium text-zinc-900">
+                                <td className="px-4 py-3.5 font-medium text-zinc-900 xl:px-6 xl:py-4">
                                   {item.nama_perlengkapan}
                                 </td>
-                                <td className="px-4 py-4 text-sm text-zinc-600">
+                                <td className="px-3 py-3.5 text-sm text-zinc-600 xl:px-4 xl:py-4">
                                   {item.kategori.toLowerCase() === 'apd/higiene'
                                     ? 'APD / Higiene'
                                     : item.kategori.toLowerCase() ===
@@ -1453,16 +1453,16 @@ function DashboardContent({
                                       ? 'Pendukung produksi'
                                       : item.kategori}
                                 </td>
-                                <td className="px-4 py-4 text-right font-bold tabular-nums text-zinc-900">
+                                <td className="px-3 py-3.5 text-right font-bold tabular-nums text-zinc-900 xl:px-4 xl:py-4">
                                   {formatNumberId(item.sisa)}
                                 </td>
-                                <td className="px-4 py-4 text-right tabular-nums text-zinc-500">
+                                <td className="px-3 py-3.5 text-right tabular-nums text-zinc-500 xl:px-4 xl:py-4">
                                   {formatNumberId(item.stok_minimum)}
                                 </td>
-                                <td className="px-4 py-4 text-sm text-zinc-500">
+                                <td className="px-3 py-3.5 text-sm text-zinc-500 xl:px-4 xl:py-4">
                                   {item.satuan}
                                 </td>
-                                <td className="px-6 py-4">
+                                <td className="px-4 py-3.5 xl:px-6 xl:py-4">
                                   <StatusBadge status={item.status} />
                                 </td>
                               </tr>
