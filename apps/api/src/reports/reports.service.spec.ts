@@ -304,6 +304,7 @@ describe('ReportsService (multi-varian HasilKemasanBatch)', () => {
       'Cookies jagung 250 g (8), Cookies jagung 500 g (2)',
     );
     expect(all.baris[0].diproduksi).toBe(10);
+    expect(all.baris[0].material).toBe('Tepung jagung 3 kg');
 
     const only500 = await service.build('rekap-produksi', { produk: 'CKJ-500' });
     expect(only500.baris).toHaveLength(1);

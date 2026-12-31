@@ -188,12 +188,12 @@ function BatchesContent() {
               <table className="w-full min-w-[640px] text-left text-base">
                 <thead className="border-b border-zinc-200/80 bg-[#F7FAF8] text-xs font-semibold uppercase tracking-wider text-zinc-600">
                   <tr>
-                    <th className="px-6 py-4 text-center">Kode Batch</th>
-                    <th className="px-4 py-4 text-center">Tanggal Produksi</th>
-                    <th className="px-4 py-4 text-center">Varian Produk</th>
-                    <th className="px-4 py-4 text-center">Pelaksana</th>
-                    <th className="px-4 py-4 text-center">Berhasil</th>
-                    <th className="px-4 py-4 text-center">Reject</th>
+                    <th className="px-6 py-4">Kode Batch</th>
+                    <th className="px-4 py-4">Tanggal Produksi</th>
+                    <th className="px-4 py-4">Varian Produk</th>
+                    <th className="px-4 py-4">Pelaksana</th>
+                    <th className="px-4 py-4 text-right">Berhasil</th>
+                    <th className="px-4 py-4 text-right">Reject</th>
                     <th className="px-6 py-4 text-center">Aksi</th>
                   </tr>
                 </thead>

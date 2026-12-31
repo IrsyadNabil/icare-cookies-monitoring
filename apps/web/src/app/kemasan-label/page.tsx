@@ -768,13 +768,13 @@ export default function KemasanLabelPage() {
                 <table className="w-full min-w-[1000px] border-collapse">
                   <thead className="sticky top-0 z-10">
                     <tr className="border-b border-[#E1E8E4] text-sm font-bold uppercase tracking-wider text-[#556B65] bg-[#F5F7F5]">
-                      <th className="py-4 px-2 xl:px-4 text-center">Material</th>
-                      <th className="py-4 px-2 xl:px-4 text-center">Masuk</th>
-                      <th className="py-4 px-2 xl:px-4 text-center">Terpakai</th>
-                      <th className="py-4 px-2 xl:px-4 text-center">Rusak</th>
-                      <th className="py-4 px-2 xl:px-4 text-center">Sisa</th>
-                      <th className="py-4 px-2 xl:px-4 text-center">Minimum</th>
-                      <th className="py-4 px-2 xl:px-4 text-center">Status</th>
+                      <th className="py-4 pl-4 pr-2 xl:pl-6 xl:pr-4 text-left">Material</th>
+                      <th className="py-4 px-2 xl:px-4 text-right">Masuk</th>
+                      <th className="py-4 px-2 xl:px-4 text-right">Terpakai</th>
+                      <th className="py-4 px-2 xl:px-4 text-right">Rusak</th>
+                      <th className="py-4 px-2 xl:px-4 text-right">Sisa</th>
+                      <th className="py-4 px-2 xl:px-4 text-right">Minimum</th>
+                      <th className="py-4 px-2 xl:px-4 text-left">Status</th>
                       <th className="py-4 px-2 xl:px-4 text-center">Aksi</th>
                     </tr>
                   </thead>
@@ -788,7 +788,7 @@ export default function KemasanLabelPage() {
                           key={item.kode}
                           className="hover:bg-gray-100 transition-colors"
                         >
-                          <td className="py-5 px-2 xl:px-4 text-center">
+                          <td className="py-5 pl-4 pr-2 xl:pl-6 xl:pr-4 text-left">
                             <div
                               className={`font-semibold ${
                                 item.jenis === 'kemasan' ? 'text-[#172B27]' : 'text-[#155E3E]'
@@ -804,26 +804,26 @@ export default function KemasanLabelPage() {
                               {item.jenis === 'kemasan' ? 'Kemasan' : 'Label'} · {item.kode}
                             </span>
                           </td>
-                          <td className="py-5 px-2 xl:px-4 text-center tabular-nums text-[#172B27] whitespace-nowrap">
+                          <td className="py-5 px-2 xl:px-4 text-right tabular-nums text-[#172B27] whitespace-nowrap">
                             {item.masuk}
                           </td>
-                          <td className="py-5 px-2 xl:px-4 text-center tabular-nums text-[#172B27] whitespace-nowrap">
+                          <td className="py-5 px-2 xl:px-4 text-right tabular-nums text-[#172B27] whitespace-nowrap">
                             {item.terpakai}
                           </td>
-                          <td className="py-5 px-2 xl:px-4 text-center tabular-nums text-[#556B65] whitespace-nowrap">
+                          <td className="py-5 px-2 xl:px-4 text-right tabular-nums text-[#556B65] whitespace-nowrap">
                             {item.rusak}
                           </td>
                           <td
-                            className={`py-5 px-2 xl:px-4 text-center tabular-nums font-bold whitespace-nowrap ${
+                            className={`py-5 px-2 xl:px-4 text-right tabular-nums font-bold whitespace-nowrap ${
                               isHabis ? 'text-red-600' : 'text-[#172B27]'
                             }`}
                           >
                             {sisa} {item.satuan}
                           </td>
-                          <td className="py-5 px-2 xl:px-4 text-center tabular-nums text-[#556B65] whitespace-nowrap">
+                          <td className="py-5 px-2 xl:px-4 text-right tabular-nums text-[#556B65] whitespace-nowrap">
                             {item.stok_minimum} {item.satuan}
                           </td>
-                          <td className="py-5 px-2 xl:px-4 text-center whitespace-nowrap">
+                          <td className="py-5 px-2 xl:px-4 text-left whitespace-nowrap">
                             <StatusBadge
                               status={
                                 isHabis

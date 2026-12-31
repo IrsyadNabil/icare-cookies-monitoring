@@ -428,12 +428,12 @@ export function ProdukKeluarSection() {
           <table className="w-full min-w-[720px] text-left text-base">
             <thead className="border-b border-zinc-200/80 bg-[#F7FAF8] text-xs font-semibold uppercase tracking-wider text-zinc-600">
               <tr>
-                <th className="px-6 py-4 text-center">Tanggal</th>
-                <th className="px-4 py-4 text-center">Batch</th>
-                <th className="px-4 py-4 text-center">Varian</th>
-                <th className="px-4 py-4 text-center">Jumlah</th>
-                <th className="px-4 py-4 text-center">Tujuan</th>
-                <th className="px-6 py-4 text-center">Keterangan</th>
+                <th className="px-6 py-4">Tanggal</th>
+                <th className="px-4 py-4">Batch</th>
+                <th className="px-4 py-4">Varian</th>
+                <th className="px-4 py-4 text-right">Jumlah</th>
+                <th className="px-4 py-4">Tujuan</th>
+                <th className="px-6 py-4">Keterangan</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-zinc-100">

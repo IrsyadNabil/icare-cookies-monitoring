@@ -742,7 +742,7 @@ function BatchDetailContent() {
             <section className="overflow-hidden rounded-3xl border border-zinc-200/80 bg-white">
               <div className="flex flex-col gap-3 border-b border-zinc-200/80 px-6 py-5 sm:flex-row sm:items-center sm:justify-between sm:px-8">
                 <h2 className="text-lg font-semibold text-zinc-900">
-                  Pemakaian Material (Ketertelusuran D-09)
+                  Pemakaian Material
                 </h2>
                 {canEditBatch && (
                   <button

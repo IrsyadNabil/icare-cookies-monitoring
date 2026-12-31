@@ -274,7 +274,14 @@ export class ReportsService {
             reject: b.jumlah_reject,
             material: s.pemakaian
               .filter((p) => p.kode_batch === b.kode_batch)
-              .map((p) => `${p.kode_material} ${p.jumlah_terpakai}`)
+              .map((p) => {
+                const info = s.items.find(
+                  (i) => i.jenis === p.jenis && i.kode === p.kode_material,
+                );
+                const nama = info?.nama ?? p.kode_material;
+                const satuan = info?.satuan ? ` ${info.satuan}` : '';
+                return `${nama} ${p.jumlah_terpakai}${satuan}`;
+              })
               .join('; '),
           };
         });

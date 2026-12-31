@@ -754,10 +754,10 @@ function DashboardContent({
                 <div className="flex items-baseline justify-between gap-2">
                   <div>
                     <h2 className="text-lg font-bold text-zinc-900">
-                      Ringkasan Batch Produksi
+                      Status Stok Produk Jadi
                     </h2>
                     <p className="text-sm text-zinc-500">
-                      Distribusi status seluruh batch aktif
+                      Kondisi masa simpan seluruh produk jadi
                     </p>
                   </div>
                   <Link
@@ -1052,6 +1052,19 @@ function DashboardContent({
                         ))}
                       </select>
                     )}
+
+                    <Link
+                      href={
+                        activeTab === 'bahan' ? '/bahan-baku' : '/kemasan-label'
+                      }
+                      className="inline-flex min-h-[44px] w-full items-center justify-center rounded-2xl border border-emerald-200 bg-white px-4 text-sm font-semibold text-[#155E3E] transition hover:bg-emerald-50 sm:w-auto sm:rounded-full"
+                    >
+                      {activeTab === 'bahan'
+                        ? 'Kelola bahan baku'
+                        : activeTab === 'kemasan'
+                          ? 'Kelola kemasan'
+                          : 'Kelola label'}
+                    </Link>
                   </div>
 
                   {activeSimpleMaterials.length === 0 ? (
@@ -1211,35 +1224,44 @@ function DashboardContent({
               {/* Tab: Produk per Batch */}
               {activeTab === 'produk' && (
                 <div>
-                  <div className="grid grid-cols-1 gap-2 border-b border-zinc-100 px-5 py-4 sm:flex sm:flex-wrap sm:items-center sm:gap-2.5 sm:px-6">
-                    <select
-                      aria-label="Filter status batch"
-                      value={statusFilter}
-                      onChange={(e) => setStatusFilter(e.target.value)}
-                      className="h-11 w-full rounded-2xl border border-zinc-200 bg-white px-4 py-2 text-sm text-zinc-900 focus:border-emerald-600 focus:outline-none sm:w-auto sm:rounded-full"
-                    >
-                      <option value="semua">Semua status</option>
-                      <option value="Expired">Kedaluwarsa</option>
-                      <option value="Mendekati expired">
-                        Hampir kedaluwarsa
-                      </option>
-                      <option value="Aman">Aman</option>
-                      <option value="Habis">Habis</option>
-                    </select>
-
-                    <select
-                      aria-label="Filter varian produk"
-                      value={produkFilter}
-                      onChange={(e) => setProdukFilter(e.target.value)}
-                      className="h-11 w-full rounded-2xl border border-zinc-200 bg-white px-4 py-2 text-sm text-zinc-900 focus:border-emerald-600 focus:outline-none sm:w-auto sm:rounded-full"
-                    >
-                      <option value="semua">Semua produk</option>
-                      {data.daftarProduk.map((p) => (
-                        <option key={p.kode_produk} value={p.kode_produk}>
-                          {p.nama_produk}
+                  <div className="grid grid-cols-1 gap-2 border-b border-zinc-100 px-5 py-4 sm:flex sm:flex-wrap sm:items-center sm:justify-between sm:gap-2.5 sm:px-6">
+                    <div className="grid grid-cols-1 gap-2 sm:flex sm:flex-wrap sm:items-center sm:gap-2.5">
+                      <select
+                        aria-label="Filter status batch"
+                        value={statusFilter}
+                        onChange={(e) => setStatusFilter(e.target.value)}
+                        className="h-11 w-full rounded-2xl border border-zinc-200 bg-white px-4 py-2 text-sm text-zinc-900 focus:border-emerald-600 focus:outline-none sm:w-auto sm:rounded-full"
+                      >
+                        <option value="semua">Semua status</option>
+                        <option value="Expired">Kedaluwarsa</option>
+                        <option value="Mendekati expired">
+                          Hampir kedaluwarsa
                         </option>
-                      ))}
-                    </select>
+                        <option value="Aman">Aman</option>
+                        <option value="Habis">Habis</option>
+                      </select>
+
+                      <select
+                        aria-label="Filter varian produk"
+                        value={produkFilter}
+                        onChange={(e) => setProdukFilter(e.target.value)}
+                        className="h-11 w-full rounded-2xl border border-zinc-200 bg-white px-4 py-2 text-sm text-zinc-900 focus:border-emerald-600 focus:outline-none sm:w-auto sm:rounded-full"
+                      >
+                        <option value="semua">Semua produk</option>
+                        {data.daftarProduk.map((p) => (
+                          <option key={p.kode_produk} value={p.kode_produk}>
+                            {p.nama_produk}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <Link
+                      href="/produk?tab=jadi"
+                      className="inline-flex min-h-[44px] w-full items-center justify-center rounded-2xl border border-emerald-200 bg-white px-4 text-sm font-semibold text-[#155E3E] transition hover:bg-emerald-50 sm:w-auto sm:rounded-full"
+                    >
+                      Kelola produk
+                    </Link>
                   </div>
 
                   {statusFilter !== 'semua' && (
@@ -1447,7 +1469,7 @@ function DashboardContent({
 
                     <Link
                       href="/perlengkapan"
-                      className="inline-flex min-h-[44px] w-full items-center justify-center rounded-2xl border border-emerald-200 bg-white px-4 text-sm font-semibold text-[#155E3E] hover:bg-emerald-50 sm:w-auto sm:rounded-full"
+                      className="inline-flex min-h-[44px] w-full items-center justify-center rounded-2xl border border-emerald-200 bg-white px-4 text-sm font-semibold text-[#155E3E] transition hover:bg-emerald-50 sm:w-auto sm:rounded-full"
                     >
                       Kelola perlengkapan
                     </Link>

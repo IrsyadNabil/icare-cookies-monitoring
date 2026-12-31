@@ -533,13 +533,13 @@ export function ProdukJadiSection() {
                 <table className="w-full text-left text-base">
                   <thead className="border-b border-zinc-200/80 bg-[#F7FAF8] text-xs font-semibold uppercase tracking-wider text-zinc-600">
                     <tr>
-                      <th className="px-6 py-4 text-center">Kode Batch</th>
-                      <th className="px-4 py-4 text-center">Varian Produk</th>
-                      <th className="px-4 py-4 text-center">Diproduksi</th>
-                      <th className="px-4 py-4 text-center">Keluar</th>
-                      <th className="px-4 py-4 text-center">Sisa</th>
-                      <th className="px-4 py-4 text-center">Tanggal Kedaluwarsa</th>
-                      <th className="px-4 py-4 text-center">Status</th>
+                      <th className="px-6 py-4">Kode Batch</th>
+                      <th className="px-4 py-4">Varian Produk</th>
+                      <th className="px-4 py-4 text-right">Diproduksi</th>
+                      <th className="px-4 py-4 text-right">Keluar</th>
+                      <th className="px-4 py-4 text-right">Sisa</th>
+                      <th className="px-4 py-4">Tanggal Kedaluwarsa</th>
+                      <th className="px-4 py-4">Status</th>
                       <th className="px-6 py-4 text-center">Aksi</th>
                     </tr>
                   </thead>
