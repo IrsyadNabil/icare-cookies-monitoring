@@ -345,6 +345,41 @@ function PerlengkapanContent({
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const params = new URLSearchParams(window.location.search);
+    const initialSearch = params.get('search')?.trim();
+    if (initialSearch) {
+      setSearch(initialSearch);
+      setDebouncedSearch(initialSearch);
+      if (params.get('aksi') !== 'masuk') {
+        window.history.replaceState({}, '', '/perlengkapan');
+      }
+    }
+  }, []);
+
+  useEffect(() => {
+    const handleGlobalSearch = (event: Event) => {
+      const detail = (event as CustomEvent<{ search?: string }>).detail;
+      if (detail?.search) {
+        setSearch(detail.search);
+        setDebouncedSearch(detail.search);
+        setKategori('semua');
+        requestAnimationFrame(() => {
+          document
+            .getElementById('heading-stok-perlengkapan')
+            ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        });
+      }
+    };
+    window.addEventListener('icare:perlengkapan-search', handleGlobalSearch);
+    return () =>
+      window.removeEventListener(
+        'icare:perlengkapan-search',
+        handleGlobalSearch,
+      );
+  }, []);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
     if (params.get('aksi') !== 'masuk') return;
 
     if (!canInputMasuk) {
@@ -411,13 +446,21 @@ function PerlengkapanContent({
       setFormError('Pilih jenis perlengkapan terlebih dahulu.');
       return;
     }
+    if (!masukTanggal.trim()) {
+      setFormError('Tanggal wajib diisi.');
+      return;
+    }
     const jumlahNum = Number(masukJumlah);
     const selectedItem =
       masterItems.find((i) => i.kode_perlengkapan === masukKode) ??
       allItems.find((i) => i.kode_perlengkapan === masukKode);
     const satuan = selectedItem?.satuan ?? 'pcs';
 
-    if (!Number.isFinite(jumlahNum) || jumlahNum <= 0) {
+    if (
+      masukJumlah.trim() === '' ||
+      !Number.isFinite(jumlahNum) ||
+      jumlahNum <= 0
+    ) {
       setFormError('Masukkan jumlah masuk lebih dari 0.');
       return;
     }
@@ -462,11 +505,19 @@ function PerlengkapanContent({
     e.preventDefault();
     if (modal?.type !== 'penyesuaian') return;
     setFormError(null);
+    if (!opnameTanggal.trim()) {
+      setFormError('Tanggal wajib diisi.');
+      return;
+    }
     const selisihNum = Number(opnameSelisih);
     const targetItem = modal.item;
     const satuan = targetItem.satuan;
 
-    if (!Number.isFinite(selisihNum) || selisihNum === 0) {
+    if (
+      opnameSelisih.trim() === '' ||
+      !Number.isFinite(selisihNum) ||
+      selisihNum === 0
+    ) {
       setFormError('Selisih harus berupa angka positif atau negatif (tidak 0).');
       return;
     }
@@ -526,7 +577,11 @@ function PerlengkapanContent({
       setFormError('Kode, nama, dan satuan perlengkapan wajib diisi.');
       return;
     }
-    if (!Number.isFinite(minNum) || minNum < 0) {
+    if (
+      masterMin.trim() === '' ||
+      !Number.isFinite(minNum) ||
+      minNum < 0
+    ) {
       setFormError('Stok minimum harus berupa angka 0 atau lebih.');
       return;
     }
@@ -775,7 +830,7 @@ function PerlengkapanContent({
                 id="filter-kategori"
                 value={kategori}
                 onChange={(e) => setKategori(e.target.value)}
-                className="min-h-[44px] w-full rounded-2xl border border-zinc-200 bg-white px-4 text-sm text-zinc-900 focus:border-emerald-600 focus:outline-none sm:w-auto sm:rounded-full"
+                className="h-11 w-full rounded-2xl border border-zinc-200 bg-white px-4 py-2 text-sm text-zinc-900 focus:border-emerald-600 focus:outline-none sm:w-auto sm:rounded-full"
               >
                 <option value="semua">Semua kategori</option>
                 <option value="APD/higiene">APD / Higiene</option>
@@ -798,10 +853,13 @@ function PerlengkapanContent({
             </p>
           ) : (
             <>
-              {/* Mobile list */}
-              <ul className="divide-y divide-zinc-100 md:hidden">
+              {/* Mobile & Tablet cards (1 col phone, 2 col tablet/compact desktop) */}
+              <ul className="divide-y divide-zinc-100 md:grid md:grid-cols-2 md:gap-4 md:divide-y-0 md:p-5 xl:hidden">
                 {allItems.slice(0, stokVisible).map((item) => (
-                  <li key={item.kode_perlengkapan} className="space-y-3 p-5">
+                  <li
+                    key={item.kode_perlengkapan}
+                    className="flex flex-col justify-between space-y-3 p-5 md:rounded-2xl md:border md:border-zinc-200/80 md:bg-zinc-50/30 md:p-4"
+                  >
                     <div className="flex items-center justify-between gap-2">
                       <p className="min-w-0 truncate text-base font-semibold text-zinc-900">
                         {item.nama_perlengkapan}
@@ -862,35 +920,37 @@ function PerlengkapanContent({
                 ))}
               </ul>
 
-              {/* Desktop table */}
-              <div className="hidden overflow-x-auto md:block">
-                <table className="w-full text-left text-base">
+              {/* Desktop table (wide viewport where all 9 columns fit cleanly) */}
+              <div className="hidden overflow-x-auto xl:block">
+                <table className="w-full text-left text-sm 2xl:text-base">
                   <thead className="border-b border-zinc-200/80 bg-[#F7FAF8] text-xs uppercase tracking-wider text-zinc-500">
                     <tr>
-                      <th className="px-6 py-4 font-semibold">Perlengkapan</th>
-                      <th className="px-4 py-4 text-right font-semibold whitespace-nowrap">
+                      <th className="px-4 py-3.5 font-semibold 2xl:px-6 2xl:py-4">
+                        Perlengkapan
+                      </th>
+                      <th className="px-2.5 py-3.5 text-right font-semibold whitespace-nowrap 2xl:px-4 2xl:py-4">
                         Masuk
                       </th>
-                      <th className="px-4 py-4 text-right font-semibold whitespace-nowrap">
+                      <th className="px-2.5 py-3.5 text-right font-semibold whitespace-nowrap 2xl:px-4 2xl:py-4">
                         Terpakai
                       </th>
-                      <th className="px-4 py-4 text-right font-semibold whitespace-nowrap">
+                      <th className="px-2.5 py-3.5 text-right font-semibold whitespace-nowrap 2xl:px-4 2xl:py-4">
                         Rusak
                       </th>
-                      <th className="px-4 py-4 text-right font-semibold whitespace-nowrap">
+                      <th className="px-2.5 py-3.5 text-right font-semibold whitespace-nowrap 2xl:px-4 2xl:py-4">
                         Sisa
                       </th>
-                      <th className="px-4 py-4 text-right font-semibold whitespace-nowrap">
+                      <th className="px-2.5 py-3.5 text-right font-semibold whitespace-nowrap 2xl:px-4 2xl:py-4">
                         Min
                       </th>
-                      <th className="px-4 py-4 font-semibold whitespace-nowrap">
+                      <th className="px-2.5 py-3.5 font-semibold whitespace-nowrap 2xl:px-4 2xl:py-4">
                         Satuan
                       </th>
-                      <th className="px-4 py-4 font-semibold whitespace-nowrap">
+                      <th className="px-2.5 py-3.5 font-semibold whitespace-nowrap 2xl:px-4 2xl:py-4">
                         Status
                       </th>
                       {hasItemActions && (
-                        <th className="px-6 py-4 text-right font-semibold whitespace-nowrap">
+                        <th className="px-4 py-3.5 text-right font-semibold whitespace-nowrap 2xl:px-6 2xl:py-4">
                           Tindakan
                         </th>
                       )}
@@ -902,7 +962,7 @@ function PerlengkapanContent({
                         key={item.kode_perlengkapan}
                         className="align-middle transition hover:bg-emerald-50/35"
                       >
-                        <td className="px-6 py-4">
+                        <td className="px-4 py-3.5 2xl:px-6 2xl:py-4">
                           <div className="font-medium text-zinc-900">
                             {item.nama_perlengkapan}
                           </div>
@@ -910,35 +970,35 @@ function PerlengkapanContent({
                             {formatKategoriLabel(item.kategori)}
                           </div>
                         </td>
-                        <td className="px-4 py-4 text-right tabular-nums text-zinc-500 whitespace-nowrap">
+                        <td className="px-2.5 py-3.5 text-right tabular-nums text-zinc-500 whitespace-nowrap 2xl:px-4 2xl:py-4">
                           {formatNumberId(item.total_masuk)}
                         </td>
-                        <td className="px-4 py-4 text-right tabular-nums text-zinc-500 whitespace-nowrap">
+                        <td className="px-2.5 py-3.5 text-right tabular-nums text-zinc-500 whitespace-nowrap 2xl:px-4 2xl:py-4">
                           {formatNumberId(item.total_terpakai)}
                         </td>
-                        <td className="px-4 py-4 text-right tabular-nums text-zinc-500 whitespace-nowrap">
+                        <td className="px-2.5 py-3.5 text-right tabular-nums text-zinc-500 whitespace-nowrap 2xl:px-4 2xl:py-4">
                           {formatNumberId(item.total_rusak)}
                         </td>
-                        <td className="px-4 py-4 text-right font-bold tabular-nums text-zinc-900 whitespace-nowrap">
+                        <td className="px-2.5 py-3.5 text-right font-bold tabular-nums text-zinc-900 whitespace-nowrap 2xl:px-4 2xl:py-4">
                           {formatNumberId(item.sisa)}
                         </td>
-                        <td className="px-4 py-4 text-right tabular-nums text-zinc-500 whitespace-nowrap">
+                        <td className="px-2.5 py-3.5 text-right tabular-nums text-zinc-500 whitespace-nowrap 2xl:px-4 2xl:py-4">
                           {formatNumberId(item.stok_minimum)}
                         </td>
-                        <td className="px-4 py-4 text-sm text-zinc-500 whitespace-nowrap">
+                        <td className="px-2.5 py-3.5 text-sm text-zinc-500 whitespace-nowrap 2xl:px-4 2xl:py-4">
                           {item.satuan}
                         </td>
-                        <td className="px-4 py-4 whitespace-nowrap">
+                        <td className="px-2.5 py-3.5 whitespace-nowrap 2xl:px-4 2xl:py-4">
                           <StatusBadge status={item.status} />
                         </td>
                         {hasItemActions && (
-                          <td className="px-6 py-4 text-right whitespace-nowrap">
+                          <td className="px-4 py-3.5 text-right whitespace-nowrap 2xl:px-6 2xl:py-4">
                             <div className="inline-flex items-center gap-1.5">
                               {canAdjust && (
                                 <button
                                   type="button"
                                   onClick={() => openPenyesuaianModal(item)}
-                                  className="min-h-[40px] cursor-pointer rounded-full border border-zinc-200 bg-white px-3.5 text-sm font-semibold text-zinc-900 transition hover:bg-zinc-50"
+                                  className="min-h-[40px] cursor-pointer rounded-full border border-zinc-200 bg-white px-3 text-sm font-semibold text-zinc-900 transition hover:bg-zinc-50 2xl:px-3.5"
                                 >
                                   Edit Stok
                                 </button>
@@ -948,7 +1008,7 @@ function PerlengkapanContent({
                                   <button
                                     type="button"
                                     onClick={() => openMasterModal(item)}
-                                    className="min-h-[40px] cursor-pointer rounded-full px-3 text-sm font-medium text-zinc-500 transition hover:bg-zinc-100 hover:text-zinc-900"
+                                    className="min-h-[40px] cursor-pointer rounded-full px-2.5 text-sm font-medium text-zinc-500 transition hover:bg-zinc-100 hover:text-zinc-900 2xl:px-3"
                                   >
                                     Edit Info
                                   </button>
@@ -956,7 +1016,7 @@ function PerlengkapanContent({
                                     type="button"
                                     onClick={() => void handleDeleteMaster(item)}
                                     aria-label={`Hapus master ${item.kode_perlengkapan}`}
-                                    className="inline-flex min-h-[40px] cursor-pointer items-center gap-1.5 rounded-full border border-rose-200 bg-white px-4 text-sm font-semibold text-rose-700 transition hover:bg-rose-50"
+                                    className="inline-flex min-h-[40px] cursor-pointer items-center gap-1.5 rounded-full border border-rose-200 bg-white px-3 text-sm font-semibold text-rose-700 transition hover:bg-rose-50 2xl:px-4"
                                   >
                                     <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                                     Hapus
@@ -1072,7 +1132,7 @@ function PerlengkapanContent({
                 </p>
               ) : (
                 <>
-                  <ul className="divide-y divide-zinc-100 md:hidden">
+                  <ul className="divide-y divide-zinc-100 lg:hidden">
                     {riwayatMasuk.slice(0, historyVisible).map((row) => (
                       <li key={row.id} className="p-5">
                         <div className="flex items-center justify-between gap-2">
@@ -1091,7 +1151,7 @@ function PerlengkapanContent({
                     ))}
                   </ul>
 
-                  <div className="hidden overflow-x-auto md:block">
+                  <div className="hidden overflow-x-auto lg:block">
                     <table className="w-full text-left text-base">
                       <thead className="border-b border-zinc-200/80 bg-[#F7FAF8] text-xs uppercase tracking-wider text-zinc-500">
                         <tr>
@@ -1150,7 +1210,7 @@ function PerlengkapanContent({
                 </p>
               ) : (
                 <>
-                  <ul className="divide-y divide-zinc-100 md:hidden">
+                  <ul className="divide-y divide-zinc-100 lg:hidden">
                     {riwayatPemakaian.slice(0, historyVisible).map((row) => (
                       <li key={row.id} className="p-5">
                         <div className="flex items-center justify-between gap-2">
@@ -1171,7 +1231,7 @@ function PerlengkapanContent({
                     ))}
                   </ul>
 
-                  <div className="hidden overflow-x-auto md:block">
+                  <div className="hidden overflow-x-auto lg:block">
                     <table className="w-full text-left text-base">
                       <thead className="border-b border-zinc-200/80 bg-[#F7FAF8] text-xs uppercase tracking-wider text-zinc-500">
                         <tr>
@@ -1241,7 +1301,7 @@ function PerlengkapanContent({
                 </p>
               ) : (
                 <>
-                  <ul className="divide-y divide-zinc-100 md:hidden">
+                  <ul className="divide-y divide-zinc-100 lg:hidden">
                     {riwayatPenyesuaian.slice(0, historyVisible).map((row) => (
                       <li key={row.id} className="p-5">
                         <div className="flex items-center justify-between gap-2">
@@ -1260,7 +1320,7 @@ function PerlengkapanContent({
                     ))}
                   </ul>
 
-                  <div className="hidden overflow-x-auto md:block">
+                  <div className="hidden overflow-x-auto lg:block">
                     <table className="w-full text-left text-base">
                       <thead className="border-b border-zinc-200/80 bg-[#F7FAF8] text-xs uppercase tracking-wider text-zinc-500">
                         <tr>
@@ -1325,7 +1385,7 @@ function PerlengkapanContent({
                 </p>
               ) : (
                 <>
-                  <ul className="divide-y divide-zinc-100 md:hidden">
+                  <ul className="divide-y divide-zinc-100 lg:hidden">
                     {riwayatAktivitas.slice(0, historyVisible).map((row) => (
                       <li key={row.id} className="p-5">
                         <div className="flex items-center justify-between gap-2">
@@ -1353,7 +1413,7 @@ function PerlengkapanContent({
                     ))}
                   </ul>
 
-                  <div className="hidden overflow-x-auto md:block">
+                  <div className="hidden overflow-x-auto lg:block">
                     <table className="w-full text-left text-base">
                       <thead className="border-b border-zinc-200/80 bg-[#F7FAF8] text-xs uppercase tracking-wider text-zinc-500">
                         <tr>
@@ -1465,7 +1525,11 @@ function PerlengkapanContent({
             )}
 
             {modal.type === 'masuk' && (
-              <form onSubmit={handleMasukSubmit} className="space-y-4">
+              <form
+                onSubmit={handleMasukSubmit}
+                noValidate
+                className="space-y-4"
+              >
                 <div>
                   <label
                     htmlFor="masuk-kode"
@@ -1478,7 +1542,7 @@ function PerlengkapanContent({
                     value={masukKode}
                     onChange={(e) => setMasukKode(e.target.value)}
                     disabled={masterItems.length === 0}
-                    className="min-h-[44px] w-full rounded-2xl border border-zinc-200 bg-white px-4 text-sm text-zinc-900 focus:border-emerald-600 focus:outline-none disabled:bg-zinc-100 sm:text-base"
+                    className="h-11 w-full rounded-2xl border border-zinc-200 bg-white px-4 py-2 text-sm text-zinc-900 focus:border-emerald-600 focus:outline-none disabled:bg-zinc-100 sm:text-base"
                   >
                     {masterItems.length === 0 ? (
                       <option value="" disabled>
@@ -1583,7 +1647,11 @@ function PerlengkapanContent({
             )}
 
             {modal.type === 'penyesuaian' && (
-              <form onSubmit={handlePenyesuaianSubmit} className="space-y-4">
+              <form
+                onSubmit={handlePenyesuaianSubmit}
+                noValidate
+                className="space-y-4"
+              >
                 <div className="flex items-center justify-between rounded-2xl bg-zinc-50 px-4 py-3 text-sm">
                   <span className="text-zinc-600">Stok saat ini</span>
                   <span className="font-bold tabular-nums text-zinc-900">
@@ -1701,7 +1769,11 @@ function PerlengkapanContent({
             )}
 
             {modal.type === 'master' && (
-              <form onSubmit={handleMasterSubmit} className="space-y-4">
+              <form
+                onSubmit={handleMasterSubmit}
+                noValidate
+                className="space-y-4"
+              >
                 <div className="grid gap-4 sm:grid-cols-2">
                   <div>
                     <label
@@ -1752,7 +1824,7 @@ function PerlengkapanContent({
                       id="master-kategori"
                       value={masterKategori}
                       onChange={(e) => setMasterKategori(e.target.value)}
-                      className="min-h-[44px] w-full rounded-2xl border border-zinc-200 bg-white px-3 text-sm text-zinc-900 focus:border-emerald-600 focus:outline-none sm:text-base"
+                      className="h-11 w-full rounded-2xl border border-zinc-200 bg-white px-3 py-2 text-sm text-zinc-900 focus:border-emerald-600 focus:outline-none sm:text-base"
                     >
                       <option value="APD/higiene">APD / Higiene</option>
                       <option value="pendukung produksi">
@@ -1772,7 +1844,7 @@ function PerlengkapanContent({
                       required
                       value={masterSatuan}
                       onChange={(e) => setMasterSatuan(e.target.value)}
-                      className="min-h-[44px] w-full rounded-2xl border border-zinc-200 bg-white px-3 text-sm text-zinc-900 focus:border-emerald-600 focus:outline-none sm:text-base"
+                      className="h-11 w-full rounded-2xl border border-zinc-200 bg-white px-3 py-2 text-sm text-zinc-900 focus:border-emerald-600 focus:outline-none sm:text-base"
                     >
                       {hasCustomMasterSatuan && (
                         <option value={masterSatuan}>{masterSatuan}</option>

@@ -155,6 +155,37 @@ export default function KemasanLabelPage() {
     muatData();
   }, []);
 
+  // Sync search input when navigated from AppShell global search (?search=...)
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const initial = new URLSearchParams(window.location.search)
+      .get('search')
+      ?.trim();
+    if (initial) {
+      setSearch(initial);
+      setFilter('all');
+      setRentang('semua');
+      window.history.replaceState({}, '', '/kemasan-label');
+    }
+  }, []);
+
+  useEffect(() => {
+    const handleGlobalSearch = (event: Event) => {
+      const detail = (event as CustomEvent<{ search?: string }>).detail;
+      if (detail?.search) {
+        setSearch(detail.search);
+        setFilter('all');
+        setRentang('semua');
+      }
+    };
+    window.addEventListener('icare:kemasan-label-search', handleGlobalSearch);
+    return () =>
+      window.removeEventListener(
+        'icare:kemasan-label-search',
+        handleGlobalSearch,
+      );
+  }, []);
+
   function tampilkanError(error: unknown) {
     setToast({ type: 'err', text: (error as Error).message });
   }

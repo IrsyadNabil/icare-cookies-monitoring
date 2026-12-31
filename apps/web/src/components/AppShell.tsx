@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
+import { useQuery } from '@tanstack/react-query';
 import { PERAN_LABELS, type PeranType } from '@cookies/shared';
 import {
   ArrowUpRight,
@@ -27,7 +28,11 @@ import {
   useLogoutMutation,
   useSessionQuery,
 } from '@/features/auth';
-import { fetchNotifications, type InAppNotification } from '@/lib/api';
+import {
+  fetchDashboard,
+  fetchNotifications,
+  type InAppNotification,
+} from '@/lib/api';
 
 interface NavItem {
   href: string;
@@ -123,6 +128,39 @@ const READ_NOTIF_STORAGE_KEY = 'icare_read_notif_ids';
 
 type StockTabTarget = 'bahan' | 'produk' | 'perlengkapan' | 'kemasan' | 'label';
 
+type SearchCategory =
+  | 'Batch'
+  | 'Bahan'
+  | 'Kemasan'
+  | 'Label'
+  | 'Perlengkapan'
+  | 'Menu';
+
+interface GlobalSearchItem {
+  id: string;
+  label: string;
+  category: SearchCategory;
+  keywords: string;
+  href: string;
+  moduleSearch?: {
+    path: '/bahan-baku' | '/kemasan-label' | '/perlengkapan';
+    eventName: string;
+    query: string;
+  };
+  exactCode?: string;
+}
+
+const SEARCH_CATEGORY_ORDER: readonly SearchCategory[] = [
+  'Batch',
+  'Bahan',
+  'Kemasan',
+  'Label',
+  'Perlengkapan',
+  'Menu',
+];
+
+const MAX_RESULTS_PER_CATEGORY = 3;
+
 // Map each in-app notification to the matching dashboard tab (and optional status filter)
 function resolveNotificationTarget(n: InAppNotification): {
   tab: StockTabTarget;
@@ -184,14 +222,43 @@ function AppShellContent({
 
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [activeSearchIndex, setActiveSearchIndex] = useState(-1);
+  const [searchError, setSearchError] = useState<string | null>(null);
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
-  const [notifications, setNotifications] = useState<InAppNotification[]>([]);
   const [readNotifIds, setReadNotifIds] = useState<string[]>([]);
-  const [notifLoading, setNotifLoading] = useState(false);
-  const [notifError, setNotifError] = useState<string | null>(null);
   const popoverRef = useRef<HTMLDivElement>(null);
+  const desktopSearchRef = useRef<HTMLDivElement>(null);
+  const desktopSearchInputRef = useRef<HTMLInputElement>(null);
   const mobileSearchInputRef = useRef<HTMLInputElement>(null);
+
+  // Prefetch dashboard summary in background (cached 60s) so global search suggestions appear instantly
+  const { data: searchIndexData } = useQuery({
+    queryKey: ['dashboard-global-search'],
+    queryFn: () => fetchDashboard(),
+    staleTime: 60_000,
+    enabled: Boolean(user),
+  });
+
+  const {
+    data: notifData,
+    isLoading: notifLoading,
+    error: notifQueryError,
+    refetch: refetchNotifications,
+  } = useQuery({
+    queryKey: ['dashboard-notifications'],
+    queryFn: fetchNotifications,
+    staleTime: 30_000,
+    enabled: Boolean(user),
+  });
+
+  const notifications = useMemo(() => notifData?.items ?? [], [notifData]);
+  const notifError = notifQueryError
+    ? notifQueryError instanceof Error
+      ? notifQueryError.message
+      : 'Gagal memuat notifikasi.'
+    : null;
 
   const readNotifStorageKey = user
     ? `${READ_NOTIF_STORAGE_KEY}_${user.id}`
@@ -283,29 +350,165 @@ function AppShellContent({
     [visibleNavItems],
   );
 
-  const loadNotifications = async () => {
-    setNotifLoading(true);
-    setNotifError(null);
-    try {
-      const res = await fetchNotifications();
-      setNotifications(res.items);
-    } catch (err) {
-      setNotifError(
-        err instanceof Error ? err.message : 'Gagal memuat notifikasi.',
-      );
-    } finally {
-      setNotifLoading(false);
-    }
-  };
+  // Build unified global search index across all stock categories and visible menus (O(n))
+  const globalSearchCatalog = useMemo<GlobalSearchItem[]>(() => {
+    const items: GlobalSearchItem[] = [];
 
-  useEffect(() => {
-    void loadNotifications();
-  }, [pathname]);
+    if (searchIndexData) {
+      for (const b of searchIndexData.produkBatch) {
+        items.push({
+          id: `batch-${b.kode_batch}`,
+          label: `${b.kode_batch} · ${b.nama_produk}`,
+          category: 'Batch',
+          keywords: `${b.kode_batch} ${b.nama_produk} ${b.kode_produk} batch produk`.toLowerCase(),
+          href: `/batches/${encodeURIComponent(b.kode_batch)}`,
+          exactCode: b.kode_batch.toUpperCase(),
+        });
+      }
+
+      for (const item of searchIndexData.bahanBaku) {
+        items.push({
+          id: `bahan-${item.kode}`,
+          label: item.nama,
+          category: 'Bahan',
+          keywords: `${item.nama} ${item.kode} bahan baku`.toLowerCase(),
+          href: `/bahan-baku?search=${encodeURIComponent(item.nama)}`,
+          moduleSearch: {
+            path: '/bahan-baku',
+            eventName: 'icare:bahan-baku-search',
+            query: item.nama,
+          },
+        });
+      }
+
+      for (const item of searchIndexData.kemasan) {
+        items.push({
+          id: `kemasan-${item.kode}`,
+          label: item.nama,
+          category: 'Kemasan',
+          keywords: `${item.nama} ${item.kode} kemasan`.toLowerCase(),
+          href: `/kemasan-label?search=${encodeURIComponent(item.nama)}`,
+          moduleSearch: {
+            path: '/kemasan-label',
+            eventName: 'icare:kemasan-label-search',
+            query: item.nama,
+          },
+        });
+      }
+
+      for (const item of searchIndexData.label) {
+        items.push({
+          id: `label-${item.kode}`,
+          label: item.nama,
+          category: 'Label',
+          keywords: `${item.nama} ${item.kode} label`.toLowerCase(),
+          href: `/kemasan-label?search=${encodeURIComponent(item.nama)}`,
+          moduleSearch: {
+            path: '/kemasan-label',
+            eventName: 'icare:kemasan-label-search',
+            query: item.nama,
+          },
+        });
+      }
+
+      for (const item of searchIndexData.perlengkapan) {
+        items.push({
+          id: `perlengkapan-${item.kode_perlengkapan}`,
+          label: item.nama_perlengkapan,
+          category: 'Perlengkapan',
+          keywords: `${item.nama_perlengkapan} ${item.kode_perlengkapan} ${item.kategori} perlengkapan`.toLowerCase(),
+          href: `/perlengkapan?search=${encodeURIComponent(item.nama_perlengkapan)}`,
+          moduleSearch: {
+            path: '/perlengkapan',
+            eventName: 'icare:perlengkapan-search',
+            query: item.nama_perlengkapan,
+          },
+        });
+      }
+    }
+
+    for (const nav of visibleNavItems) {
+      items.push({
+        id: `menu-${nav.href}`,
+        label: nav.label,
+        category: 'Menu',
+        keywords: `${nav.label} ${nav.mobileLabel} ${nav.href === '/' ? 'dashboard' : ''}`.toLowerCase(),
+        href: nav.href,
+      });
+    }
+
+    return items;
+  }, [searchIndexData, visibleNavItems]);
+
+  const { groupedResults, flatResults } = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) {
+      return {
+        groupedResults: [] as Array<{
+          category: SearchCategory;
+          items: Array<GlobalSearchItem & { flatIndex: number }>;
+        }>,
+        flatResults: [] as GlobalSearchItem[],
+      };
+    }
+
+    const byCategory = new Map<SearchCategory, GlobalSearchItem[]>();
+    for (const cat of SEARCH_CATEGORY_ORDER) {
+      byCategory.set(cat, []);
+    }
+
+    for (const item of globalSearchCatalog) {
+      const bucket = byCategory.get(item.category);
+      if (!bucket || bucket.length >= MAX_RESULTS_PER_CATEGORY) continue;
+      if (item.keywords.includes(q)) {
+        bucket.push(item);
+      }
+    }
+
+    const grouped: Array<{
+      category: SearchCategory;
+      items: Array<GlobalSearchItem & { flatIndex: number }>;
+    }> = [];
+    const flat: GlobalSearchItem[] = [];
+
+    for (const cat of SEARCH_CATEGORY_ORDER) {
+      const bucket = byCategory.get(cat) ?? [];
+      if (bucket.length === 0) continue;
+      grouped.push({
+        category: cat,
+        items: bucket.map((item) => {
+          const flatIndex = flat.length;
+          flat.push(item);
+          return { ...item, flatIndex };
+        }),
+      });
+    }
+
+    return { groupedResults: grouped, flatResults: flat };
+  }, [globalSearchCatalog, searchQuery]);
 
   useEffect(() => {
     setSidebarOpen(false);
     setMobileSearchOpen(false);
+    setSearchOpen(false);
+    setActiveSearchIndex(-1);
+    setSearchError(null);
   }, [pathname]);
+
+  useEffect(() => {
+    if (!searchOpen) return;
+    const handleClickOutside = (e: MouseEvent) => {
+      if (
+        desktopSearchRef.current &&
+        !desktopSearchRef.current.contains(e.target as Node)
+      ) {
+        setSearchOpen(false);
+        setActiveSearchIndex(-1);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, [searchOpen]);
 
   useEffect(() => {
     if (!mobileSearchOpen) return;
@@ -338,50 +541,181 @@ function AppShellContent({
     };
   }, [notifOpen]);
 
-  function handleSearchSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    const q = searchQuery.trim();
+  function navigateToSearchItem(item: GlobalSearchItem) {
+    setSearchError(null);
+    setSearchOpen(false);
     setMobileSearchOpen(false);
-    if (!q) {
-      router.push('/batches');
+    setActiveSearchIndex(-1);
+    setSearchQuery('');
+
+    if (item.moduleSearch && pathname === item.moduleSearch.path) {
+      window.history.replaceState(null, '', item.href);
+      window.dispatchEvent(
+        new CustomEvent(item.moduleSearch.eventName, {
+          detail: { search: item.moduleSearch.query },
+        }),
+      );
       return;
     }
+
+    router.push(item.href);
+  }
+
+  function submitSearch(rawQuery: string, source: 'desktop' | 'mobile') {
+    const q = rawQuery.trim();
+    const focusInput = () => {
+      if (source === 'mobile') mobileSearchInputRef.current?.focus();
+      else desktopSearchInputRef.current?.focus();
+    };
+
+    if (!q) {
+      setSearchError(
+        'Masukkan nama barang, kode batch, atau nama menu dulu.',
+      );
+      setSearchOpen(false);
+      focusInput();
+      return;
+    }
+
+    // If user highlighted a suggestion via arrow keys, open it directly
+    if (activeSearchIndex >= 0 && flatResults[activeSearchIndex]) {
+      navigateToSearchItem(flatResults[activeSearchIndex]);
+      return;
+    }
+
+    // Exact CKJ-... batch code navigates directly even if not yet cached
     const upper = q.toUpperCase();
-    const lower = q.toLowerCase();
+    const exactBatch = flatResults.find((item) => item.exactCode === upper);
+    if (exactBatch) {
+      navigateToSearchItem(exactBatch);
+      return;
+    }
     if (upper.startsWith('CKJ-')) {
+      setSearchError(null);
+      setSearchOpen(false);
+      setMobileSearchOpen(false);
+      setActiveSearchIndex(-1);
+      setSearchQuery('');
       router.push(`/batches/${encodeURIComponent(upper)}`);
       return;
     }
-    if (lower.includes('bahan')) {
-      router.push('/bahan-baku');
+
+    // Compute live matches against rawQuery in case Enter fired before state flush
+    const lower = q.toLowerCase();
+    const liveMatches =
+      q === searchQuery.trim()
+        ? flatResults
+        : globalSearchCatalog.filter((item) => item.keywords.includes(lower));
+
+    if (liveMatches.length === 1) {
+      navigateToSearchItem(liveMatches[0]);
       return;
     }
-    if (lower.includes('kemasan') || lower.includes('label')) {
-      router.push('/kemasan-label');
+
+    if (liveMatches.length > 1) {
+      setSearchError(null);
+      if (source === 'desktop') setSearchOpen(true);
+      setActiveSearchIndex(0);
+      focusInput();
       return;
     }
-    if (lower.includes('produk')) {
-      router.push('/produk');
-      return;
-    }
-    if (lower.includes('perlengkapan')) {
-      router.push('/perlengkapan');
-      return;
-    }
-    if (
-      lower.includes('laporan') &&
-      user &&
-      REPORT_ROLES.includes(user.peran)
-    ) {
-      router.push('/laporan');
-      return;
-    }
-    if (lower.includes('akun') && user?.peran === 'ADMIN') {
-      router.push('/akun');
-      return;
-    }
-    router.push('/batches');
+
+    setSearchError(
+      `Tidak ditemukan hasil untuk "${q}". Coba nama barang, kode batch (CKJ-...), atau nama menu.`,
+    );
+    setSearchOpen(false);
+    focusInput();
   }
+
+  function handleSearchKeyDown(
+    e: React.KeyboardEvent<HTMLInputElement>,
+    source: 'desktop' | 'mobile',
+  ) {
+    if (e.key === 'ArrowDown') {
+      if (flatResults.length === 0) return;
+      e.preventDefault();
+      if (source === 'desktop') setSearchOpen(true);
+      setActiveSearchIndex((prev) =>
+        prev < flatResults.length - 1 ? prev + 1 : 0,
+      );
+      return;
+    }
+    if (e.key === 'ArrowUp') {
+      if (flatResults.length === 0) return;
+      e.preventDefault();
+      if (source === 'desktop') setSearchOpen(true);
+      setActiveSearchIndex((prev) =>
+        prev > 0 ? prev - 1 : flatResults.length - 1,
+      );
+      return;
+    }
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      submitSearch(e.currentTarget.value, source);
+      return;
+    }
+    if (e.key === 'Escape') {
+      setSearchOpen(false);
+      setActiveSearchIndex(-1);
+      if (searchError) setSearchError(null);
+    }
+  }
+
+  function handleSearchSubmit(
+    e: React.FormEvent<HTMLFormElement>,
+    source: 'desktop' | 'mobile',
+  ) {
+    e.preventDefault();
+    const formData = new FormData(e.currentTarget);
+    const raw = String(formData.get('q') ?? searchQuery);
+    submitSearch(raw, source);
+  }
+
+  const renderSearchSuggestions = () => {
+    if (groupedResults.length === 0) return null;
+    return (
+      <div
+        role="listbox"
+        aria-label="Saran pencarian"
+        className="divide-y divide-zinc-100"
+      >
+        {groupedResults.map((group) => (
+          <div key={group.category} className="py-1.5">
+            <p className="px-3.5 py-1 text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
+              {group.category}
+            </p>
+            <ul>
+              {group.items.map((item) => {
+                const isActive = item.flatIndex === activeSearchIndex;
+                return (
+                  <li key={item.id} role="option" aria-selected={isActive}>
+                    <button
+                      type="button"
+                      onMouseDown={(e) => e.preventDefault()}
+                      onMouseEnter={() => setActiveSearchIndex(item.flatIndex)}
+                      onClick={() => navigateToSearchItem(item)}
+                      className={`flex min-h-[44px] w-full cursor-pointer items-center justify-between gap-3 px-3.5 py-2 text-left text-sm transition ${
+                        isActive
+                          ? 'bg-emerald-50 text-[#115E3B]'
+                          : 'text-zinc-800 hover:bg-zinc-50'
+                      }`}
+                    >
+                      <span className="min-w-0 truncate font-medium">
+                        {item.label}
+                      </span>
+                      <span className="shrink-0 rounded-full bg-zinc-100 px-2.5 py-0.5 text-[11px] font-semibold text-zinc-600">
+                        {item.category}
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        ))}
+      </div>
+    );
+  };
 
   function handleLogout() {
     logoutMutation.mutate(undefined, {
@@ -555,27 +889,70 @@ function AppShellContent({
                 </span>
               </Link>
 
-              <form
-                onSubmit={handleSearchSubmit}
-                className={`relative hidden min-w-0 flex-1 max-w-sm sm:block ${
-                  ['/bahan-baku', '/kemasan-label'].includes(pathname)
-                    ? 'lg:hidden'
-                    : ''
-                }`}
+              <div
+                ref={desktopSearchRef}
+                className="relative hidden min-w-0 flex-1 max-w-sm sm:block"
               >
-                <Search
-                  className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400"
-                  aria-hidden="true"
-                />
-                <input
-                  type="search"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Cari kode batch (mis. CKJ-261116-01)..."
-                  aria-label="Cari kode batch"
-                  className="min-h-[44px] w-full rounded-full border border-zinc-200/80 bg-[#F4F6F5] pl-10 pr-4 text-[16px] text-zinc-900 placeholder:text-zinc-500 focus:border-emerald-600 focus:bg-white focus:outline-none"
-                />
-              </form>
+                <form onSubmit={(e) => handleSearchSubmit(e, 'desktop')}>
+                  <button
+                    type="submit"
+                    aria-label="Cari barang, batch, atau menu"
+                    className="absolute left-1.5 top-1/2 inline-flex h-8 w-8 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full text-zinc-400 transition hover:bg-zinc-200/60 hover:text-zinc-700"
+                  >
+                    <Search className="h-4 w-4" aria-hidden="true" />
+                  </button>
+                  <input
+                    ref={desktopSearchInputRef}
+                    name="q"
+                    type="search"
+                    autoComplete="off"
+                    value={searchQuery}
+                    aria-invalid={Boolean(searchError)}
+                    aria-expanded={searchOpen && groupedResults.length > 0}
+                    onFocus={() => {
+                      if (searchQuery.trim()) setSearchOpen(true);
+                    }}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setSearchQuery(val);
+                      setActiveSearchIndex(-1);
+                      setSearchOpen(Boolean(val.trim()));
+                      if (searchError) setSearchError(null);
+                    }}
+                    onKeyDown={(e) => handleSearchKeyDown(e, 'desktop')}
+                    placeholder="Cari barang, batch, atau menu..."
+                    aria-label="Cari barang, batch, atau menu"
+                    className={`h-11 w-full rounded-full border bg-[#F4F6F5] pl-10 pr-4 text-[16px] text-zinc-900 placeholder:text-zinc-500 focus:bg-white focus:outline-none ${
+                      searchError
+                        ? 'border-rose-300 focus:border-rose-500'
+                        : 'border-zinc-200/80 focus:border-emerald-600'
+                    }`}
+                  />
+                </form>
+
+                {searchOpen && groupedResults.length > 0 && (
+                  <div className="absolute left-0 right-0 top-full z-50 mt-1.5 max-h-[60vh] overflow-y-auto rounded-2xl border border-zinc-200 bg-white shadow-lg">
+                    {renderSearchSuggestions()}
+                  </div>
+                )}
+
+                {searchError && (
+                  <div
+                    role="alert"
+                    className="absolute left-0 right-0 top-full z-50 mt-1.5 flex items-start justify-between gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-800 shadow-sm"
+                  >
+                    <span>{searchError}</span>
+                    <button
+                      type="button"
+                      onClick={() => setSearchError(null)}
+                      aria-label="Tutup peringatan pencarian"
+                      className="shrink-0 rounded p-0.5 text-rose-700 hover:bg-rose-100"
+                    >
+                      <X className="h-3.5 w-3.5" aria-hidden="true" />
+                    </button>
+                  </div>
+                )}
+              </div>
             </div>
 
             <div className="flex shrink-0 items-center gap-1.5 sm:gap-3">
@@ -590,6 +967,7 @@ function AppShellContent({
                 type="button"
                 onClick={() => {
                   setNotifOpen(false);
+                  setSearchError(null);
                   setMobileSearchOpen((prev) => !prev);
                 }}
                 aria-expanded={mobileSearchOpen}
@@ -615,7 +993,7 @@ function AppShellContent({
                     const next = !notifOpen;
                     if (next) setMobileSearchOpen(false);
                     setNotifOpen(next);
-                    if (next) void loadNotifications();
+                    if (next) void refetchNotifications();
                   }}
                   aria-expanded={notifOpen}
                   aria-label={
@@ -673,7 +1051,7 @@ function AppShellContent({
                         <p>{notifError}</p>
                         <button
                           type="button"
-                          onClick={() => void loadNotifications()}
+                          onClick={() => void refetchNotifications()}
                           className="mt-2 min-h-[44px] font-semibold text-emerald-800 underline"
                         >
                           Coba lagi
@@ -777,7 +1155,7 @@ function AppShellContent({
           {mobileSearchOpen && (
             <div className="border-t border-zinc-200/70 bg-white px-3 py-2.5 sm:hidden">
               <form
-                onSubmit={handleSearchSubmit}
+                onSubmit={(e) => handleSearchSubmit(e, 'mobile')}
                 className="flex items-center gap-2"
               >
                 <div className="relative flex-1">
@@ -787,12 +1165,24 @@ function AppShellContent({
                   />
                   <input
                     ref={mobileSearchInputRef}
+                    name="q"
                     type="search"
+                    autoComplete="off"
                     value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder="Cari kode batch (mis. CKJ-261116-01)..."
-                    aria-label="Cari kode batch"
-                    className="min-h-[42px] w-full rounded-full border border-zinc-200/80 bg-[#F4F6F5] pl-10 pr-4 text-[15px] text-zinc-900 placeholder:text-zinc-500 focus:border-emerald-600 focus:bg-white focus:outline-none"
+                    aria-invalid={Boolean(searchError)}
+                    onChange={(e) => {
+                      setSearchQuery(e.target.value);
+                      setActiveSearchIndex(-1);
+                      if (searchError) setSearchError(null);
+                    }}
+                    onKeyDown={(e) => handleSearchKeyDown(e, 'mobile')}
+                    placeholder="Cari barang, batch, atau menu..."
+                    aria-label="Cari barang, batch, atau menu"
+                    className={`h-[42px] w-full rounded-full border bg-[#F4F6F5] pl-10 pr-4 text-[15px] text-zinc-900 placeholder:text-zinc-500 focus:bg-white focus:outline-none ${
+                      searchError
+                        ? 'border-rose-300 focus:border-rose-500'
+                        : 'border-zinc-200/80 focus:border-emerald-600'
+                    }`}
                   />
                 </div>
                 <button
@@ -802,6 +1192,19 @@ function AppShellContent({
                   Cari
                 </button>
               </form>
+              {groupedResults.length > 0 && (
+                <div className="mt-2 max-h-[55vh] overflow-y-auto rounded-2xl border border-zinc-200 bg-white">
+                  {renderSearchSuggestions()}
+                </div>
+              )}
+              {searchError && (
+                <p
+                  role="alert"
+                  className="mt-2 px-1 text-xs font-medium text-rose-700"
+                >
+                  {searchError}
+                </p>
+              )}
             </div>
           )}
         </header>
