@@ -571,7 +571,7 @@ export function ProdukJadiSection() {
                               {isFirstRow && (
                                 <td
                                   rowSpan={rows.length}
-                                  className="border-r border-zinc-100 bg-white px-6 py-4 align-middle font-mono font-semibold text-zinc-900"
+                                  className="bg-white px-6 py-4 align-middle font-mono font-semibold text-zinc-900"
                                 >
                                   <Link
                                     href={`/batches/${encodeURIComponent(kode_batch)}?from=produk`}

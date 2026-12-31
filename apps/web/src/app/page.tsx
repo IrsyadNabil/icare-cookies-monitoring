@@ -70,7 +70,7 @@ interface ActionRow {
   href: string;
 }
 
-const DASHBOARD_PAGE_SIZE = 10;
+const DASHBOARD_PAGE_SIZE = 5;
 
 export default function DashboardPage() {
   const [modeBadge, setModeBadge] = useState<'demo' | 'database' | undefined>(
@@ -108,6 +108,7 @@ function DashboardContent({
   const [jenisPerlengkapan, setJenisPerlengkapan] = useState('semua');
   const [activeTab, setActiveTab] = useState<StockSectionTab>('bahan');
   const [tabVisible, setTabVisible] = useState(DASHBOARD_PAGE_SIZE);
+  const [actionVisible, setActionVisible] = useState(DASHBOARD_PAGE_SIZE);
 
   useEffect(() => {
     setTabVisible(DASHBOARD_PAGE_SIZE);
@@ -811,37 +812,53 @@ function DashboardContent({
                     peringatan mendesak saat ini.
                   </p>
                 ) : (
-                  <ul className="mt-4 divide-y divide-zinc-100">
-                    {actionRows.slice(0, 5).map((row) => (
-                      <li
-                        key={row.id}
-                        className="flex items-center justify-between gap-3 py-3 first:pt-1 last:pb-0"
-                      >
-                        <p className="min-w-0 flex-1 truncate text-sm font-semibold text-zinc-900">
-                          {row.barang}
-                        </p>
-                        <div className="flex shrink-0 items-center gap-2">
-                          <span
-                            className={`inline-flex min-w-[68px] items-center justify-center rounded-full px-2.5 py-1 text-xs font-semibold tabular-nums ${
-                              row.statusLevel === 'kritis'
-                                ? 'bg-rose-50 text-rose-700'
-                                : row.statusLevel === 'mendesak'
-                                  ? 'bg-orange-50 text-orange-800'
-                                  : 'bg-yellow-50 text-yellow-800'
-                            }`}
-                          >
-                            {row.sisa}
-                          </span>
-                          <Link
-                            href={row.href}
-                            className="inline-flex min-h-[34px] shrink-0 items-center justify-center rounded-full border border-emerald-200 bg-emerald-50/60 px-3.5 text-xs font-semibold text-[#155E3E] transition hover:bg-[#155E3E] hover:text-white"
-                          >
-                            Buka
-                          </Link>
-                        </div>
-                      </li>
-                    ))}
-                  </ul>
+                  <>
+                    <ul className="mt-4 divide-y divide-zinc-100">
+                      {actionRows.slice(0, actionVisible).map((row) => (
+                        <li
+                          key={row.id}
+                          className="flex items-center justify-between gap-3 py-3 first:pt-1 last:pb-0"
+                        >
+                          <p className="min-w-0 flex-1 truncate text-sm font-semibold text-zinc-900">
+                            {row.barang}
+                          </p>
+                          <div className="flex shrink-0 items-center gap-2">
+                            <span
+                              className={`inline-flex min-w-[68px] items-center justify-center rounded-full px-2.5 py-1 text-xs font-semibold tabular-nums ${
+                                row.statusLevel === 'kritis'
+                                  ? 'bg-rose-50 text-rose-700'
+                                  : row.statusLevel === 'mendesak'
+                                    ? 'bg-orange-50 text-orange-800'
+                                    : 'bg-yellow-50 text-yellow-800'
+                              }`}
+                            >
+                              {row.sisa}
+                            </span>
+                            <Link
+                              href={row.href}
+                              className="inline-flex min-h-[34px] shrink-0 items-center justify-center rounded-full border border-emerald-200 bg-emerald-50/60 px-3.5 text-xs font-semibold text-[#155E3E] transition hover:bg-[#155E3E] hover:text-white"
+                            >
+                              Buka
+                            </Link>
+                          </div>
+                        </li>
+                      ))}
+                    </ul>
+                    {actionRows.length > DASHBOARD_PAGE_SIZE && (
+                      <div className="-mx-6 -mb-6 mt-4">
+                        <ShowMoreControl
+                          shownCount={Math.min(actionVisible, actionRows.length)}
+                          totalCount={actionRows.length}
+                          pageSize={DASHBOARD_PAGE_SIZE}
+                          itemLabel="item"
+                          onShowMore={() =>
+                            setActionVisible((prev) => prev + DASHBOARD_PAGE_SIZE)
+                          }
+                          onShowLess={() => setActionVisible(DASHBOARD_PAGE_SIZE)}
+                        />
+                      </div>
+                    )}
+                  </>
                 )}
               </div>
             </section>
@@ -1354,7 +1371,7 @@ function DashboardContent({
                                         {isFirstRow && (
                                           <td
                                             rowSpan={rows.length}
-                                            className="border-r border-zinc-100 bg-white px-4 py-3.5 align-middle font-mono font-semibold whitespace-nowrap xl:px-6 xl:py-4"
+                                            className="bg-white px-4 py-3.5 align-middle font-mono font-semibold whitespace-nowrap xl:px-6 xl:py-4"
                                           >
                                             <Link
                                               href={`/batches/${encodeURIComponent(kode_batch)}?from=beranda`}
