@@ -13,7 +13,6 @@ import {
   LayoutDashboard,
   Layers,
   LogOut,
-  Menu,
   Package,
   Search,
   ShoppingBag,
@@ -230,7 +229,6 @@ function AppShellContent({
   const { data: user } = useSessionQuery();
   const logoutMutation = useLogoutMutation();
 
-  const [sidebarOpen, setSidebarOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
   const [activeSearchIndex, setActiveSearchIndex] = useState(-1);
@@ -500,7 +498,6 @@ function AppShellContent({
   }, [globalSearchCatalog, searchQuery]);
 
   useEffect(() => {
-    setSidebarOpen(false);
     setMobileSearchOpen(false);
     setSearchOpen(false);
     setActiveSearchIndex(-1);
@@ -742,21 +739,10 @@ function AppShellContent({
 
   return (
     <div className="min-h-screen bg-[#F4F6F5] text-[#1D1D1F]">
-      {/* Overlay sidebar mobile */}
-      {sidebarOpen && (
-        <div
-          className="fixed inset-0 z-40 bg-zinc-900/30 backdrop-blur-[1px] lg:hidden"
-          onClick={() => setSidebarOpen(false)}
-          aria-hidden="true"
-        />
-      )}
-
-      {/* Sidebar Kiri (Desktop fixed, Mobile slide-over) */}
+      {/* Sidebar Kiri (khusus desktop >= 1024px) */}
       <aside
         aria-label="Navigasi samping"
-        className={`fixed inset-y-0 left-0 z-50 flex w-72 flex-col justify-between border-r border-zinc-200/80 bg-white transition-transform duration-200 lg:w-[272px] lg:translate-x-0 ${
-          sidebarOpen ? 'translate-x-0' : '-translate-x-full'
-        }`}
+        className="fixed inset-y-0 left-0 z-50 hidden w-[272px] flex-col justify-between border-r border-zinc-200/80 bg-white lg:flex"
       >
         <div className="flex flex-col overflow-y-auto">
           {/* Brand MAIZSTOCK */}
@@ -778,15 +764,6 @@ function AppShellContent({
                 </span>
               </span>
             </Link>
-
-            <button
-              type="button"
-              onClick={() => setSidebarOpen(false)}
-              aria-label="Tutup menu"
-              className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-zinc-600 hover:bg-zinc-100 lg:hidden"
-            >
-              <X className="h-5 w-5" aria-hidden="true" />
-            </button>
           </div>
 
           {/* Menu sesuai hak akses peran */}
@@ -829,32 +806,8 @@ function AppShellContent({
           </div>
         </div>
 
-        {/* Info akun & Keluar khusus mobile */}
-        {user && (
-          <div className="border-t border-zinc-100 p-4 lg:hidden">
-            <div className="rounded-2xl border border-zinc-200/80 bg-[#F4F6F5] p-3">
-              <p className="truncate text-[16px] font-semibold text-[#1D1D1F]">
-                {user.nama}
-              </p>
-              <p className="mt-0.5 text-[14px] text-[#6E6E73]">
-                {PERAN_LABELS[user.peran]}
-              </p>
-              <Button
-                type="button"
-                variant="secondary"
-                size="sm"
-                disabled={logoutMutation.isPending}
-                onClick={handleLogout}
-                className="mt-3 w-full"
-              >
-                <LogOut className="h-4 w-4" aria-hidden="true" />
-                Keluar
-              </Button>
-            </div>
-          </div>
-        )}
         {/* Identitas organisasi minimalis (desktop) */}
-        <div className="hidden border-t border-zinc-100 px-5 py-3.5 lg:block">
+        <div className="border-t border-zinc-100 px-5 py-3.5">
           <p className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
             ICARE Pasuruan
           </p>
@@ -870,15 +823,6 @@ function AppShellContent({
         <header className="sticky top-0 z-30 border-b border-zinc-200/70 bg-white/95 backdrop-blur-xs">
           <div className="mx-auto flex max-w-[1600px] items-center justify-between gap-2 px-3 py-2.5 sm:gap-3 sm:px-6 sm:py-3">
             <div className="flex min-w-0 flex-1 items-center gap-2.5 sm:gap-3">
-              <button
-                type="button"
-                onClick={() => setSidebarOpen(true)}
-                aria-label="Buka menu navigasi"
-                className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-50 sm:h-11 sm:w-11 lg:hidden"
-              >
-                <Menu className="h-5 w-5" aria-hidden="true" />
-              </button>
-
               {/* Brand MAIZSTOCK di header untuk HP & layar kecil (sidebar tersembunyi) */}
               <Link
                 href="/"
