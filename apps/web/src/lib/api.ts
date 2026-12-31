@@ -46,6 +46,14 @@ export interface BatchSummaryRow {
   sisa_hari: number;
   status: BatchStatus;
   pelaksana: string;
+  hasil_kemasan?: Array<{
+    id: number;
+    kode_produk: string;
+    nama_produk: string;
+    jumlah_kemasan: number;
+    jumlah_keluar: number;
+    sisa: number;
+  }>;
 }
 
 export interface BahanExpiryWarning {
@@ -312,7 +320,9 @@ export function formatNumberId(value: number): string {
 
 export function formatDateId(isoDate: string): string {
   if (!isoDate || isoDate === '-') return '-';
-  const d = new Date(`${isoDate}T00:00:00`);
+  const trimmed = isoDate.trim();
+  const datePart = trimmed.includes('T') ? trimmed.slice(0, 10) : trimmed;
+  const d = new Date(`${datePart}T00:00:00`);
   if (Number.isNaN(d.getTime())) return isoDate;
   return new Intl.DateTimeFormat('id-ID', {
     day: 'numeric',
@@ -324,6 +334,16 @@ export function formatDateId(isoDate: string): string {
 // --- Produk keluar, laporan, ketertelusuran (Nabil) ---
 export const TUJUAN_KELUAR = ['penjualan', 'sampel', 'hibah', 'rusak'] as const;
 
+export interface BatchHasilKemasanRow {
+  id: number;
+  kode_produk: string;
+  nama_produk: string;
+  kode_kemasan: string | null;
+  jumlah_kemasan: number;
+  jumlah_keluar: number;
+  sisa: number;
+}
+
 export interface BatchSisaRow {
   kode_batch: string;
   nama_produk: string;
@@ -333,6 +353,7 @@ export interface BatchSisaRow {
   tanggal_expired: string;
   sisa_hari: number;
   status: BatchStatus;
+  hasil_kemasan?: BatchHasilKemasanRow[];
 }
 export interface ProdukKeluarRow {
   id: number;
@@ -341,6 +362,8 @@ export interface ProdukKeluarRow {
   jumlah: number;
   tujuan: string;
   keterangan?: string | null;
+  id_hasil_kemasan?: number | null;
+  nama_varian?: string | null;
 }
 export interface ReportData {
   jenis: string;
@@ -350,8 +373,17 @@ export interface ReportData {
 }
 export interface JejakData {
   batch: Record<string, string | number>;
+  hasil_kemasan?: Array<{
+    id: number;
+    kode_produk: string;
+    nama_produk: string;
+    kode_kemasan: string | null;
+    jumlah_kemasan: number;
+    jumlah_keluar: number;
+    sisa_kemasan: number;
+  }>;
   material: { jenis: string; kode_material: string; nama: string; jumlah_terpakai: number; jumlah_rusak: number; lot: { no_lot: string | null; tgl_sangrai: string | null; tgl_kedaluwarsa: string | null } | null }[];
-  keluar: { tanggal: string; tujuan: string; jumlah: number; keterangan: string | null }[];
+  keluar: { tanggal: string; tujuan: string; jumlah: number; keterangan: string | null; varian?: string | null }[];
 }
 
 export const fetchBatchSisa = () =>
@@ -383,6 +415,7 @@ export function createProdukKeluar(dto: {
   jumlah: number;
   tujuan: string;
   keterangan?: string;
+  id_hasil_kemasan?: number | null;
 }): Promise<ProdukKeluarRow> {
   return apiFetch<ProdukKeluarRow>('/outflows', {
     method: 'POST',

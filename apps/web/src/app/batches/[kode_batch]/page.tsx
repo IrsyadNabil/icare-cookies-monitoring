@@ -1,9 +1,8 @@
 'use client';
 
-import { FormEvent, useCallback, useEffect, useMemo, useState } from 'react';
+import { FormEvent, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
-import { useParams } from 'next/navigation';
+import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { Plus, X } from 'lucide-react';
 import { useKonfirmasi } from '@/components/Konfirmasi';
 import { AppShell } from '@/components/AppShell';
@@ -29,9 +28,37 @@ import {
   updateBatchHasil,
 } from '@/lib/batches';
 
-export default function BatchDetailPage() {
+function resolveBackTarget(from: string | null): {
+  href: string;
+  label: string;
+} {
+  switch (from) {
+    case 'produk':
+      return { href: '/produk', label: '← Kembali ke Produk' };
+    case 'produk-keluar':
+      return {
+        href: '/produk?tab=keluar',
+        label: '← Kembali ke Produk Keluar',
+      };
+    case 'beranda':
+      return { href: '/', label: '← Kembali ke Beranda' };
+    case 'kemasan-label':
+      return {
+        href: '/kemasan-label',
+        label: '← Kembali ke Kemasan & Label',
+      };
+    default:
+      return { href: '/batches', label: '← Kembali ke Batch Produksi' };
+  }
+}
+
+function BatchDetailContent() {
   const params = useParams<{ kode_batch: string }>();
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const from = searchParams.get('from');
+  const varianParam = searchParams.get('varian');
+  const backTarget = resolveBackTarget(from);
   const { data: user } = useSessionQuery();
   const canDeleteBatch = user?.peran === 'ADMIN' || user?.peran === 'PENGURUS';
   const canEditBatch =
@@ -39,6 +66,13 @@ export default function BatchDetailPage() {
     user?.peran === 'OPERATOR' ||
     user?.peran === 'PENGURUS';
   const kodeBatch = decodeURIComponent(params.kode_batch);
+  const buildDetailHref = (varianId?: number) => {
+    const sp = new URLSearchParams();
+    if (from) sp.set('from', from);
+    if (varianId !== undefined) sp.set('varian', String(varianId));
+    const qs = sp.toString();
+    return `/batches/${encodeURIComponent(kodeBatch)}${qs ? `?${qs}` : ''}`;
+  };
 
   const [batch, setBatch] = useState<BatchProduksi | null>(null);
   const [loading, setLoading] = useState(true);
@@ -279,19 +313,30 @@ export default function BatchDetailPage() {
   }
 
   async function handleMusnahkanBatch() {
-    if (!batch || batch.sisa_stok <= 0) return;
+    if (!batch) return;
+    const activeVarian =
+      batch.hasil_kemasan?.find((h) => String(h.id) === varianParam) ?? null;
+    const targetJumlah = activeVarian
+      ? activeVarian.sisa_kemasan
+      : batch.sisa_stok;
+    if (targetJumlah <= 0) return;
+    const satuanLabel = activeVarian ? 'kemasan' : 'pcs';
+    const targetNama = activeVarian
+      ? activeVarian.nama_produk
+      : batch.produk?.nama_produk ?? batch.kode_produk;
     const tanggal = getTodayJakartaIso();
     const setuju = await konfirmasi({
-      judul: `Tarik & musnahkan batch ${batch.kode_batch}?`,
+      judul: activeVarian
+        ? `Tarik & musnahkan ${activeVarian.nama_produk} (${batch.kode_batch})?`
+        : `Tarik & musnahkan batch ${batch.kode_batch}?`,
       rincian: [
         ['Batch', batch.kode_batch],
-        ['Varian', batch.produk?.nama_produk ?? batch.kode_produk],
-        ['Jumlah keluar', `${batch.sisa_stok} pcs`],
+        ['Varian', targetNama],
+        ['Jumlah keluar', `${targetJumlah} ${satuanLabel}`],
         ['Tujuan', 'rusak (pemusnahan kedaluwarsa)'],
         ['Tanggal', formatTanggalID(`${tanggal}T00:00:00Z`)],
       ],
-      catatan:
-        'Sisa stok batch akan menjadi 0 pcs (status Habis) dan otomatis tercatat di Laporan Produk Keluar serta Laporan Kedaluwarsa & Pemusnahan.',
+      catatan: `Sisa stok ${activeVarian ? 'varian' : 'batch'} akan menjadi 0 ${satuanLabel} (status Habis) dan otomatis tercatat di Laporan Produk Keluar serta Laporan Kedaluwarsa & Pemusnahan.`,
     });
     if (!setuju) return;
 
@@ -302,12 +347,13 @@ export default function BatchDetailPage() {
       await createProdukKeluar({
         tanggal,
         kode_batch: batch.kode_batch,
-        jumlah: batch.sisa_stok,
+        jumlah: targetJumlah,
         tujuan: 'rusak',
+        id_hasil_kemasan: activeVarian?.id,
         keterangan: `Pemusnahan produk kedaluwarsa (tanggal kedaluwarsa ${formatTanggalID(batch.tanggal_expired)})`,
       });
       setSaveMessage(
-        `Batch ${batch.kode_batch} (${batch.sisa_stok} pcs) telah ditarik dan dicatat keluar sebagai produk rusak.`,
+        `${activeVarian ? `${activeVarian.nama_produk} pada batch ` : 'Batch '}${batch.kode_batch} (${targetJumlah} ${satuanLabel}) telah ditarik dan dicatat keluar sebagai produk rusak.`,
       );
       await loadDetail();
     } catch (err) {
@@ -341,7 +387,7 @@ export default function BatchDetailPage() {
     try {
       await deleteBatch(batch.kode_batch);
       setConfirmDeleteOpen(false);
-      router.push('/batches');
+      router.push(backTarget.href);
     } catch (err) {
       setDeleteError(
         err instanceof Error ? err.message : 'Gagal menghapus batch.',
@@ -356,10 +402,10 @@ export default function BatchDetailPage() {
       <div className="mx-auto max-w-4xl space-y-6">
         <div>
           <Link
-            href="/batches"
+            href={backTarget.href}
             className="inline-flex min-h-[44px] items-center text-base font-medium text-zinc-600 hover:text-zinc-900"
           >
-            ← Kembali ke Batch Produksi
+            {backTarget.label}
           </Link>
         </div>
 
@@ -382,15 +428,63 @@ export default function BatchDetailPage() {
               Coba lagi
             </button>
           </div>
-        ) : (
+        ) : (() => {
+          const selectedVarian =
+            batch.hasil_kemasan?.find((h) => String(h.id) === varianParam) ??
+            null;
+          const displayDiproduksi = selectedVarian
+            ? selectedVarian.jumlah_kemasan
+            : batch.jumlah_diproduksi;
+          const displayKeluar = selectedVarian
+            ? selectedVarian.jumlah_keluar
+            : batch.total_keluar;
+          const displaySisa = selectedVarian
+            ? selectedVarian.sisa_kemasan
+            : batch.sisa_stok;
+          const effectiveStatus = selectedVarian
+            ? selectedVarian.sisa_kemasan <= 0
+              ? 'Habis'
+              : batch.sisa_hari < 0
+                ? 'Expired'
+                : batch.sisa_hari <= 10
+                  ? 'Mendekati expired'
+                  : 'Aman'
+            : batch.status;
+          const filteredKeluar = selectedVarian
+            ? (batch.keluar ?? []).filter(
+                (k) => k.id_hasil_kemasan === selectedVarian.id,
+              )
+            : batch.keluar ?? [];
+          const hasOtherKeluar =
+            Boolean(selectedVarian) &&
+            (batch.keluar?.length ?? 0) > filteredKeluar.length;
+          return (
           <>
             {/* Ringkasan utama & angka produksi */}
             <section className="overflow-hidden rounded-3xl border border-zinc-200/80 bg-white">
               <div className="flex flex-col gap-4 border-b border-zinc-200/80 p-6 sm:flex-row sm:items-start sm:justify-between sm:p-8">
                 <div className="space-y-1.5">
-                  <p className="text-sm font-medium text-zinc-500">
-                    {batch.produk?.nama_produk ?? batch.kode_produk}
-                  </p>
+                  {selectedVarian ? (
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="inline-flex rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-semibold text-[#155E3E]">
+                        Varian dipilih: {selectedVarian.nama_produk}
+                      </span>
+                      {(batch.hasil_kemasan?.length ?? 0) > 1 && (
+                        <Link
+                          href={buildDetailHref()}
+                          className="text-xs font-semibold text-zinc-500 underline-offset-4 hover:text-[#155E3E] hover:underline"
+                        >
+                          Lihat semua varian batch
+                        </Link>
+                      )}
+                    </div>
+                  ) : (
+                    <p className="text-sm font-medium text-zinc-500">
+                      {batch.hasil_kemasan && batch.hasil_kemasan.length > 1
+                        ? batch.hasil_kemasan.map((h) => h.nama_produk).join(' · ')
+                        : batch.produk?.nama_produk ?? batch.kode_produk}
+                    </p>
+                  )}
                   <h1 className="font-mono text-2xl font-bold tracking-tight text-zinc-900 sm:text-3xl">
                     {batch.kode_batch}
                   </h1>
@@ -410,10 +504,10 @@ export default function BatchDetailPage() {
                   </p>
                 </div>
                 <div className="flex flex-col items-start gap-2 sm:items-end">
-                  <StatusBadge status={batch.status} />
+                  <StatusBadge status={effectiveStatus} />
                   {user && user.peran !== 'OPERATOR' && (
                     <Link
-                      href={`/batch/${encodeURIComponent(batch.kode_batch)}`}
+                      href={`/batch/${encodeURIComponent(batch.kode_batch)}?from=${encodeURIComponent(from || 'batches')}`}
                       className="inline-flex min-h-[40px] items-center text-sm font-semibold text-[#155E3E] hover:underline"
                     >
                       Telusuri asal bahan
@@ -467,20 +561,35 @@ export default function BatchDetailPage() {
                 <div className="p-5 sm:p-6">
                   <dt className="text-sm text-zinc-500">Diproduksi</dt>
                   <dd className="mt-1 text-3xl font-bold tabular-nums text-zinc-900">
-                    {batch.jumlah_diproduksi}
+                    {displayDiproduksi}
                   </dd>
+                  {selectedVarian && (batch.hasil_kemasan?.length ?? 0) > 1 && (
+                    <p className="mt-1 text-xs text-zinc-500 tabular-nums">
+                      Total batch: {batch.jumlah_diproduksi}
+                    </p>
+                  )}
                 </div>
                 <div className="border-l border-zinc-200/80 p-5 sm:border-l-0 sm:p-6">
                   <dt className="text-sm text-zinc-500">Keluar</dt>
                   <dd className="mt-1 text-3xl font-bold tabular-nums text-zinc-900">
-                    {batch.total_keluar}
+                    {displayKeluar}
                   </dd>
+                  {selectedVarian && (batch.hasil_kemasan?.length ?? 0) > 1 && (
+                    <p className="mt-1 text-xs text-zinc-500 tabular-nums">
+                      Total batch: {batch.total_keluar}
+                    </p>
+                  )}
                 </div>
                 <div className="p-5 sm:p-6">
                   <dt className="text-sm text-zinc-500">Sisa Stok</dt>
                   <dd className="mt-1 text-3xl font-bold tabular-nums text-zinc-900">
-                    {batch.sisa_stok}
+                    {displaySisa}
                   </dd>
+                  {selectedVarian && (batch.hasil_kemasan?.length ?? 0) > 1 && (
+                    <p className="mt-1 text-xs text-zinc-500 tabular-nums">
+                      Total batch: {batch.sisa_stok}
+                    </p>
+                  )}
                 </div>
                 <div className="border-l border-zinc-200/80 p-5 sm:border-l-0 sm:p-6">
                   <dt className="text-sm text-zinc-500">Reject</dt>
@@ -491,19 +600,25 @@ export default function BatchDetailPage() {
               </dl>
             </section>
 
-            {batch.status === 'Expired' && batch.sisa_stok > 0 && (
+            {effectiveStatus === 'Expired' && displaySisa > 0 && (
               <div
                 role="alert"
                 className="flex flex-col gap-3 rounded-3xl border border-rose-200 bg-rose-50 px-6 py-5 text-rose-950 sm:flex-row sm:items-center sm:justify-between"
               >
                 <div className="space-y-1">
                   <p className="text-base font-bold text-rose-900">
-                    Batch ini sudah kedaluwarsa — jangan dijual
+                    {selectedVarian
+                      ? `Varian ${selectedVarian.nama_produk} sudah kedaluwarsa — jangan dijual`
+                      : 'Batch ini sudah kedaluwarsa — jangan dijual'}
                   </p>
                   <p className="text-sm text-rose-800">
-                    Sisa <strong>{batch.sisa_stok} pcs</strong> hanya boleh
-                    dikeluarkan sebagai produk <strong>rusak (pemusnahan)</strong>{' '}
-                    agar tidak tercampur dengan produk layak jual.
+                    Sisa{' '}
+                    <strong>
+                      {displaySisa} {selectedVarian ? 'kemasan' : 'pcs'}
+                    </strong>{' '}
+                    hanya boleh dikeluarkan sebagai produk{' '}
+                    <strong>rusak (pemusnahan)</strong> agar tidak tercampur
+                    dengan produk layak jual.
                   </p>
                 </div>
                 {canEditBatch && (
@@ -515,10 +630,110 @@ export default function BatchDetailPage() {
                   >
                     {disposing
                       ? 'Memproses...'
-                      : `Tarik & Musnahkan (${batch.sisa_stok} pcs)`}
+                      : `Tarik & Musnahkan (${displaySisa} ${selectedVarian ? 'kemasan' : 'pcs'})`}
                   </button>
                 )}
               </div>
+            )}
+
+            {/* Varian Kemasan dalam Batch Ini */}
+            {batch.hasil_kemasan && batch.hasil_kemasan.length > 0 && (
+              <section className="overflow-hidden rounded-3xl border border-zinc-200/80 bg-white">
+                <div className="border-b border-zinc-200/80 px-6 py-5 sm:px-8">
+                  <h2 className="text-lg font-semibold text-zinc-900">
+                    Varian Kemasan dalam Batch Ini
+                  </h2>
+                  <p className="mt-0.5 text-sm text-zinc-500">
+                    Rincian hasil pengemasan dan sisa stok untuk setiap varian ukuran pada batch {batch.kode_batch}.
+                  </p>
+                </div>
+                <div className="grid gap-3 p-6 sm:grid-cols-2 sm:p-8">
+                  {batch.hasil_kemasan.map((h) => {
+                    const habis = h.sisa_kemasan <= 0;
+                    const isFocused = selectedVarian?.id === h.id;
+                    return (
+                      <article
+                        key={h.id}
+                        className={`flex flex-col justify-between gap-4 rounded-2xl border p-4 transition ${
+                          isFocused
+                            ? 'border-[#155E3E] bg-emerald-50/60 ring-2 ring-[#155E3E]/25'
+                            : 'border-zinc-200/80 bg-[#F7FAF8]/70'
+                        }`}
+                      >
+                        <div className="flex items-start justify-between gap-3">
+                          <div className="min-w-0">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <p className="font-semibold text-zinc-900">
+                                {h.nama_produk}
+                              </p>
+                              {isFocused && (
+                                <span className="inline-flex rounded-full bg-[#155E3E] px-2.5 py-0.5 text-[11px] font-semibold text-white">
+                                  Sedang dilihat
+                                </span>
+                              )}
+                            </div>
+                            <p className="font-mono text-xs text-zinc-500">
+                              {h.kode_produk}
+                            </p>
+                          </div>
+                          <span
+                            className={`inline-flex shrink-0 rounded-full border px-2.5 py-0.5 text-xs font-semibold ${
+                              habis
+                                ? 'border-zinc-200 bg-zinc-100 text-zinc-600'
+                                : 'border-emerald-200 bg-emerald-50 text-[#155E3E]'
+                            }`}
+                          >
+                            {habis ? 'Habis' : 'Tersedia'}
+                          </span>
+                        </div>
+
+                        <dl className="grid grid-cols-3 gap-2 border-y border-zinc-200/70 py-3 text-sm">
+                          <div>
+                            <dt className="text-zinc-500">Diproduksi</dt>
+                            <dd className="font-semibold tabular-nums text-zinc-900">
+                              {h.jumlah_kemasan}
+                            </dd>
+                          </div>
+                          <div>
+                            <dt className="text-zinc-500">Keluar</dt>
+                            <dd className="font-semibold tabular-nums text-zinc-700">
+                              {h.jumlah_keluar}
+                            </dd>
+                          </div>
+                          <div>
+                            <dt className="text-zinc-500">Sisa</dt>
+                            <dd className="font-bold tabular-nums text-[#155E3E]">
+                              {h.sisa_kemasan} kemasan
+                            </dd>
+                          </div>
+                        </dl>
+
+                        <div className="flex flex-wrap gap-2">
+                          {!isFocused &&
+                            (batch.hasil_kemasan?.length ?? 0) > 1 && (
+                              <Link
+                                href={buildDetailHref(h.id)}
+                                className="inline-flex min-h-[40px] flex-1 items-center justify-center rounded-full border border-zinc-200 bg-white px-4 text-sm font-semibold text-zinc-700 transition hover:bg-zinc-50"
+                              >
+                                Lihat detail varian
+                              </Link>
+                            )}
+                          {canEditBatch &&
+                            h.sisa_kemasan > 0 &&
+                            batch.status !== 'Expired' && (
+                              <Link
+                                href="/produk?tab=keluar"
+                                className="inline-flex min-h-[40px] flex-1 items-center justify-center rounded-full border border-emerald-200 bg-white px-4 text-sm font-semibold text-[#155E3E] transition hover:bg-emerald-50"
+                              >
+                                Catat Keluar
+                              </Link>
+                            )}
+                        </div>
+                      </article>
+                    );
+                  })}
+                </div>
+              </section>
             )}
 
             {/* Rincian pemakaian material (D-09) */}
@@ -610,7 +825,7 @@ export default function BatchDetailPage() {
               ) : (
                 <>
                   {/* HP */}
-                  <ul className="divide-y divide-zinc-200/80 md:hidden">
+                  <ul className="divide-y divide-zinc-200/80 lg:hidden">
                     {batch.material.map((m) => (
                       <li key={m.id} className="space-y-1 px-6 py-4">
                         <div className="flex items-center justify-between">
@@ -641,7 +856,7 @@ export default function BatchDetailPage() {
                   </ul>
 
                   {/* Desktop */}
-                  <div className="hidden overflow-x-auto md:block">
+                  <div className="hidden overflow-x-auto lg:block">
                     <table className="w-full text-left text-base">
                       <thead className="border-b border-zinc-200/80 text-sm text-zinc-500">
                         <tr>
@@ -689,29 +904,52 @@ export default function BatchDetailPage() {
 
             {/* Riwayat produk keluar */}
             <section className="overflow-hidden rounded-3xl border border-zinc-200/80 bg-white">
-              <div className="border-b border-zinc-200/80 px-6 py-5 sm:px-8">
-                <h2 className="text-lg font-semibold text-zinc-900">
-                  Riwayat Produk Keluar
-                </h2>
+              <div className="flex flex-col gap-1 border-b border-zinc-200/80 px-6 py-5 sm:flex-row sm:items-center sm:justify-between sm:px-8">
+                <div>
+                  <h2 className="text-lg font-semibold text-zinc-900">
+                    Riwayat Produk Keluar
+                  </h2>
+                  {selectedVarian && (
+                    <p className="mt-0.5 text-sm text-zinc-500">
+                      Menampilkan riwayat keluar khusus varian {selectedVarian.nama_produk}
+                    </p>
+                  )}
+                </div>
+                {hasOtherKeluar && (
+                  <Link
+                    href={buildDetailHref()}
+                    className="text-sm font-semibold text-[#155E3E] hover:underline"
+                  >
+                    Tampilkan semua varian
+                  </Link>
+                )}
               </div>
 
-              {!batch.keluar || batch.keluar.length === 0 ? (
+              {filteredKeluar.length === 0 ? (
                 <p className="px-6 py-6 text-base text-zinc-500 sm:px-8">
-                  Belum ada produk keluar dari batch ini.
+                  {selectedVarian
+                    ? `Belum ada produk keluar untuk varian ${selectedVarian.nama_produk}.`
+                    : 'Belum ada produk keluar dari batch ini.'}
                 </p>
               ) : (
                 <>
-                  <ul className="divide-y divide-zinc-200/80 md:hidden">
-                    {batch.keluar.map((k) => (
+                  <ul className="divide-y divide-zinc-200/80 lg:hidden">
+                    {filteredKeluar.map((k) => (
                       <li key={k.id} className="space-y-1 px-6 py-4">
                         <div className="flex items-center justify-between">
                           <span className="text-base font-semibold text-zinc-900">
-                            {k.jumlah} pcs
+                            {k.jumlah}{' '}
+                            {k.hasilKemasan?.produk?.nama_produk ? 'kemasan' : 'pcs'}
                           </span>
                           <span className="text-sm capitalize text-zinc-500">
                             {k.tujuan}
                           </span>
                         </div>
+                        {k.hasilKemasan?.produk?.nama_produk && (
+                          <p className="text-sm font-medium text-[#155E3E]">
+                            {k.hasilKemasan.produk.nama_produk}
+                          </p>
+                        )}
                         <p className="text-sm text-zinc-600">
                           {formatTanggalID(k.tanggal)}
                           {k.keterangan ? ` · ${k.keterangan}` : ''}
@@ -720,13 +958,14 @@ export default function BatchDetailPage() {
                     ))}
                   </ul>
 
-                  <div className="hidden overflow-x-auto md:block">
+                  <div className="hidden overflow-x-auto lg:block">
                     <table className="w-full text-left text-base">
                       <thead className="border-b border-zinc-200/80 text-sm text-zinc-500">
                         <tr>
                           <th className="px-6 py-3.5 font-medium sm:px-8">
                             Tanggal
                           </th>
+                          <th className="px-4 py-3.5 font-medium">Varian</th>
                           <th className="px-4 py-3.5 text-right font-medium">
                             Jumlah
                           </th>
@@ -737,10 +976,15 @@ export default function BatchDetailPage() {
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-zinc-200/80">
-                        {batch.keluar.map((k) => (
+                        {filteredKeluar.map((k) => (
                           <tr key={k.id}>
                             <td className="px-6 py-3.5 text-zinc-700 sm:px-8">
                               {formatTanggalID(k.tanggal)}
+                            </td>
+                            <td className="px-4 py-3.5 text-zinc-700">
+                              {k.hasilKemasan?.produk?.nama_produk ??
+                                batch.produk?.nama_produk ??
+                                '—'}
                             </td>
                             <td className="px-4 py-3.5 text-right font-semibold tabular-nums text-zinc-900">
                               {k.jumlah}
@@ -851,7 +1095,8 @@ export default function BatchDetailPage() {
             </section>
             )}
           </>
-        )}
+          );
+        })()}
       </div>
 
       {dialogKonfirmasi}
@@ -1052,5 +1297,13 @@ export default function BatchDetailPage() {
         </div>
       )}
     </AppShell>
+  );
+}
+
+export default function BatchDetailPage() {
+  return (
+    <Suspense fallback={null}>
+      <BatchDetailContent />
+    </Suspense>
   );
 }

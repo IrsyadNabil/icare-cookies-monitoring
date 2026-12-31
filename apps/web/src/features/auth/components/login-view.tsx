@@ -17,7 +17,7 @@ export function LoginView() {
     }
   }, [isLoading, router, user]);
 
-  if (user) {
+  if (isLoading || user) {
     return (
       <div className="flex min-h-dvh w-full items-center justify-center bg-[#F6F8F6] px-4">
         <div className="flex flex-col items-center gap-3 rounded-3xl border border-[#E6ECE8] bg-white px-8 py-10 text-center shadow-sm">
@@ -26,7 +26,7 @@ export function LoginView() {
             aria-hidden="true"
           />
           <p className="text-[16px] text-[#5B6B63]">
-            Mengarahkan ke beranda...
+            {user ? 'Mengarahkan ke beranda...' : 'Memeriksa sesi masuk...'}
           </p>
         </div>
       </div>

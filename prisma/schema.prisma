@@ -121,6 +121,7 @@ model MasterProduk {
   masa_simpan_hari Int
   batch BatchProduksi[]
   template_material TemplateMaterialProduk[]
+  hasil_kemasan HasilKemasanBatch[]
   deleted_at DateTime?
   deleted_by Int?
 }
@@ -149,6 +150,20 @@ model BatchProduksi {
   produk MasterProduk @relation(fields: [kode_produk], references: [kode_produk])
   material PemakaianMaterialBatch[]
   keluar ProdukKeluar[]
+  hasil_kemasan HasilKemasanBatch[]
+  deleted_at DateTime?
+  deleted_by Int?
+}
+
+model HasilKemasanBatch {
+  id Int @id @default(autoincrement())
+  kode_batch String
+  kode_produk String
+  kode_kemasan String?
+  jumlah_kemasan Int
+  batch BatchProduksi @relation(fields: [kode_batch], references: [kode_batch], onDelete: Cascade)
+  produk MasterProduk @relation(fields: [kode_produk], references: [kode_produk])
+  keluar ProdukKeluar[]
   deleted_at DateTime?
   deleted_by Int?
 }
@@ -175,6 +190,8 @@ model ProdukKeluar {
   tujuan String
   keterangan String?
   dicatat_oleh Int
+  id_hasil_kemasan Int?
+  hasilKemasan HasilKemasanBatch? @relation(fields: [id_hasil_kemasan], references: [id])
   batch BatchProduksi @relation(fields: [kode_batch], references: [kode_batch])
   deleted_at DateTime?
   deleted_by Int?

@@ -472,7 +472,7 @@ export default function KemasanLabelPage() {
                         <strong className="tabular-nums">{diff}</strong>).
                       </div>
                       <a
-                        href={`/batches/${encodeURIComponent(b.kode_batch)}`}
+                        href={`/batches/${encodeURIComponent(b.kode_batch)}?from=kemasan-label`}
                         className="inline-flex min-h-[40px] shrink-0 items-center justify-center self-start rounded-full border border-zinc-200 bg-white px-5 text-sm font-semibold text-zinc-900 transition hover:bg-zinc-50 sm:self-auto"
                       >
                         Lihat Batch
@@ -620,7 +620,7 @@ export default function KemasanLabelPage() {
             <div className="overflow-hidden rounded-3xl border border-zinc-200/80 bg-white">
               {/* Mobile card list matching Bahan Baku */}
               {itemsTampil.length > 0 && (
-                <div className="divide-y divide-[#E1E8E4] md:hidden">
+                <div className="divide-y divide-[#E1E8E4] lg:hidden">
                   {itemsTampil.map((item) => {
                     const sisa = item.sisa;
                     const isHabis = sisa <= 0;
@@ -733,7 +733,7 @@ export default function KemasanLabelPage() {
                 </div>
               )}
 
-              <div className="hidden overflow-auto md:block">
+              <div className="hidden overflow-auto lg:block">
                 <table className="w-full min-w-[1000px] border-collapse">
                   <thead className="sticky top-0 z-10">
                     <tr className="border-b border-[#E1E8E4] text-sm font-bold uppercase tracking-wider text-[#556B65] bg-[#F5F7F5]">

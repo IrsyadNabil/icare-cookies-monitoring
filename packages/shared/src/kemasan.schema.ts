@@ -23,3 +23,13 @@ export function pcsPerKemasan(nama: string): number | null {
   const gram = gramDariNama(nama);
   return gram === null ? null : Math.ceil(gram / GRAM_PER_PCS);
 }
+
+/** "Kemasan 250 g" -> "250G", "Kemasan 1 kg" -> "1KG". */
+export function formatSuffixUkuran(nama: string): string | null {
+  const gram = gramDariNama(nama);
+  if (gram === null) return null;
+  if (gram >= 1000 && gram % 1000 === 0) {
+    return `${gram / 1000}KG`;
+  }
+  return `${Math.round(gram)}G`;
+}

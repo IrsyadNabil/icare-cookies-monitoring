@@ -775,7 +775,7 @@ function PerlengkapanContent({
                 id="filter-kategori"
                 value={kategori}
                 onChange={(e) => setKategori(e.target.value)}
-                className="min-h-[44px] w-full rounded-2xl border border-zinc-200 bg-white px-4 text-sm text-zinc-900 focus:border-emerald-600 focus:outline-none sm:w-auto sm:rounded-full"
+                className="h-[44px] w-full rounded-2xl border border-zinc-200 bg-white px-4 py-0 text-sm leading-normal text-zinc-900 focus:border-emerald-600 focus:outline-none sm:w-auto sm:rounded-full"
               >
                 <option value="semua">Semua kategori</option>
                 <option value="APD/higiene">APD / Higiene</option>
@@ -799,7 +799,7 @@ function PerlengkapanContent({
           ) : (
             <>
               {/* Mobile list */}
-              <ul className="divide-y divide-zinc-100 md:hidden">
+              <ul className="divide-y divide-zinc-100 lg:hidden">
                 {allItems.slice(0, stokVisible).map((item) => (
                   <li key={item.kode_perlengkapan} className="space-y-3 p-5">
                     <div className="flex items-center justify-between gap-2">
@@ -863,7 +863,7 @@ function PerlengkapanContent({
               </ul>
 
               {/* Desktop table */}
-              <div className="hidden overflow-x-auto md:block">
+              <div className="hidden overflow-x-auto lg:block">
                 <table className="w-full text-left text-base">
                   <thead className="border-b border-zinc-200/80 bg-[#F7FAF8] text-xs uppercase tracking-wider text-zinc-500">
                     <tr>
@@ -1072,7 +1072,7 @@ function PerlengkapanContent({
                 </p>
               ) : (
                 <>
-                  <ul className="divide-y divide-zinc-100 md:hidden">
+                  <ul className="divide-y divide-zinc-100 lg:hidden">
                     {riwayatMasuk.slice(0, historyVisible).map((row) => (
                       <li key={row.id} className="p-5">
                         <div className="flex items-center justify-between gap-2">
@@ -1091,7 +1091,7 @@ function PerlengkapanContent({
                     ))}
                   </ul>
 
-                  <div className="hidden overflow-x-auto md:block">
+                  <div className="hidden overflow-x-auto lg:block">
                     <table className="w-full text-left text-base">
                       <thead className="border-b border-zinc-200/80 bg-[#F7FAF8] text-xs uppercase tracking-wider text-zinc-500">
                         <tr>
@@ -1150,7 +1150,7 @@ function PerlengkapanContent({
                 </p>
               ) : (
                 <>
-                  <ul className="divide-y divide-zinc-100 md:hidden">
+                  <ul className="divide-y divide-zinc-100 lg:hidden">
                     {riwayatPemakaian.slice(0, historyVisible).map((row) => (
                       <li key={row.id} className="p-5">
                         <div className="flex items-center justify-between gap-2">
@@ -1171,7 +1171,7 @@ function PerlengkapanContent({
                     ))}
                   </ul>
 
-                  <div className="hidden overflow-x-auto md:block">
+                  <div className="hidden overflow-x-auto lg:block">
                     <table className="w-full text-left text-base">
                       <thead className="border-b border-zinc-200/80 bg-[#F7FAF8] text-xs uppercase tracking-wider text-zinc-500">
                         <tr>
@@ -1241,7 +1241,7 @@ function PerlengkapanContent({
                 </p>
               ) : (
                 <>
-                  <ul className="divide-y divide-zinc-100 md:hidden">
+                  <ul className="divide-y divide-zinc-100 lg:hidden">
                     {riwayatPenyesuaian.slice(0, historyVisible).map((row) => (
                       <li key={row.id} className="p-5">
                         <div className="flex items-center justify-between gap-2">
@@ -1260,7 +1260,7 @@ function PerlengkapanContent({
                     ))}
                   </ul>
 
-                  <div className="hidden overflow-x-auto md:block">
+                  <div className="hidden overflow-x-auto lg:block">
                     <table className="w-full text-left text-base">
                       <thead className="border-b border-zinc-200/80 bg-[#F7FAF8] text-xs uppercase tracking-wider text-zinc-500">
                         <tr>
@@ -1325,7 +1325,7 @@ function PerlengkapanContent({
                 </p>
               ) : (
                 <>
-                  <ul className="divide-y divide-zinc-100 md:hidden">
+                  <ul className="divide-y divide-zinc-100 lg:hidden">
                     {riwayatAktivitas.slice(0, historyVisible).map((row) => (
                       <li key={row.id} className="p-5">
                         <div className="flex items-center justify-between gap-2">
@@ -1353,7 +1353,7 @@ function PerlengkapanContent({
                     ))}
                   </ul>
 
-                  <div className="hidden overflow-x-auto md:block">
+                  <div className="hidden overflow-x-auto lg:block">
                     <table className="w-full text-left text-base">
                       <thead className="border-b border-zinc-200/80 bg-[#F7FAF8] text-xs uppercase tracking-wider text-zinc-500">
                         <tr>
@@ -1478,7 +1478,7 @@ function PerlengkapanContent({
                     value={masukKode}
                     onChange={(e) => setMasukKode(e.target.value)}
                     disabled={masterItems.length === 0}
-                    className="min-h-[44px] w-full rounded-2xl border border-zinc-200 bg-white px-4 text-sm text-zinc-900 focus:border-emerald-600 focus:outline-none disabled:bg-zinc-100 sm:text-base"
+                    className="h-[44px] w-full rounded-2xl border border-zinc-200 bg-white px-4 py-0 text-sm leading-normal text-zinc-900 focus:border-emerald-600 focus:outline-none disabled:bg-zinc-100 sm:text-base"
                   >
                     {masterItems.length === 0 ? (
                       <option value="" disabled>
@@ -1752,7 +1752,7 @@ function PerlengkapanContent({
                       id="master-kategori"
                       value={masterKategori}
                       onChange={(e) => setMasterKategori(e.target.value)}
-                      className="min-h-[44px] w-full rounded-2xl border border-zinc-200 bg-white px-3 text-sm text-zinc-900 focus:border-emerald-600 focus:outline-none sm:text-base"
+                      className="h-[44px] w-full rounded-2xl border border-zinc-200 bg-white px-3 py-0 text-sm leading-normal text-zinc-900 focus:border-emerald-600 focus:outline-none sm:text-base"
                     >
                       <option value="APD/higiene">APD / Higiene</option>
                       <option value="pendukung produksi">
@@ -1772,7 +1772,7 @@ function PerlengkapanContent({
                       required
                       value={masterSatuan}
                       onChange={(e) => setMasterSatuan(e.target.value)}
-                      className="min-h-[44px] w-full rounded-2xl border border-zinc-200 bg-white px-3 text-sm text-zinc-900 focus:border-emerald-600 focus:outline-none sm:text-base"
+                      className="h-[44px] w-full rounded-2xl border border-zinc-200 bg-white px-3 py-0 text-sm leading-normal text-zinc-900 focus:border-emerald-600 focus:outline-none sm:text-base"
                     >
                       {hasCustomMasterSatuan && (
                         <option value={masterSatuan}>{masterSatuan}</option>

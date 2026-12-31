@@ -5,8 +5,12 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
-import { CreateBatchInput, createBatchSchema } from '@cookies/shared';
-import { pcsPerKemasan } from '@cookies/shared';
+import {
+  CreateBatchInput,
+  createBatchSchema,
+  formatSuffixUkuran,
+  pcsPerKemasan,
+} from '@cookies/shared';
 import { z } from 'zod';
 import {
   allocateFefoLots,
@@ -79,6 +83,15 @@ export class BatchesService {
       jumlah_diproduksi: number;
       tanggal_expired: Date;
       keluar: { jumlah: number }[];
+      hasil_kemasan?: Array<{
+        id: number;
+        kode_batch: string;
+        kode_produk: string;
+        kode_kemasan: string | null;
+        jumlah_kemasan: number;
+        produk?: { nama_produk: string } | null;
+        keluar?: { jumlah: number }[];
+      }>;
     },
   >(batch: T, batasHari: number = DEFAULT_BATAS_PERINGATAN_HARI) {
     const total_keluar = batch.keluar.reduce(
@@ -92,9 +105,22 @@ export class BatchesService {
       batch.tanggal_expired,
       batasHari,
     );
+    const hasil_kemasan = (batch.hasil_kemasan ?? []).map((h) => {
+      const jumlah_keluar = (h.keluar ?? []).reduce(
+        (sum, k) => sum + k.jumlah,
+        0,
+      );
+      return {
+        ...h,
+        nama_produk: h.produk?.nama_produk ?? h.kode_produk,
+        jumlah_keluar,
+        sisa_kemasan: Math.max(0, h.jumlah_kemasan - jumlah_keluar),
+      };
+    });
 
     return {
       ...batch,
+      hasil_kemasan,
       total_keluar,
       sisa_stok,
       sisa_hari,
@@ -114,13 +140,38 @@ export class BatchesService {
     const batches = await this.prisma.batchProduksi.findMany({
       where: {
         deleted_at: null,
-        ...(query.kode_produk ? { kode_produk: query.kode_produk } : {}),
+        ...(query.kode_produk
+          ? {
+              OR: [
+                { kode_produk: query.kode_produk },
+                {
+                  hasil_kemasan: {
+                    some: {
+                      kode_produk: query.kode_produk,
+                      deleted_at: null,
+                    },
+                  },
+                },
+              ],
+            }
+          : {}),
       },
       include: {
         produk: true,
         keluar: {
           where: { deleted_at: null },
           select: { jumlah: true },
+        },
+        hasil_kemasan: {
+          where: { deleted_at: null },
+          include: {
+            produk: true,
+            keluar: {
+              where: { deleted_at: null },
+              select: { jumlah: true },
+            },
+          },
+          orderBy: { id: 'asc' },
         },
       },
       orderBy: [{ tanggal_expired: 'asc' }, { kode_batch: 'asc' }],
@@ -160,7 +211,23 @@ export class BatchesService {
         },
         keluar: {
           where: { deleted_at: null },
+          include: {
+            hasilKemasan: {
+              include: { produk: true },
+            },
+          },
           orderBy: { tanggal: 'desc' },
+        },
+        hasil_kemasan: {
+          where: { deleted_at: null },
+          include: {
+            produk: true,
+            keluar: {
+              where: { deleted_at: null },
+              select: { jumlah: true },
+            },
+          },
+          orderBy: { id: 'asc' },
         },
       },
     });
@@ -238,10 +305,14 @@ export class BatchesService {
     return batch;
   }
 
-  // 1 atau 2 varian disimpan sekaligus: kalau satu gagal, semuanya batal
-  async createBanyak(rawList: unknown) {
-    if (!Array.isArray(rawList) || rawList.length < 1 ) {
-      throw new BadRequestException('Isi 1 atau 2 varian produk.');
+  // 1 atau lebih varian/kemasan disimpan sekaligus: kalau satu gagal, semuanya batal
+  async createBanyak(
+    rawList: unknown,
+    options?: { satuBatchInduk?: boolean },
+  ) {
+    const satuBatchInduk = Boolean(options?.satuBatchInduk);
+    if (!Array.isArray(rawList) || rawList.length < 1) {
+      throw new BadRequestException('Isi minimal 1 varian produk.');
     }
 
     const siapSimpan = await Promise.all(
@@ -267,10 +338,35 @@ export class BatchesService {
     }
 
     const jumlahReject = input.jumlah_reject ?? 0;
-    if (jumlahReject > input.jumlah_diproduksi) {
+    if (
+      input.satuan_hasil !== 'kemasan' &&
+      jumlahReject > input.jumlah_diproduksi
+    ) {
       throw new BadRequestException(
         'Jumlah reject tidak boleh melebihi jumlah diproduksi.',
       );
+    }
+
+    if (input.hasil_kemasan && input.hasil_kemasan.length > 0) {
+      const totalHasilKemasan = input.hasil_kemasan.reduce(
+        (sum, h) => sum + h.jumlah_kemasan,
+        0,
+      );
+      if (totalHasilKemasan !== input.jumlah_diproduksi) {
+        throw new BadRequestException(
+          `Total varian kemasan (${totalHasilKemasan}) harus sama dengan jumlah diproduksi (${input.jumlah_diproduksi}).`,
+        );
+      }
+      for (const h of input.hasil_kemasan) {
+        const varianProduk = await this.prisma.masterProduk.findUnique({
+          where: { kode_produk: h.kode_produk },
+        });
+        if (!varianProduk || varianProduk.deleted_at) {
+          throw new NotFoundException(
+            `Varian produk dengan kode ${h.kode_produk} tidak ditemukan`,
+          );
+        }
+      }
     }
 
     const tanggalExpired = calculateExpiredDate(
@@ -282,7 +378,10 @@ export class BatchesService {
         return { input, produk, tanggalProduksi, jumlahReject, tanggalExpired, status };
       }),
     );
-    if (new Set(siapSimpan.map((b) => b.input.kode_produk)).size !== siapSimpan.length) {
+    if (
+      !satuBatchInduk &&
+      new Set(siapSimpan.map((b) => b.input.kode_produk)).size !== siapSimpan.length
+    ) {
       throw new BadRequestException('Varian produk tidak boleh sama.');
     }
 
@@ -290,12 +389,43 @@ export class BatchesService {
     const created = await ulangiJikaBentrok(() => this.prisma.$transaction(
       async (tx) => {
         const hasil: Prisma.BatchProduksiGetPayload<{
-          include: { produk: true; material: true; keluar: { select: { jumlah: true } } };
+          include: {
+            produk: true;
+            material: true;
+            keluar: { select: { jumlah: true } };
+            hasil_kemasan: {
+              include: {
+                produk: true;
+                keluar: { select: { jumlah: true } };
+              };
+            };
+          };
         }>[] = [];
+        const baseKode =
+          satuBatchInduk && siapSimpan.length > 1
+            ? await this.generateNextKodeBatch(siapSimpan[0].tanggalProduksi, tx)
+            : null;
+        const usedSuffixes = new Set<string>();
         // Berurutan, supaya cek stok varian kedua sudah menghitung pemakaian varian pertama
-        for (const { input, tanggalProduksi, jumlahReject, tanggalExpired, status } of siapSimpan) {
-        const kodeBatch =
-          input.kode_batch ?? (await this.generateNextKodeBatch(tanggalProduksi, tx));
+        for (let idx = 0; idx < siapSimpan.length; idx += 1) {
+        const { input, produk, tanggalProduksi, jumlahReject, tanggalExpired, status } = siapSimpan[idx];
+        let kodeBatch: string;
+        if (input.kode_batch) {
+          kodeBatch = input.kode_batch;
+        } else if (baseKode) {
+          const rawSuffix =
+            input.suffix_kemasan ||
+            formatSuffixUkuran(produk.nama_produk) ||
+            String(idx + 1);
+          let suffix = rawSuffix;
+          if (usedSuffixes.has(suffix)) {
+            suffix = `${rawSuffix}${idx + 1}`;
+          }
+          usedSuffixes.add(suffix);
+          kodeBatch = `${baseKode}-${suffix}`;
+        } else {
+          kodeBatch = await this.generateNextKodeBatch(tanggalProduksi, tx);
+        }
 
         const existing = await tx.batchProduksi.findUnique({
           where: { kode_batch: kodeBatch },
@@ -308,11 +438,22 @@ export class BatchesService {
         await this.cekStokMaterial(tx, input.material ?? []);
         await this.cekLotBahan(tx, input.material ?? []);
 
-        const isi = await this.hitungIsiKemasan(tx, input.material ?? [], true);
-        if (isi > input.jumlah_diproduksi) {
-          throw new BadRequestException(
-            `Isi kemasan ${isi} pcs melebihi cookies yang bagus (${input.jumlah_diproduksi} pcs).`,
-          );
+        if (input.satuan_hasil === 'kemasan') {
+          const kemasanDipakai = (input.material ?? [])
+            .filter((m) => m.jenis === 'kemasan')
+            .reduce((sum, m) => sum + m.jumlah_terpakai, 0);
+          if (kemasanDipakai > 0 && kemasanDipakai < input.jumlah_diproduksi) {
+            throw new BadRequestException(
+              `Jumlah kemasan terpakai (${kemasanDipakai}) tidak boleh kurang dari hasil produk jadi (${input.jumlah_diproduksi} kemasan).`,
+            );
+          }
+        } else {
+          const isi = await this.hitungIsiKemasan(tx, input.material ?? [], true);
+          if (isi > input.jumlah_diproduksi) {
+            throw new BadRequestException(
+              `Isi kemasan ${isi} pcs melebihi cookies yang bagus (${input.jumlah_diproduksi} pcs).`,
+            );
+          }
         }
 
         hasil.push(await tx.batchProduksi.create({
@@ -338,12 +479,33 @@ export class BatchesService {
                   })),
                 }
               : undefined,
+          hasil_kemasan:
+            input.hasil_kemasan && input.hasil_kemasan.length > 0
+              ? {
+                  create: input.hasil_kemasan.map((h) => ({
+                    kode_produk: h.kode_produk,
+                    kode_kemasan: h.kode_kemasan ?? null,
+                    jumlah_kemasan: h.jumlah_kemasan,
+                  })),
+                }
+              : undefined,
         },
         include: {
           produk: true,
           material: true,
           keluar: {
             select: { jumlah: true },
+          },
+          hasil_kemasan: {
+            where: { deleted_at: null },
+            include: {
+              produk: true,
+              keluar: {
+                where: { deleted_at: null },
+                select: { jumlah: true },
+              },
+            },
+            orderBy: { id: 'asc' },
           },
         },
       }));
@@ -452,7 +614,23 @@ export class BatchesService {
               },
               keluar: {
                 where: { deleted_at: null },
+                include: {
+                  hasilKemasan: {
+                    include: { produk: true },
+                  },
+                },
                 orderBy: { tanggal: 'desc' },
+              },
+              hasil_kemasan: {
+                where: { deleted_at: null },
+                include: {
+                  produk: true,
+                  keluar: {
+                    where: { deleted_at: null },
+                    select: { jumlah: true },
+                  },
+                },
+                orderBy: { id: 'asc' },
               },
             },
           });
@@ -578,7 +756,23 @@ export class BatchesService {
               },
               keluar: {
                 where: { deleted_at: null },
+                include: {
+                  hasilKemasan: {
+                    include: { produk: true },
+                  },
+                },
                 orderBy: { tanggal: 'desc' },
+              },
+              hasil_kemasan: {
+                where: { deleted_at: null },
+                include: {
+                  produk: true,
+                  keluar: {
+                    where: { deleted_at: null },
+                    select: { jumlah: true },
+                  },
+                },
+                orderBy: { id: 'asc' },
               },
             },
           });
@@ -852,9 +1046,11 @@ export class BatchesService {
     });
 
     // Dibandingkan sebagai angka: urutan teks menganggap "-100" lebih kecil dari "-99"
+    // Mendukung sub-batch berakhiran ukuran seperti CKJ-261231-01-250G
     const lastNumber = existing.reduce((max, row) => {
-      const suffix = Number(row.kode_batch.slice(prefix.length));
-      return Number.isInteger(suffix) && suffix > max ? suffix : max;
+      const match = row.kode_batch.slice(prefix.length).match(/^(\d+)/);
+      const seq = match ? Number(match[1]) : 0;
+      return Number.isInteger(seq) && seq > max ? seq : max;
     }, 0);
     return formatKodeBatch(tanggalProduksi, lastNumber + 1);
   }

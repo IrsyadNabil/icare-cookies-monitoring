@@ -1,12 +1,28 @@
 'use client';
 
 import Link from 'next/link';
-import { use, useCallback, useEffect, useState } from 'react';
+import { Suspense, use, useCallback, useEffect, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { AppShell } from '@/components/AppShell';
 import { fetchJejak, formatDateId, type JejakData } from '@/lib/api';
 
-export default function JejakBatchPage({ params }: { params: Promise<{ kode: string }> }) {
-  const { kode } = use(params);
+function JejakBatchContent({ kode }: { kode: string }) {
+  const from = useSearchParams().get('from');
+  const backTarget =
+    from === 'produk' ||
+    from === 'batches' ||
+    from === 'beranda' ||
+    from === 'kemasan-label'
+      ? {
+          href: `/batches/${encodeURIComponent(kode)}${
+            from === 'batches' ? '' : `?from=${encodeURIComponent(from)}`
+          }`,
+          label: '← Kembali ke Detail Batch',
+        }
+      : {
+          href: '/produk?tab=keluar',
+          label: '← Kembali ke Produk Keluar',
+        };
   const [data, setData] = useState<JejakData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -35,7 +51,7 @@ export default function JejakBatchPage({ params }: { params: Promise<{ kode: str
   return (
     <AppShell allowedRoles={['ADMIN', 'PENGURUS', 'PEMBINA']}>
       <div className="space-y-6">
-        <Link href="/produk-keluar" className="text-sm underline">← Kembali</Link>
+        <Link href={backTarget.href} className="inline-flex min-h-[40px] items-center text-sm font-medium text-zinc-600 hover:text-zinc-900 hover:underline">{backTarget.label}</Link>
         <h1 className="text-2xl font-bold">Ketertelusuran batch {kode}</h1>
         {loading && (
           <div className="rounded-2xl border border-zinc-200/80 bg-white p-8 text-center text-base text-zinc-500">
@@ -60,35 +76,180 @@ export default function JejakBatchPage({ params }: { params: Promise<{ kode: str
         )}
         {!loading && !error && b && data && (
           <>
-            <dl className="grid max-w-xl grid-cols-2 gap-x-4 gap-y-1 text-sm">
-              {[['Produk', b.produk], ['Pelaksana', b.pelaksana], ['Tanggal produksi', formatDateId(String(b.tanggal_produksi))], ['Tanggal kedaluwarsa', formatDateId(String(b.tanggal_expired))],
-                ['Diproduksi', b.jumlah_diproduksi], ['Reject', b.jumlah_reject], ['Keluar', b.jumlah_keluar], ['Sisa', b.sisa]].map(([k, v]) => (
-                <div key={String(k)} className="contents"><dt className="font-semibold">{k}</dt><dd>{v}</dd></div>
-              ))}
-            </dl>
-            <section>
-              <h2 className="mb-2 text-lg font-semibold">Material terpakai</h2>
-              <div className="overflow-x-auto"><table className="w-full min-w-[720px] text-left text-sm">
-                <thead><tr className="border-b"><th className="py-2">Jenis</th><th>Kode</th><th>Nama</th><th>Terpakai</th><th>Rusak</th><th>Lot</th><th>Sangrai</th><th>Kedaluwarsa</th></tr></thead>
-                <tbody>
-                  {data.material.map((m, i) => <tr key={i} className="border-b"><td className="py-2">{m.jenis}</td><td>{m.kode_material}</td><td>{m.nama}</td><td>{m.jumlah_terpakai}</td><td>{m.jumlah_rusak}</td><td>{m.lot?.no_lot ?? '-'}</td><td>{formatDateId(m.lot?.tgl_sangrai ?? '-')}</td><td>{formatDateId(m.lot?.tgl_kedaluwarsa ?? '-')}</td></tr>)}
-                  {data.material.length === 0 && <tr><td className="py-3" colSpan={8}>Belum ada catatan pemakaian material.</td></tr>}
-                </tbody>
-              </table></div>
+            <section className="rounded-3xl border border-zinc-200/80 bg-white p-5 sm:p-6">
+              <h2 className="mb-4 text-lg font-bold text-zinc-900">Ringkasan batch</h2>
+              <dl className="grid grid-cols-1 gap-x-6 gap-y-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
+                {[
+                  ['Produk', b.produk],
+                  ['Pelaksana', b.pelaksana],
+                  ['Tanggal produksi', formatDateId(String(b.tanggal_produksi))],
+                  ['Tanggal kedaluwarsa', formatDateId(String(b.tanggal_expired))],
+                  ['Diproduksi', b.jumlah_diproduksi],
+                  ['Reject', b.jumlah_reject],
+                  ['Keluar', b.jumlah_keluar],
+                  ['Sisa', b.sisa],
+                ].map(([k, v]) => (
+                  <div key={String(k)} className="rounded-2xl bg-[#F7FAF8] px-4 py-3">
+                    <dt className="text-xs font-semibold uppercase tracking-wide text-zinc-500">
+                      {k}
+                    </dt>
+                    <dd className="mt-1 font-semibold text-zinc-900 tabular-nums">
+                      {v}
+                    </dd>
+                  </div>
+                ))}
+              </dl>
             </section>
-            <section>
-              <h2 className="mb-2 text-lg font-semibold">Produk keluar</h2>
-              <div className="overflow-x-auto"><table className="w-full min-w-[420px] text-left text-sm">
-                <thead><tr className="border-b"><th className="py-2">Tanggal</th><th>Tujuan</th><th>Jumlah</th><th>Keterangan</th></tr></thead>
-                <tbody>
-                  {data.keluar.map((k, i) => <tr key={i} className="border-b"><td className="py-2">{formatDateId(k.tanggal)}</td><td>{k.tujuan}</td><td>{k.jumlah}</td><td>{k.keterangan ?? ''}</td></tr>)}
-                  {data.keluar.length === 0 && <tr><td className="py-3" colSpan={4}>Belum ada produk keluar.</td></tr>}
-                </tbody>
-              </table></div>
+
+            {data.hasil_kemasan && data.hasil_kemasan.length > 0 && (
+              <section className="overflow-hidden rounded-3xl border border-zinc-200/80 bg-white">
+                <div className="border-b border-zinc-200/80 px-5 py-4 sm:px-6">
+                  <h2 className="text-lg font-bold text-zinc-900">
+                    Hasil Kemasan per Varian
+                  </h2>
+                </div>
+                <div className="overflow-x-auto">
+                  <table className="w-full min-w-[560px] text-left text-sm">
+                    <thead className="border-b border-zinc-200/80 bg-[#F7FAF8] text-xs uppercase tracking-wider text-zinc-500">
+                      <tr>
+                        <th className="px-5 py-3 font-semibold">Varian</th>
+                        <th className="px-4 py-3 font-semibold">Kode Produk</th>
+                        <th className="px-4 py-3 text-right font-semibold">Diproduksi</th>
+                        <th className="px-4 py-3 text-right font-semibold">Keluar</th>
+                        <th className="px-5 py-3 text-right font-semibold">Sisa</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-zinc-100">
+                      {data.hasil_kemasan.map((h) => (
+                        <tr key={h.id} className="transition hover:bg-emerald-50/35">
+                          <td className="px-5 py-3 font-semibold text-zinc-900">
+                            {h.nama_produk}
+                          </td>
+                          <td className="px-4 py-3 text-zinc-600">{h.kode_produk}</td>
+                          <td className="px-4 py-3 text-right tabular-nums text-zinc-700">
+                            {h.jumlah_kemasan}
+                          </td>
+                          <td className="px-4 py-3 text-right tabular-nums text-zinc-700">
+                            {h.jumlah_keluar}
+                          </td>
+                          <td className="px-5 py-3 text-right font-bold tabular-nums text-zinc-900">
+                            {h.sisa_kemasan}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </section>
+            )}
+
+            <section className="overflow-hidden rounded-3xl border border-zinc-200/80 bg-white">
+              <div className="border-b border-zinc-200/80 px-5 py-4 sm:px-6">
+                <h2 className="text-lg font-bold text-zinc-900">Material terpakai</h2>
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[720px] text-left text-sm">
+                  <thead className="border-b border-zinc-200/80 bg-[#F7FAF8] text-xs uppercase tracking-wider text-zinc-500">
+                    <tr>
+                      <th className="px-5 py-3 font-semibold">Jenis</th>
+                      <th className="px-3 py-3 font-semibold">Kode</th>
+                      <th className="px-3 py-3 font-semibold">Nama</th>
+                      <th className="px-3 py-3 text-right font-semibold">Terpakai</th>
+                      <th className="px-3 py-3 text-right font-semibold">Rusak</th>
+                      <th className="px-3 py-3 font-semibold">Lot</th>
+                      <th className="px-3 py-3 font-semibold">Sangrai</th>
+                      <th className="px-5 py-3 font-semibold">Kedaluwarsa</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-zinc-100">
+                    {data.material.map((m, i) => (
+                      <tr key={i} className="transition hover:bg-emerald-50/35">
+                        <td className="px-5 py-3 text-zinc-700">{m.jenis}</td>
+                        <td className="px-3 py-3 text-zinc-600">{m.kode_material}</td>
+                        <td className="px-3 py-3 font-medium text-zinc-900">{m.nama}</td>
+                        <td className="px-3 py-3 text-right tabular-nums text-zinc-700">
+                          {m.jumlah_terpakai}
+                        </td>
+                        <td className="px-3 py-3 text-right tabular-nums text-zinc-700">
+                          {m.jumlah_rusak}
+                        </td>
+                        <td className="px-3 py-3 text-zinc-700">{m.lot?.no_lot ?? '-'}</td>
+                        <td className="px-3 py-3 whitespace-nowrap text-zinc-700">
+                          {formatDateId(m.lot?.tgl_sangrai ?? '-')}
+                        </td>
+                        <td className="px-5 py-3 whitespace-nowrap text-zinc-700">
+                          {formatDateId(m.lot?.tgl_kedaluwarsa ?? '-')}
+                        </td>
+                      </tr>
+                    ))}
+                    {data.material.length === 0 && (
+                      <tr>
+                        <td className="px-5 py-6 text-center text-zinc-500" colSpan={8}>
+                          Belum ada catatan pemakaian material.
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+
+            <section className="overflow-hidden rounded-3xl border border-zinc-200/80 bg-white">
+              <div className="border-b border-zinc-200/80 px-5 py-4 sm:px-6">
+                <h2 className="text-lg font-bold text-zinc-900">Produk keluar</h2>
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[520px] text-left text-sm">
+                  <thead className="border-b border-zinc-200/80 bg-[#F7FAF8] text-xs uppercase tracking-wider text-zinc-500">
+                    <tr>
+                      <th className="px-5 py-3 font-semibold">Tanggal</th>
+                      <th className="px-3 py-3 font-semibold">Varian</th>
+                      <th className="px-3 py-3 font-semibold">Tujuan</th>
+                      <th className="px-3 py-3 text-right font-semibold">Jumlah</th>
+                      <th className="px-5 py-3 font-semibold">Keterangan</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-zinc-100">
+                    {data.keluar.map((k, i) => (
+                      <tr key={i} className="transition hover:bg-emerald-50/35">
+                        <td className="px-5 py-3 whitespace-nowrap text-zinc-700">
+                          {formatDateId(k.tanggal)}
+                        </td>
+                        <td className="px-3 py-3 text-zinc-800">{k.varian ?? '-'}</td>
+                        <td className="px-3 py-3 text-zinc-700">{k.tujuan}</td>
+                        <td className="px-3 py-3 text-right font-semibold tabular-nums text-zinc-900">
+                          {k.jumlah}
+                        </td>
+                        <td className="px-5 py-3 text-zinc-600">{k.keterangan ?? '-'}</td>
+                      </tr>
+                    ))}
+                    {data.keluar.length === 0 && (
+                      <tr>
+                        <td className="px-5 py-6 text-center text-zinc-500" colSpan={5}>
+                          Belum ada produk keluar.
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
             </section>
           </>
         )}
       </div>
     </AppShell>
+  );
+}
+
+export default function JejakBatchPage({
+  params,
+}: {
+  params: Promise<{ kode: string }>;
+}) {
+  const { kode } = use(params);
+  return (
+    <Suspense fallback={null}>
+      <JejakBatchContent kode={kode} />
+    </Suspense>
   );
 }

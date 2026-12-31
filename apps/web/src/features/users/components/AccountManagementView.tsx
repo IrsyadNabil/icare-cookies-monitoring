@@ -529,7 +529,7 @@ export function AccountManagementView() {
         ) : (
           <>
             {/* Mobile Cards */}
-            <ul className="divide-y divide-zinc-100 md:hidden">
+            <ul className="divide-y divide-zinc-100 lg:hidden">
               {filteredUsers.slice(0, usersVisible).map((u) => {
                 const isSelf = currentUser?.id === u.id;
                 return (
@@ -605,7 +605,7 @@ export function AccountManagementView() {
             </ul>
 
             {/* Desktop Table */}
-            <div className="hidden overflow-x-auto md:block">
+            <div className="hidden overflow-x-auto lg:block">
               <table className="w-full text-left text-base">
                 <thead className="border-b border-zinc-200/80 bg-[#F7FAF8] text-xs uppercase tracking-wider text-zinc-500">
                   <tr>
@@ -749,7 +749,7 @@ export function AccountManagementView() {
           </p>
         ) : (
           <>
-            <ul className="divide-y divide-zinc-100 md:hidden">
+            <ul className="divide-y divide-zinc-100 lg:hidden">
               {logs.slice(0, logsVisible).map((row) => (
                 <li key={row.id} className="p-5">
                   <div className="flex items-center justify-between gap-2">
@@ -776,7 +776,7 @@ export function AccountManagementView() {
               ))}
             </ul>
 
-            <div className="hidden overflow-x-auto md:block">
+            <div className="hidden overflow-x-auto lg:block">
               <table className="w-full text-left text-base">
                 <thead className="border-b border-zinc-200/80 bg-[#F7FAF8] text-xs uppercase tracking-wider text-zinc-500">
                   <tr>

@@ -1,7 +1,8 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
+import { gramDariNama } from '@cookies/shared';
 import { useKonfirmasi } from '@/components/Konfirmasi';
 import { ShowMoreControl } from '@/components/ShowMoreControl';
 import { StatusBadge } from '@/components/StatusBadge';
@@ -18,6 +19,20 @@ import {
 import { getTodayJakartaIso } from '@/lib/utils';
 
 type StatusTabValue = 'aktif' | StatusBatch;
+
+interface DisplayBatchRow {
+  rowKey: string;
+  kode_batch: string;
+  kode_produk: string;
+  nama_produk: string;
+  jumlah_diproduksi: number;
+  total_keluar: number;
+  sisa_stok: number;
+  tanggal_expired: string;
+  sisa_hari: number;
+  status: StatusBatch;
+  hasilKemasanId?: number;
+}
 
 const PAGE_SIZE = 10;
 
@@ -89,10 +104,60 @@ export function ProdukJadiSection() {
     void loadData();
   }, [loadData]);
 
+  const displayRows = useMemo<DisplayBatchRow[]>(() => {
+    return batches.flatMap((batch): DisplayBatchRow[] => {
+      if (batch.hasil_kemasan && batch.hasil_kemasan.length > 0) {
+        const sorted = [...batch.hasil_kemasan].sort((a, b) => {
+          const ga = gramDariNama(a.nama_produk) ?? Number.POSITIVE_INFINITY;
+          const gb = gramDariNama(b.nama_produk) ?? Number.POSITIVE_INFINITY;
+          return ga !== gb ? ga - gb : a.id - b.id;
+        });
+        return sorted.map((h) => {
+          const status: StatusBatch =
+            h.sisa_kemasan <= 0
+              ? 'Habis'
+              : batch.sisa_hari < 0
+                ? 'Expired'
+                : batch.sisa_hari <= 10
+                  ? 'Mendekati expired'
+                  : 'Aman';
+          return {
+            rowKey: `${batch.kode_batch}::${h.id}`,
+            kode_batch: batch.kode_batch,
+            kode_produk: h.kode_produk,
+            nama_produk: h.nama_produk,
+            jumlah_diproduksi: h.jumlah_kemasan,
+            total_keluar: h.jumlah_keluar,
+            sisa_stok: h.sisa_kemasan,
+            tanggal_expired: batch.tanggal_expired,
+            sisa_hari: batch.sisa_hari,
+            status,
+            hasilKemasanId: h.id,
+          };
+        });
+      }
+      return [
+        {
+          rowKey: batch.kode_batch,
+          kode_batch: batch.kode_batch,
+          kode_produk: batch.kode_produk,
+          nama_produk: batch.produk?.nama_produk ?? batch.kode_produk,
+          jumlah_diproduksi: batch.jumlah_diproduksi,
+          total_keluar: batch.total_keluar,
+          sisa_stok: batch.sisa_stok,
+          tanggal_expired: batch.tanggal_expired,
+          sisa_hari: batch.sisa_hari,
+          status: batch.status,
+          hasilKemasanId: undefined,
+        },
+      ];
+    });
+  }, [batches]);
+
   const counts = useMemo(() => {
-    return batches.reduce(
-      (acc, batch) => {
-        acc[batch.status] = (acc[batch.status] ?? 0) + 1;
+    return displayRows.reduce(
+      (acc, row) => {
+        acc[row.status] = (acc[row.status] ?? 0) + 1;
         return acc;
       },
       { Aman: 0, 'Mendekati expired': 0, Expired: 0, Habis: 0 } as Record<
@@ -100,61 +165,78 @@ export function ProdukJadiSection() {
         number
       >,
     );
-  }, [batches]);
+  }, [displayRows]);
 
   const filteredBatches = useMemo(() => {
-    return batches.filter((b) => {
+    return displayRows.filter((row) => {
       if (statusFilter === 'aktif') {
-        if (b.status === 'Habis') return false;
-      } else if (b.status !== statusFilter) {
+        if (row.status === 'Habis') return false;
+      } else if (row.status !== statusFilter) {
         return false;
       }
-      if (produkFilter && b.kode_produk !== produkFilter) return false;
+      if (produkFilter && row.kode_produk !== produkFilter) {
+        return false;
+      }
       return true;
     });
-  }, [batches, statusFilter, produkFilter]);
+  }, [displayRows, statusFilter, produkFilter]);
 
   useEffect(() => {
     setVisibleCount(PAGE_SIZE);
   }, [statusFilter, produkFilter]);
 
-  const visibleBatches = useMemo(
-    () => filteredBatches.slice(0, visibleCount),
-    [filteredBatches, visibleCount],
+  const groupedBatches = useMemo(() => {
+    const map = new Map<string, DisplayBatchRow[]>();
+    for (const row of filteredBatches) {
+      const list = map.get(row.kode_batch);
+      if (list) list.push(row);
+      else map.set(row.kode_batch, [row]);
+    }
+    return [...map.entries()].map(([kode_batch, rows]) => ({
+      kode_batch,
+      rows,
+    }));
+  }, [filteredBatches]);
+
+  const visibleGroups = useMemo(
+    () => groupedBatches.slice(0, visibleCount),
+    [groupedBatches, visibleCount],
   );
 
   const totalPerluPerhatian = counts.Expired + counts['Mendekati expired'];
 
-  async function handleMusnahkan(batch: BatchProduksi) {
-    if (batch.sisa_stok <= 0) return;
+  async function handleMusnahkan(row: DisplayBatchRow) {
+    if (row.sisa_stok <= 0) return;
     const tanggal = getTodayJakartaIso();
+    const satuanLabel = row.hasilKemasanId !== undefined ? 'kemasan' : 'pcs';
     const setuju = await konfirmasi({
-      judul: `Musnahkan batch kedaluwarsa ${batch.kode_batch}?`,
+      judul: `Musnahkan batch kedaluwarsa ${row.kode_batch}?`,
       rincian: [
-        ['Batch', batch.kode_batch],
-        ['Varian', batch.produk?.nama_produk ?? batch.kode_produk],
-        ['Jumlah keluar', `${batch.sisa_stok} pcs`],
+        ['Batch', row.kode_batch],
+        ['Varian', row.nama_produk],
+        ['Jumlah keluar', `${row.sisa_stok} ${satuanLabel}`],
         ['Tujuan', 'rusak (pemusnahan kedaluwarsa)'],
         ['Tanggal', formatTanggalID(`${tanggal}T00:00:00Z`)],
       ],
       catatan:
-        'Sisa stok batch akan menjadi 0 pcs (status Habis) dan otomatis tercatat di Laporan Produk Keluar serta Laporan Kedaluwarsa & Pemusnahan.',
+        `Sisa stok varian akan menjadi 0 ${satuanLabel} (status Habis) dan otomatis tercatat di Laporan Produk Keluar serta Laporan Kedaluwarsa & Pemusnahan.`,
     });
     if (!setuju) return;
 
-    setDisposingKode(batch.kode_batch);
+    setDisposingKode(row.rowKey);
     setActionError(null);
     setActionMessage(null);
     try {
       await createProdukKeluar({
         tanggal,
-        kode_batch: batch.kode_batch,
-        jumlah: batch.sisa_stok,
+        kode_batch: row.kode_batch,
+        jumlah: row.sisa_stok,
         tujuan: 'rusak',
-        keterangan: `Pemusnahan produk kedaluwarsa (tanggal kedaluwarsa ${formatTanggalID(batch.tanggal_expired)})`,
+        id_hasil_kemasan: row.hasilKemasanId,
+        keterangan: `Pemusnahan produk kedaluwarsa (tanggal kedaluwarsa ${formatTanggalID(row.tanggal_expired)})`,
       });
       setActionMessage(
-        `Batch ${batch.kode_batch} (${batch.sisa_stok} pcs) dicatat keluar sebagai produk rusak.`,
+        `Batch ${row.kode_batch} — ${row.nama_produk} (${row.sisa_stok} ${satuanLabel}) dicatat keluar sebagai produk rusak.`,
       );
       await loadData();
     } catch (err) {
@@ -285,7 +367,7 @@ export function ProdukJadiSection() {
               id="filter-produk"
               value={produkFilter}
               onChange={(e) => setProdukFilter(e.target.value)}
-              className="min-h-[44px] w-full rounded-full border border-zinc-200 bg-white px-4 text-base text-zinc-900 focus:border-emerald-600 focus:outline-none"
+              className="h-[44px] w-full rounded-full border border-zinc-200 bg-white px-4 py-0 text-base leading-normal text-zinc-900 focus:border-emerald-600 focus:outline-none"
             >
               <option value="">Semua varian produk</option>
               {produkOptions.map((p) => (
@@ -340,175 +422,215 @@ export function ProdukJadiSection() {
           </div>
         ) : (
           <>
-            {/* Kartu ringkas untuk HP (tanpa scroll samping) */}
-            <div className="space-y-3 md:hidden">
-              {visibleBatches.map((batch) => (
-                <article
-                  key={batch.kode_batch}
-                  className={`rounded-2xl border bg-white p-4 transition sm:p-5 ${
-                    batch.status === 'Expired'
-                      ? 'border-rose-200 bg-rose-50/30'
-                      : 'border-zinc-200/80 hover:border-emerald-300'
-                  }`}
-                >
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="min-w-0">
+            {/* Kartu ringkas untuk HP & tablet (dikelompokkan per kode batch) */}
+            <div className="space-y-3 lg:hidden">
+              {visibleGroups.map(({ kode_batch, rows }) => {
+                const hasExpired = rows.some((r) => r.status === 'Expired');
+                return (
+                  <article
+                    key={kode_batch}
+                    className={`overflow-hidden rounded-2xl border bg-white transition ${
+                      hasExpired
+                        ? 'border-rose-200 bg-rose-50/20'
+                        : 'border-zinc-200/80'
+                    }`}
+                  >
+                    <div className="border-b border-zinc-200/80 bg-[#F7FAF8]/70 px-4 py-3 sm:px-5">
                       <Link
-                        href={`/batches/${encodeURIComponent(batch.kode_batch)}`}
+                        href={`/batches/${encodeURIComponent(kode_batch)}?from=produk`}
                         className="font-mono text-base font-bold text-[#155E3E] underline-offset-4 hover:underline"
                       >
-                        {batch.kode_batch}
+                        {kode_batch}
                       </Link>
-                      <p className="mt-0.5 text-base text-zinc-600">
-                        {batch.produk?.nama_produk ?? batch.kode_produk}
-                      </p>
                     </div>
-                    <StatusBadge status={batch.status} />
-                  </div>
+                    <div className="divide-y divide-zinc-200/80">
+                      {rows.map((row) => {
+                        const detailHref = `/batches/${encodeURIComponent(row.kode_batch)}?from=produk${
+                          row.hasilKemasanId !== undefined
+                            ? `&varian=${row.hasilKemasanId}`
+                            : ''
+                        }`;
+                        return (
+                          <div
+                            key={row.rowKey}
+                            className={`space-y-3 p-4 sm:p-5 ${
+                              row.status === 'Expired' ? 'bg-rose-50/30' : ''
+                            }`}
+                          >
+                            <div className="flex items-start justify-between gap-3">
+                              <p className="min-w-0 text-base font-semibold text-zinc-900">
+                                {row.nama_produk}
+                              </p>
+                              <StatusBadge status={row.status} />
+                            </div>
 
-                  <dl className="mt-4 grid grid-cols-3 gap-2 border-y border-zinc-200/80 py-3">
-                    <div>
-                      <dt className="text-sm text-zinc-500">Produksi</dt>
-                      <dd className="text-lg font-semibold tabular-nums text-zinc-900">
-                        {batch.jumlah_diproduksi}
-                      </dd>
-                    </div>
-                    <div>
-                      <dt className="text-sm text-zinc-500">Keluar</dt>
-                      <dd className="text-lg font-semibold tabular-nums text-zinc-900">
-                        {batch.total_keluar}
-                      </dd>
-                    </div>
-                    <div>
-                      <dt className="text-sm text-zinc-500">Sisa</dt>
-                      <dd className="text-lg font-bold tabular-nums text-zinc-900">
-                        {batch.sisa_stok}
-                      </dd>
-                    </div>
-                  </dl>
+                            <dl className="grid grid-cols-3 gap-2 border-y border-zinc-200/70 py-2.5">
+                              <div>
+                                <dt className="text-sm text-zinc-500">Produksi</dt>
+                                <dd className="text-lg font-semibold tabular-nums text-zinc-900">
+                                  {row.jumlah_diproduksi}
+                                </dd>
+                              </div>
+                              <div>
+                                <dt className="text-sm text-zinc-500">Keluar</dt>
+                                <dd className="text-lg font-semibold tabular-nums text-zinc-900">
+                                  {row.total_keluar}
+                                </dd>
+                              </div>
+                              <div>
+                                <dt className="text-sm text-zinc-500">Sisa</dt>
+                                <dd className="text-lg font-bold tabular-nums text-zinc-900">
+                                  {row.sisa_stok}
+                                </dd>
+                              </div>
+                            </dl>
 
-                  <div className="mt-3 flex items-center justify-between text-sm text-zinc-600">
-                    <span>Tanggal kedaluwarsa {formatTanggalID(batch.tanggal_expired)}</span>
-                    <span className="font-medium text-zinc-800">
-                      {batch.sisa_hari < 0
-                        ? `Lewat ${Math.abs(batch.sisa_hari)} hari`
-                        : `${batch.sisa_hari} hari lagi`}
-                    </span>
-                  </div>
+                            <div className="flex items-center justify-between text-sm text-zinc-600">
+                              <span>Tanggal kedaluwarsa {formatTanggalID(row.tanggal_expired)}</span>
+                              <span className="font-medium text-zinc-800">
+                                {row.sisa_hari < 0
+                                  ? `Lewat ${Math.abs(row.sisa_hari)} hari`
+                                  : `${row.sisa_hari} hari lagi`}
+                              </span>
+                            </div>
 
-                  <div className="mt-3 flex flex-wrap gap-2">
-                    <Link
-                      href={`/batches/${encodeURIComponent(batch.kode_batch)}`}
-                      className="inline-flex min-h-[40px] flex-1 items-center justify-center rounded-full border border-emerald-200 bg-emerald-50/50 px-4 text-sm font-semibold text-[#155E3E] transition hover:bg-emerald-50"
-                    >
-                      Detail
-                    </Link>
-                    {canDispose &&
-                      batch.status === 'Expired' &&
-                      batch.sisa_stok > 0 && (
-                        <button
-                          type="button"
-                          disabled={disposingKode === batch.kode_batch}
-                          onClick={() => void handleMusnahkan(batch)}
-                          className="inline-flex min-h-[40px] flex-1 cursor-pointer items-center justify-center whitespace-nowrap rounded-full bg-rose-700 px-4 text-sm font-semibold text-white transition hover:bg-rose-800 disabled:opacity-60"
-                        >
-                          {disposingKode === batch.kode_batch
-                            ? 'Memproses...'
-                            : 'Musnahkan (Rusak)'}
-                        </button>
-                      )}
-                  </div>
-                </article>
-              ))}
+                            <div className="flex flex-wrap gap-2">
+                              <Link
+                                href={detailHref}
+                                className="inline-flex min-h-[40px] flex-1 items-center justify-center rounded-full border border-emerald-200 bg-emerald-50/50 px-4 text-sm font-semibold text-[#155E3E] transition hover:bg-emerald-50"
+                              >
+                                Detail
+                              </Link>
+                              {canDispose &&
+                                row.status === 'Expired' &&
+                                row.sisa_stok > 0 && (
+                                  <button
+                                    type="button"
+                                    disabled={disposingKode === row.rowKey}
+                                    onClick={() => void handleMusnahkan(row)}
+                                    className="inline-flex min-h-[40px] flex-1 cursor-pointer items-center justify-center whitespace-nowrap rounded-full bg-rose-700 px-4 text-sm font-semibold text-white transition hover:bg-rose-800 disabled:opacity-60"
+                                  >
+                                    {disposingKode === row.rowKey
+                                      ? 'Memproses...'
+                                      : 'Musnahkan (Rusak)'}
+                                  </button>
+                                )}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </article>
+                );
+              })}
             </div>
 
-            {/* Tabel bersih untuk desktop */}
-            <div className="hidden overflow-hidden rounded-3xl border border-zinc-200/80 bg-white md:block">
+            {/* Tabel bersih untuk desktop (kode batch di-merge per grup) */}
+            <div className="hidden overflow-hidden rounded-3xl border border-zinc-200/80 bg-white lg:block">
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-base">
-                  <thead className="border-b border-zinc-200/80 bg-[#F7FAF8] text-sm text-zinc-600">
+                  <thead className="border-b border-zinc-200/80 bg-[#F7FAF8] text-xs font-semibold uppercase tracking-wider text-zinc-600">
                     <tr>
-                      <th className="px-6 py-4 font-medium">Kode Batch</th>
-                      <th className="px-4 py-4 font-medium">Varian Produk</th>
-                      <th className="px-4 py-4 text-right font-medium">
-                        Diproduksi
-                      </th>
-                      <th className="px-4 py-4 text-right font-medium">
-                        Keluar
-                      </th>
-                      <th className="px-4 py-4 text-right font-medium">Sisa</th>
-                      <th className="px-4 py-4 font-medium">Tanggal Kedaluwarsa</th>
-                      <th className="px-4 py-4 font-medium">Status</th>
-                      <th className="px-6 py-4 text-center font-medium">Aksi</th>
+                      <th className="px-6 py-4 text-center">Kode Batch</th>
+                      <th className="px-4 py-4 text-center">Varian Produk</th>
+                      <th className="px-4 py-4 text-center">Diproduksi</th>
+                      <th className="px-4 py-4 text-center">Keluar</th>
+                      <th className="px-4 py-4 text-center">Sisa</th>
+                      <th className="px-4 py-4 text-center">Tanggal Kedaluwarsa</th>
+                      <th className="px-4 py-4 text-center">Status</th>
+                      <th className="px-6 py-4 text-center">Aksi</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-zinc-200/80">
-                    {visibleBatches.map((batch) => (
-                      <tr
-                        key={batch.kode_batch}
-                        className={`transition ${
-                          batch.status === 'Expired'
-                            ? 'bg-rose-50/35 hover:bg-rose-50/60'
-                            : 'hover:bg-emerald-50/40'
-                        }`}
-                      >
-                        <td className="px-6 py-4 font-mono font-semibold text-zinc-900">
-                          <Link
-                            href={`/batches/${encodeURIComponent(batch.kode_batch)}`}
-                            className="text-emerald-800 underline-offset-4 hover:underline"
-                          >
-                            {batch.kode_batch}
-                          </Link>
-                        </td>
-                        <td className="px-4 py-4 text-zinc-700">
-                          {batch.produk?.nama_produk ?? batch.kode_produk}
-                        </td>
-                        <td className="px-4 py-4 text-right tabular-nums text-zinc-900">
-                          {batch.jumlah_diproduksi}
-                        </td>
-                        <td className="px-4 py-4 text-right tabular-nums text-zinc-600">
-                          {batch.total_keluar}
-                        </td>
-                        <td className="px-4 py-4 text-right font-bold tabular-nums text-zinc-900">
-                          {batch.sisa_stok}
-                        </td>
-                        <td className="px-4 py-4">
-                          <div className="text-zinc-900">
-                            {formatTanggalID(batch.tanggal_expired)}
-                          </div>
-                          <div className="text-sm text-zinc-500">
-                            {batch.sisa_hari < 0
-                              ? `Lewat ${Math.abs(batch.sisa_hari)} hari`
-                              : `${batch.sisa_hari} hari lagi`}
-                          </div>
-                        </td>
-                        <td className="px-4 py-4">
-                          <StatusBadge status={batch.status} />
-                        </td>
-                        <td className="px-6 py-4 text-center">
-                          {canDispose &&
-                          batch.status === 'Expired' &&
-                          batch.sisa_stok > 0 ? (
-                            <button
-                              type="button"
-                              disabled={disposingKode === batch.kode_batch}
-                              onClick={() => void handleMusnahkan(batch)}
-                              className="inline-flex min-h-[38px] cursor-pointer items-center justify-center whitespace-nowrap rounded-full bg-rose-700 px-4 text-sm font-semibold text-white transition hover:bg-rose-800 disabled:opacity-60"
+                  <tbody>
+                    {visibleGroups.map(({ kode_batch, rows }, groupIdx) => (
+                      <Fragment key={kode_batch}>
+                        {rows.map((row, idx) => {
+                          const isFirstRow = idx === 0;
+                          const detailHref = `/batches/${encodeURIComponent(row.kode_batch)}?from=produk${
+                            row.hasilKemasanId !== undefined
+                              ? `&varian=${row.hasilKemasanId}`
+                              : ''
+                          }`;
+                          const borderTopClass =
+                            groupIdx === 0 && isFirstRow
+                              ? ''
+                              : isFirstRow
+                                ? 'border-t border-zinc-200/80'
+                                : 'border-t border-zinc-100';
+                          return (
+                            <tr
+                              key={row.rowKey}
+                              className={`transition ${borderTopClass} ${
+                                row.status === 'Expired'
+                                  ? 'bg-rose-50/35 hover:bg-rose-50/60'
+                                  : 'hover:bg-emerald-50/40'
+                              }`}
                             >
-                              {disposingKode === batch.kode_batch
-                                ? 'Memproses...'
-                                : 'Musnahkan (Rusak)'}
-                            </button>
-                          ) : (
-                            <Link
-                              href={`/batches/${encodeURIComponent(batch.kode_batch)}`}
-                              className="inline-flex min-h-[38px] items-center justify-center whitespace-nowrap rounded-full border border-emerald-200 bg-emerald-50/50 px-4 text-sm font-semibold text-[#155E3E] transition hover:bg-emerald-50"
-                            >
-                              Detail
-                            </Link>
-                          )}
-                        </td>
-                      </tr>
+                              {isFirstRow && (
+                                <td
+                                  rowSpan={rows.length}
+                                  className="border-r border-zinc-100 bg-white px-6 py-4 align-middle font-mono font-semibold text-zinc-900"
+                                >
+                                  <Link
+                                    href={`/batches/${encodeURIComponent(kode_batch)}?from=produk`}
+                                    className="text-emerald-800 underline-offset-4 hover:underline"
+                                  >
+                                    {kode_batch}
+                                  </Link>
+                                </td>
+                              )}
+                              <td className="px-4 py-4 text-zinc-700">
+                                {row.nama_produk}
+                              </td>
+                              <td className="px-4 py-4 text-right tabular-nums text-zinc-900">
+                                {row.jumlah_diproduksi}
+                              </td>
+                              <td className="px-4 py-4 text-right tabular-nums text-zinc-600">
+                                {row.total_keluar}
+                              </td>
+                              <td className="px-4 py-4 text-right font-bold tabular-nums text-zinc-900">
+                                {row.sisa_stok}
+                              </td>
+                              <td className="px-4 py-4">
+                                <div className="text-zinc-900">
+                                  {formatTanggalID(row.tanggal_expired)}
+                                </div>
+                                <div className="text-sm text-zinc-500">
+                                  {row.sisa_hari < 0
+                                    ? `Lewat ${Math.abs(row.sisa_hari)} hari`
+                                    : `${row.sisa_hari} hari lagi`}
+                                </div>
+                              </td>
+                              <td className="px-4 py-4">
+                                <StatusBadge status={row.status} />
+                              </td>
+                              <td className="px-6 py-4 text-center">
+                                {canDispose &&
+                                row.status === 'Expired' &&
+                                row.sisa_stok > 0 ? (
+                                  <button
+                                    type="button"
+                                    disabled={disposingKode === row.rowKey}
+                                    onClick={() => void handleMusnahkan(row)}
+                                    className="inline-flex min-h-[38px] cursor-pointer items-center justify-center whitespace-nowrap rounded-full bg-rose-700 px-4 text-sm font-semibold text-white transition hover:bg-rose-800 disabled:opacity-60"
+                                  >
+                                    {disposingKode === row.rowKey
+                                      ? 'Memproses...'
+                                      : 'Musnahkan (Rusak)'}
+                                  </button>
+                                ) : (
+                                  <Link
+                                    href={detailHref}
+                                    className="inline-flex min-h-[38px] items-center justify-center whitespace-nowrap rounded-full border border-emerald-200 bg-emerald-50/50 px-4 text-sm font-semibold text-[#155E3E] transition hover:bg-emerald-50"
+                                  >
+                                    Detail
+                                  </Link>
+                                )}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </Fragment>
                     ))}
                   </tbody>
                 </table>
@@ -516,8 +638,8 @@ export function ProdukJadiSection() {
             </div>
 
             <ShowMoreControl
-              shownCount={visibleBatches.length}
-              totalCount={filteredBatches.length}
+              shownCount={visibleGroups.length}
+              totalCount={groupedBatches.length}
               pageSize={PAGE_SIZE}
               itemLabel="batch"
               bordered={false}

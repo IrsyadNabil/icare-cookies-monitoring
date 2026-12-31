@@ -25,6 +25,10 @@
     font-family: inherit;
   }
 
+  select {
+    line-height: 1.4;
+  }
+
   input[type="number"] {
     font-variant-numeric: tabular-nums;
   }

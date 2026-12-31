@@ -1,3 +1,4 @@
+import { formatSuffixUkuran } from '@cookies/shared';
 import {
   calculateBatchStatus,
   calculateExpiredDate,
@@ -69,5 +70,12 @@ describe('batches.utils', () => {
     expect(getKodeBatchPrefix(prodDate)).toBe('CKJ-261128-');
     expect(formatKodeBatch(prodDate, 1)).toBe('CKJ-261128-01');
     expect(formatKodeBatch(prodDate, 12)).toBe('CKJ-261128-12');
+  });
+
+  it('formats packaging size suffix cleanly', () => {
+    expect(formatSuffixUkuran('Kemasan 250 g')).toBe('250G');
+    expect(formatSuffixUkuran('Cookies jagung 500 g')).toBe('500G');
+    expect(formatSuffixUkuran('Cookies jagung 1 kg')).toBe('1KG');
+    expect(formatSuffixUkuran('Kemasan tanpa berat')).toBeNull();
   });
 });

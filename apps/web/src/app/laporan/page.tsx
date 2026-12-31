@@ -12,7 +12,12 @@ import {
   TUJUAN_KELUAR,
   type ReportData,
 } from '@/lib/api';
-import { fetchBatches, type BatchProduksi } from '@/lib/batches';
+import {
+  fetchBatches,
+  fetchProducts,
+  type BatchProduksi,
+  type MasterProduk,
+} from '@/lib/batches';
 
 const LAPORAN = [
   { jenis: 'kartu-stok', nama: 'Kartu stok', filter: ['from', 'to', 'kategori', 'item'] },
@@ -21,7 +26,7 @@ const LAPORAN = [
     nama: 'Rekap produksi',
     filter: ['from', 'to', 'produk'],
   },
-  { jenis: 'stok-expired', nama: 'Stok & kedaluwarsa', filter: ['status'] },
+  { jenis: 'stok-expired', nama: 'Stok & kedaluwarsa', filter: ['produk', 'status'] },
   {
     jenis: 'kedaluwarsa-pemusnahan',
     nama: 'Kedaluwarsa & pemusnahan',
@@ -44,7 +49,7 @@ const LABEL: Record<string, string> = {
   to: 'Sampai tanggal',
   kategori: 'Jenis',
   item: 'Item',
-  produk: 'Kode produk',
+  produk: 'Varian produk',
   status: 'Status',
   tujuan: 'Tujuan',
   kode_batch: 'Kode batch',
@@ -104,7 +109,7 @@ function Tabel({ kolom, baris, sejajar }: { kolom: ReportData['kolom']; baris: B
                 {kolom.map((k) => (
                   <td
                     key={k.key}
-                    className={`px-3 py-3 ${rata(k.key)} ${k.key === 'sisa' ? 'font-bold text-zinc-900' : 'text-zinc-700'} ${['nama', 'keterangan', 'material'].includes(k.key) ? '' : 'whitespace-nowrap'}`}
+                    className={`px-3 py-3 ${rata(k.key)} ${k.key === 'sisa' ? 'font-bold text-zinc-900' : 'text-zinc-700'} ${['nama', 'produk', 'varian', 'keterangan', 'material'].includes(k.key) ? '' : 'whitespace-nowrap'}`}
                   >
                     {isi(k.key, b[k.key])}
                   </td>
@@ -134,7 +139,7 @@ function Tabel({ kolom, baris, sejajar }: { kolom: ReportData['kolom']; baris: B
 }
 
 const field =
-  'min-h-[44px] w-full rounded-2xl border border-zinc-200 bg-white px-4 text-sm text-zinc-900 focus:border-[#155E3E] focus:outline-none sm:text-base';
+  'h-[44px] w-full rounded-2xl border border-zinc-200 bg-white px-4 py-0 text-sm leading-normal text-zinc-900 focus:border-[#155E3E] focus:outline-none sm:text-base';
 
 function BatchCombobox({
   id,
@@ -173,10 +178,16 @@ function BatchCombobox({
     if (!isFiltering || !q) return batches;
     return batches.filter((b) => {
       const namaProduk = b.produk?.nama_produk?.toLowerCase() ?? '';
+      const hasilCocok = (b.hasil_kemasan ?? []).some(
+        (h) =>
+          h.nama_produk.toLowerCase().includes(q) ||
+          h.kode_produk.toLowerCase().includes(q),
+      );
       return (
         b.kode_batch.toLowerCase().includes(q) ||
         namaProduk.includes(q) ||
-        b.kode_produk.toLowerCase().includes(q)
+        b.kode_produk.toLowerCase().includes(q) ||
+        hasilCocok
       );
     });
   }, [batches, value, isFiltering]);
@@ -322,8 +333,12 @@ function BatchCombobox({
                         {b.kode_batch}
                       </p>
                       <p className="truncate text-xs text-zinc-500">
-                        {b.produk?.nama_produk ?? b.kode_produk} ·{' '}
-                        {formatDateId(b.tanggal_produksi)}
+                        {b.hasil_kemasan && b.hasil_kemasan.length > 1
+                          ? b.hasil_kemasan
+                              .map((h) => `${h.nama_produk} (${h.jumlah_kemasan})`)
+                              .join(', ')
+                          : (b.produk?.nama_produk ?? b.kode_produk)}{' '}
+                        · {formatDateId(b.tanggal_produksi)}
                       </p>
                     </div>
                     <div className="flex shrink-0 items-center gap-1.5">
@@ -355,6 +370,7 @@ export default function LaporanPage() {
   const [retryCount, setRetryCount] = useState(0);
   const [items, setItems] = useState<Baris[]>([]);
   const [batches, setBatches] = useState<BatchProduksi[]>([]);
+  const [products, setProducts] = useState<MasterProduk[]>([]);
   const [groupVisible, setGroupVisible] = useState(GROUP_PAGE_SIZE);
   const [itemsError, setItemsError] = useState<string | null>(null);
   const aktif = LAPORAN.find((l) => l.jenis === jenis)!;
@@ -379,7 +395,7 @@ export default function LaporanPage() {
     return () => controller.abort();
   }, [retryCount]);
 
-  // Pilihan dropdown kode batch untuk Ketertelusuran batch
+  // Pilihan dropdown kode batch dan varian produk
   useEffect(() => {
     let active = true;
     fetchBatches()
@@ -388,6 +404,13 @@ export default function LaporanPage() {
       })
       .catch(() => {
         if (active) setBatches([]);
+      });
+    fetchProducts()
+      .then((rows) => {
+        if (active) setProducts(rows);
+      })
+      .catch(() => {
+        if (active) setProducts([]);
       });
     return () => {
       active = false;
@@ -554,6 +577,19 @@ export default function LaporanPage() {
                       <option value="">Semua</option>
                       {TUJUAN_KELUAR.map((t) => (
                         <option key={t}>{t}</option>
+                      ))}
+                    </select>
+                  ) : f === 'produk' ? (
+                    <select
+                      className={field}
+                      value={params[f] ?? ''}
+                      onChange={(e) => set(f, e.target.value)}
+                    >
+                      <option value="">Semua varian</option>
+                      {products.map((p) => (
+                        <option key={p.kode_produk} value={p.kode_produk}>
+                          {p.nama_produk} ({p.kode_produk})
+                        </option>
                       ))}
                     </select>
                   ) : f === 'status' ? (

@@ -105,11 +105,11 @@ async function main() {
 
   // 3. Master Bahan Baku (5 item Contoh Data)
   const masterBahanData = [
-    { kode_bahan: 'TPG-01', nama_bahan: 'Tepung jagung', satuan: 'kg', stok_minimum: 10 },
-    { kode_bahan: 'GLA-01', nama_bahan: 'Gula', satuan: 'kg', stok_minimum: 5 },
-    { kode_bahan: 'MRG-01', nama_bahan: 'Margarin', satuan: 'kg', stok_minimum: 5 },
-    { kode_bahan: 'TLR-01', nama_bahan: 'Telur', satuan: 'kg', stok_minimum: 5 },
-    { kode_bahan: 'CHP-01', nama_bahan: 'Topping choco chips', satuan: 'kg', stok_minimum: 2 },
+    { kode_bahan: 'BHN-01', nama_bahan: 'Tepung jagung', satuan: 'kg', stok_minimum: 10 },
+    { kode_bahan: 'BHN-02', nama_bahan: 'Gula', satuan: 'kg', stok_minimum: 5 },
+    { kode_bahan: 'BHN-03', nama_bahan: 'Margarin', satuan: 'kg', stok_minimum: 5 },
+    { kode_bahan: 'BHN-04', nama_bahan: 'Telur', satuan: 'kg', stok_minimum: 5 },
+    { kode_bahan: 'BHN-05', nama_bahan: 'Topping choco chips', satuan: 'kg', stok_minimum: 2 },
   ];
 
   for (const m of masterBahanData) {
@@ -130,10 +130,10 @@ async function main() {
       data: [
         {
           tanggal: utcDate(2026, 10, 10),
-          kode_bahan: 'TPG-01',
+          kode_bahan: 'BHN-01',
           jumlah: 35,
           sumber: 'Hasil penepungan KWT Dahlia',
-          no_lot: 'LOT-TPG-01 / Rak 1',
+          no_lot: 'LOT-BHN-01 / Rak 1',
           tgl_sangrai: utcDate(2026, 10, 9),
           tgl_kedaluwarsa: utcDate(2027, 3, 14),
           catatan: 'Batch penepungan awal untuk produksi cookies Oktober.',
@@ -141,7 +141,7 @@ async function main() {
         },
         {
           tanggal: utcDate(2026, 12, 20),
-          kode_bahan: 'TPG-01',
+          kode_bahan: 'BHN-01',
           jumlah: 15,
           sumber: 'Penggilingan KWT Dahlia',
           no_lot: 'LOT-24A / Rak 2',
@@ -152,7 +152,7 @@ async function main() {
         },
         {
           tanggal: utcDate(2026, 10, 10),
-          kode_bahan: 'GLA-01',
+          kode_bahan: 'BHN-02',
           jumlah: 25,
           sumber: 'Pembelian Toko Sumber Makmur',
           no_lot: 'RAK-B1',
@@ -162,7 +162,7 @@ async function main() {
         },
         {
           tanggal: utcDate(2026, 10, 12),
-          kode_bahan: 'MRG-01',
+          kode_bahan: 'BHN-03',
           jumlah: 20,
           sumber: 'Pembelian Grosir Pasuruan',
           no_lot: 'LOT-MRG-02 / Rak Chiller',
@@ -172,17 +172,17 @@ async function main() {
         },
         {
           tanggal: utcDate(2026, 12, 15),
-          kode_bahan: 'TLR-01',
+          kode_bahan: 'BHN-04',
           jumlah: 20,
           sumber: 'Pembelian Peternak Mitra Pasuruan',
-          no_lot: 'RAK-TLR-01',
+          no_lot: 'RAK-BHN-04',
           tgl_kedaluwarsa: utcDate(2026, 12, 28),
           catatan: 'Telur ayam ras segar, prioritaskan pemakaian lebih dulu (FEFO).',
           dicatat_oleh: operatorId,
         },
         {
           tanggal: utcDate(2026, 10, 12),
-          kode_bahan: 'CHP-01',
+          kode_bahan: 'BHN-05',
           jumlah: 10,
           sumber: 'Pembelian TBK Jaya Abadi',
           no_lot: 'LOT-CHP-09 / Rak 3',
@@ -202,13 +202,13 @@ async function main() {
   ) {
     await prisma.pemakaianMaterialBatch.createMany({
       data: [
-        { kode_batch: 'CKJ-261015-01', jenis: JenisMaterial.bahan, kode_material: 'TPG-01', jumlah_terpakai: 12.5, jumlah_rusak: 0 },
-        { kode_batch: 'CKJ-261101-01', jenis: JenisMaterial.bahan, kode_material: 'TPG-01', jumlah_terpakai: 10, jumlah_rusak: 0 },
-        { kode_batch: 'CKJ-261116-01', jenis: JenisMaterial.bahan, kode_material: 'TPG-01', jumlah_terpakai: 10, jumlah_rusak: 0 },
-        { kode_batch: 'CKJ-261015-01', jenis: JenisMaterial.bahan, kode_material: 'GLA-01', jumlah_terpakai: 14, jumlah_rusak: 0 },
-        { kode_batch: 'CKJ-261015-01', jenis: JenisMaterial.bahan, kode_material: 'MRG-01', jumlah_terpakai: 12.5, jumlah_rusak: 0 },
-        { kode_batch: 'CKJ-261015-01', jenis: JenisMaterial.bahan, kode_material: 'TLR-01', jumlah_terpakai: 10, jumlah_rusak: 0 },
-        { kode_batch: 'CKJ-261015-01', jenis: JenisMaterial.bahan, kode_material: 'CHP-01', jumlah_terpakai: 6.5, jumlah_rusak: 0 },
+        { kode_batch: 'CKJ-261015-01', jenis: JenisMaterial.bahan, kode_material: 'BHN-01', jumlah_terpakai: 12.5, jumlah_rusak: 0 },
+        { kode_batch: 'CKJ-261101-01', jenis: JenisMaterial.bahan, kode_material: 'BHN-01', jumlah_terpakai: 10, jumlah_rusak: 0 },
+        { kode_batch: 'CKJ-261116-01', jenis: JenisMaterial.bahan, kode_material: 'BHN-01', jumlah_terpakai: 10, jumlah_rusak: 0 },
+        { kode_batch: 'CKJ-261015-01', jenis: JenisMaterial.bahan, kode_material: 'BHN-02', jumlah_terpakai: 14, jumlah_rusak: 0 },
+        { kode_batch: 'CKJ-261015-01', jenis: JenisMaterial.bahan, kode_material: 'BHN-03', jumlah_terpakai: 12.5, jumlah_rusak: 0 },
+        { kode_batch: 'CKJ-261015-01', jenis: JenisMaterial.bahan, kode_material: 'BHN-04', jumlah_terpakai: 10, jumlah_rusak: 0 },
+        { kode_batch: 'CKJ-261015-01', jenis: JenisMaterial.bahan, kode_material: 'BHN-05', jumlah_terpakai: 6.5, jumlah_rusak: 0 },
       ],
     });
   }
@@ -223,7 +223,7 @@ async function main() {
       data: {
         tanggal: utcDate(2026, 12, 21),
         jenis_item: JenisMaterial.bahan,
-        kode_item: 'TPG-01',
+        kode_item: 'BHN-01',
         selisih: 0,
         alasan: 'Hitung ulang rutin — sesuai fisik timbangan gudang',
         dicatat_oleh: pengurusId,
@@ -233,9 +233,9 @@ async function main() {
       data: {
         pengguna: pengurusId,
         aksi: 'PENYESUAIAN_STOK',
-        data_lama: { kode_item: 'TPG-01', sisa: 17.5 },
+        data_lama: { kode_item: 'BHN-01', sisa: 17.5 },
         data_baru: {
-          kode_item: 'TPG-01',
+          kode_item: 'BHN-01',
           selisih: 0,
           sisa: 17.5,
           alasan: 'Hitung ulang rutin — sesuai fisik timbangan gudang',

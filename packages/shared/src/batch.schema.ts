@@ -67,6 +67,15 @@ export const pemakaianMaterialItemSchema = z.object({
     .default(0),
 });
 
+export const hasilKemasanItemSchema = z.object({
+  kode_produk: z.string().trim().min(1, 'Kode produk varian wajib diisi'),
+  kode_kemasan: z.string().trim().min(1).optional().nullable(),
+  jumlah_kemasan: z.coerce
+    .number()
+    .int('Jumlah kemasan harus bilangan bulat')
+    .positive('Jumlah kemasan harus lebih dari 0'),
+});
+
 /**
  * Skema validasi pembuatan Batch Produksi baru (D-01, D-02, D-03, R-06).
  * tanggal_expired dan status dihitung otomatis oleh sistem (R-03, R-04).
@@ -76,8 +85,8 @@ export const createBatchSchema = z.object({
     .string()
     .trim()
     .regex(
-      /^CKJ-\d{6}-\d{2}$/,
-      'Format kode batch harus CKJ-YYMMDD-NN (contoh: CKJ-261128-01)',
+      /^CKJ-\d{6}-\d{2}(?:-[A-Z0-9]{1,12})?$/,
+      'Format kode batch harus CKJ-YYMMDD-NN (opsional akhiran ukuran, contoh: CKJ-261128-01-250G)',
     )
     .optional(),
   tanggal_produksi: z.coerce.date({
@@ -104,6 +113,13 @@ export const createBatchSchema = z.object({
     .max(500, 'Catatan maksimal 500 karakter')
     .optional()
     .nullable(),
+  satuan_hasil: z.enum(['pcs', 'kemasan']).optional(),
+  suffix_kemasan: z
+    .string()
+    .trim()
+    .regex(/^[A-Z0-9]{1,12}$/, 'Akhiran kemasan hanya boleh huruf besar dan angka')
+    .optional(),
+  hasil_kemasan: z.array(hasilKemasanItemSchema).optional(),
   material: z
     .array(pemakaianMaterialItemSchema, {
       required_error: 'Pemakaian bahan baku wajib diisi',
@@ -122,4 +138,5 @@ export type CreateProductInput = z.infer<typeof createProductSchema>;
 export type PemakaianMaterialItemInput = z.infer<
   typeof pemakaianMaterialItemSchema
 >;
+export type HasilKemasanItemInput = z.infer<typeof hasilKemasanItemSchema>;
 export type CreateBatchInput = z.infer<typeof createBatchSchema>;

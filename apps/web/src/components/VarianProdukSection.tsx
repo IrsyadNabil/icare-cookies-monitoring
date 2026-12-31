@@ -191,11 +191,19 @@ export function VarianProdukSection() {
     const nama = namaProduk.trim();
     const hari = Number(masaSimpan);
 
-    if (!kode || !nama) {
+    if (!kode && !nama) {
       setError('Kode produk dan nama produk wajib diisi.');
       return;
     }
-    if (!Number.isInteger(hari) || hari <= 0) {
+    if (!kode) {
+      setError('Kode produk wajib diisi.');
+      return;
+    }
+    if (!nama) {
+      setError('Nama varian produk wajib diisi.');
+      return;
+    }
+    if (!masaSimpan.trim() || !Number.isInteger(hari) || hari <= 0) {
       setError('Masa simpan harus berupa angka bulat lebih dari 0 hari.');
       return;
     }
@@ -314,7 +322,7 @@ export function VarianProdukSection() {
               )}
             </div>
 
-            <form onSubmit={handleSubmit} className="mt-5 space-y-5">
+            <form onSubmit={handleSubmit} noValidate className="mt-5 space-y-5">
               {error && (
                 <p
                   role="alert"
@@ -408,7 +416,7 @@ export function VarianProdukSection() {
                         onChange={(e) => {
                           if (e.target.value) copyTemplateFromProduct(e.target.value);
                         }}
-                        className="min-h-[40px] cursor-pointer rounded-full border border-zinc-200 bg-white px-4 text-sm font-semibold text-zinc-700 focus:border-[#155E3E] focus:outline-none"
+                        className="h-[40px] cursor-pointer rounded-full border border-zinc-200 bg-white px-4 py-0 text-sm font-semibold leading-normal text-zinc-700 focus:border-[#155E3E] focus:outline-none"
                       >
                         <option value="">Salin dari varian...</option>
                         {produkList
@@ -460,7 +468,7 @@ export function VarianProdukSection() {
                               onChange={(e) =>
                                 updateTemplateRow(index, 'jenis', e.target.value)
                               }
-                              className="min-h-[42px] w-full rounded-2xl border border-zinc-200 bg-white px-3 text-sm text-zinc-900 focus:border-[#155E3E] focus:outline-none"
+                              className="h-[42px] w-full rounded-2xl border border-zinc-200 bg-white px-3 py-0 text-sm leading-normal text-zinc-900 focus:border-[#155E3E] focus:outline-none"
                             >
                               {JENIS_MATERIAL_OPTIONS.map((opt) => (
                                 <option key={opt.value} value={opt.value}>
@@ -485,7 +493,7 @@ export function VarianProdukSection() {
                                   e.target.value,
                                 )
                               }
-                              className="min-h-[42px] w-full rounded-2xl border border-zinc-200 bg-white px-3 text-sm text-zinc-900 focus:border-[#155E3E] focus:outline-none"
+                              className="h-[42px] w-full rounded-2xl border border-zinc-200 bg-white px-3 py-0 text-sm leading-normal text-zinc-900 focus:border-[#155E3E] focus:outline-none"
                             >
                               <option value="">Pilih {row.jenis}...</option>
                               {optionsForJenis.map((m) => (

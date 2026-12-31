@@ -16,8 +16,8 @@ export class ReportsController {
   @Get('jejak/:kode')
   @Roles('ADMIN', 'PENGURUS', 'PEMBINA')
   jejak(@Param('kode') kode: string) {
-    // Nomor urut bisa lebih dari 2 digit setelah 99
-    if (!/^CKJ-\d{6}-\d{2,}$/.test(kode)) {
+    // Nomor urut bisa lebih dari 2 digit setelah 99, serta mendukung suffix varian lama (mis. -250G)
+    if (!/^CKJ-\d{6}-\d{2,}(?:-[A-Z0-9]+)?$/.test(kode)) {
       throw new BadRequestException('Format kode batch tidak valid.');
     }
     return this.reports.jejak(kode);

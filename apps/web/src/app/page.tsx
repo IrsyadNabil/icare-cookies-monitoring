@@ -1,7 +1,8 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
+import { gramDariNama } from '@cookies/shared';
 import { ArrowUpRight } from 'lucide-react';
 import { AppShell } from '@/components/AppShell';
 import { ShowMoreControl } from '@/components/ShowMoreControl';
@@ -169,7 +170,7 @@ function DashboardContent({
         batasAtauTanggal: formatDateId(b.tanggal_expired),
         tindakan: 'Pisahkan, jangan dijual',
         statusLevel: 'kritis',
-        href: `/batches/${encodeURIComponent(b.kode_batch)}`,
+        href: `/batches/${encodeURIComponent(b.kode_batch)}?from=beranda`,
       });
     }
 
@@ -199,7 +200,7 @@ function DashboardContent({
         batasAtauTanggal: formatDateId(b.tanggal_expired),
         tindakan: 'Jual lebih dulu',
         statusLevel: 'mendesak',
-        href: `/batches/${encodeURIComponent(b.kode_batch)}`,
+        href: `/batches/${encodeURIComponent(b.kode_batch)}?from=beranda`,
       });
     }
 
@@ -561,6 +562,50 @@ function DashboardContent({
           (item) => item.kode_perlengkapan === jenisPerlengkapan,
         );
   }, [data, jenisPerlengkapan]);
+
+  const produkBatchRows = useMemo(() => {
+    if (!data) return [];
+    return data.produkBatch.flatMap((b) => {
+      if (b.hasil_kemasan && b.hasil_kemasan.length > 0) {
+        const sorted = [...b.hasil_kemasan].sort((x, y) => {
+          const gx = gramDariNama(x.nama_produk) ?? Number.POSITIVE_INFINITY;
+          const gy = gramDariNama(y.nama_produk) ?? Number.POSITIVE_INFINITY;
+          return gx !== gy ? gx - gy : x.id - y.id;
+        });
+        return sorted.map((h) => ({
+          ...b,
+          rowKey: `${b.kode_batch}::${h.id}`,
+          kode_produk: h.kode_produk,
+          nama_produk: h.nama_produk,
+          jumlah_diproduksi: h.jumlah_kemasan,
+          jumlah_keluar: h.jumlah_keluar,
+          sisa: h.sisa,
+          status:
+            h.sisa <= 0
+              ? ('Habis' as const)
+              : b.sisa_hari < 0
+                ? ('Expired' as const)
+                : b.sisa_hari <= 10
+                  ? ('Mendekati expired' as const)
+                  : ('Aman' as const),
+        }));
+      }
+      return [{ ...b, rowKey: b.kode_batch }];
+    });
+  }, [data]);
+
+  const groupedProdukBatches = useMemo(() => {
+    const map = new Map<string, typeof produkBatchRows>();
+    for (const row of produkBatchRows) {
+      const list = map.get(row.kode_batch);
+      if (list) list.push(row);
+      else map.set(row.kode_batch, [row]);
+    }
+    return [...map.entries()].map(([kode_batch, rows]) => ({
+      kode_batch,
+      rows,
+    }));
+  }, [produkBatchRows]);
 
   return (
     <div className="space-y-6">
@@ -1016,7 +1061,7 @@ function DashboardContent({
                   ) : (
                     <>
                       {/* Mobile */}
-                      <ul className="divide-y divide-zinc-100 md:hidden">
+                      <ul className="divide-y divide-zinc-100 lg:hidden">
                         {activeSimpleMaterials.slice(0, tabVisible).map((row) => {
                           const expiryInfo =
                             activeTab === 'bahan'
@@ -1058,11 +1103,11 @@ function DashboardContent({
                       </ul>
 
                       {/* Desktop */}
-                      <div className="hidden overflow-x-auto md:block">
+                      <div className="hidden overflow-x-auto lg:block">
                         <table className="w-full text-left text-base">
                           <thead className="border-b border-zinc-200/80 bg-[#F7FAF8] text-xs uppercase tracking-wider text-zinc-500">
                             <tr>
-                              <th className="px-6 py-4 font-semibold">
+                              <th className="px-4 py-4 font-semibold xl:px-6">
                                 Nama Barang
                               </th>
                               <th className="px-4 py-4 text-right font-semibold">
@@ -1083,7 +1128,7 @@ function DashboardContent({
                                   Rusak
                                 </th>
                               )}
-                              <th className="px-6 py-4 font-semibold">
+                              <th className="px-4 py-4 font-semibold xl:px-6">
                                 Status
                               </th>
                             </tr>
@@ -1099,7 +1144,7 @@ function DashboardContent({
                                   key={row.kode}
                                   className="transition hover:bg-emerald-50/35"
                                 >
-                                  <td className="px-6 py-4 font-medium text-zinc-900">
+                                  <td className="px-4 py-4 font-medium text-zinc-900 xl:px-6">
                                     {row.nama}
                                   </td>
                                   <td className="px-4 py-4 text-right font-bold tabular-nums text-zinc-900">
@@ -1120,7 +1165,7 @@ function DashboardContent({
                                       {formatNumberId(row.total_rusak)}
                                     </td>
                                   )}
-                                  <td className="px-6 py-4">
+                                  <td className="px-4 py-4 xl:px-6">
                                     {expiryInfo &&
                                     row.status !== 'Aman' ? (
                                       <div className="flex flex-wrap items-center gap-1.5">
@@ -1222,42 +1267,51 @@ function DashboardContent({
                   ) : (
                     <>
                       {/* Mobile */}
-                      <ul className="divide-y divide-zinc-100 md:hidden">
-                        {data.produkBatch.slice(0, tabVisible).map((b) => (
-                          <li key={b.kode_batch} className="space-y-2 p-5">
-                            <div className="flex items-start justify-between gap-2">
-                              <div>
+                      <div className="space-y-3 p-4 lg:hidden">
+                        {groupedProdukBatches
+                          .slice(0, tabVisible)
+                          .map(({ kode_batch, rows }) => (
+                            <article
+                              key={kode_batch}
+                              className="overflow-hidden rounded-2xl border border-zinc-200/80 bg-white"
+                            >
+                              <div className="border-b border-zinc-200/80 bg-[#F7FAF8]/70 px-4 py-2.5">
                                 <Link
-                                  href={`/batches/${encodeURIComponent(b.kode_batch)}`}
+                                  href={`/batches/${encodeURIComponent(kode_batch)}?from=beranda`}
                                   className="font-mono text-base font-bold text-[#155E3E] hover:underline"
                                 >
-                                  {b.kode_batch}
+                                  {kode_batch}
                                 </Link>
-                                <p className="text-sm text-zinc-600">
-                                  {b.nama_produk}
-                                </p>
                               </div>
-                              <StatusBadge status={b.status} />
-                            </div>
-                            <div className="flex items-center justify-between text-sm text-zinc-500">
-                              <span className="tabular-nums">
-                                Sisa{' '}
-                                <strong className="text-zinc-900">
-                                  {b.sisa} pcs
-                                </strong>{' '}
-                                (Kedaluwarsa {formatDateId(b.tanggal_expired)})
-                              </span>
-                            </div>
-                          </li>
-                        ))}
-                      </ul>
+                              <div className="divide-y divide-zinc-100">
+                                {rows.map((b) => (
+                                  <div key={b.rowKey} className="space-y-1.5 p-4">
+                                    <div className="flex items-start justify-between gap-2">
+                                      <p className="text-sm font-semibold text-zinc-900">
+                                        {b.nama_produk}
+                                      </p>
+                                      <StatusBadge status={b.status} />
+                                    </div>
+                                    <p className="text-sm text-zinc-500 tabular-nums">
+                                      Sisa{' '}
+                                      <strong className="text-zinc-900">
+                                        {b.sisa} pcs
+                                      </strong>{' '}
+                                      (Kedaluwarsa {formatDateId(b.tanggal_expired)})
+                                    </p>
+                                  </div>
+                                ))}
+                              </div>
+                            </article>
+                          ))}
+                      </div>
 
                       {/* Desktop */}
-                      <div className="hidden overflow-x-auto md:block">
+                      <div className="hidden overflow-x-auto lg:block">
                         <table className="w-full text-left text-base">
                           <thead className="border-b border-zinc-200/80 bg-[#F7FAF8] text-xs uppercase tracking-wider text-zinc-500">
                             <tr>
-                              <th className="px-6 py-4 font-semibold">
+                              <th className="px-4 py-4 font-semibold xl:px-6">
                                 Kode Batch
                               </th>
                               <th className="px-4 py-4 font-semibold">
@@ -1275,54 +1329,74 @@ function DashboardContent({
                               <th className="px-4 py-4 font-semibold">
                                 Kedaluwarsa
                               </th>
-                              <th className="px-6 py-4 font-semibold">
+                              <th className="px-4 py-4 font-semibold xl:px-6">
                                 Status
                               </th>
                             </tr>
                           </thead>
-                          <tbody className="divide-y divide-zinc-100">
-                            {data.produkBatch.slice(0, tabVisible).map((b) => (
-                              <tr
-                                key={b.kode_batch}
-                                className="transition hover:bg-emerald-50/35"
-                              >
-                                <td className="px-6 py-4 font-mono font-semibold">
-                                  <Link
-                                    href={`/batches/${encodeURIComponent(b.kode_batch)}`}
-                                    className="text-[#155E3E] hover:underline"
-                                  >
-                                    {b.kode_batch}
-                                  </Link>
-                                </td>
-                                <td className="px-4 py-4 text-zinc-700">
-                                  {b.nama_produk}
-                                </td>
-                                <td className="px-4 py-4 text-right tabular-nums text-zinc-500">
-                                  {b.jumlah_diproduksi}
-                                </td>
-                                <td className="px-4 py-4 text-right tabular-nums text-zinc-500">
-                                  {b.jumlah_keluar}
-                                </td>
-                                <td className="px-4 py-4 text-right font-bold tabular-nums text-zinc-900">
-                                  {b.sisa}
-                                </td>
-                                <td className="px-4 py-4 text-sm tabular-nums text-zinc-600">
-                                  {formatDateId(b.tanggal_expired)}
-                                </td>
-                                <td className="px-6 py-4">
-                                  <StatusBadge status={b.status} />
-                                </td>
-                              </tr>
-                            ))}
+                          <tbody>
+                            {groupedProdukBatches
+                              .slice(0, tabVisible)
+                              .map(({ kode_batch, rows }, groupIdx) => (
+                                <Fragment key={kode_batch}>
+                                  {rows.map((b, idx) => {
+                                    const isFirstRow = idx === 0;
+                                    const borderTopClass =
+                                      groupIdx === 0 && isFirstRow
+                                        ? ''
+                                        : isFirstRow
+                                          ? 'border-t border-zinc-200/80'
+                                          : 'border-t border-zinc-100';
+                                    return (
+                                      <tr
+                                        key={b.rowKey}
+                                        className={`transition hover:bg-emerald-50/35 ${borderTopClass}`}
+                                      >
+                                        {isFirstRow && (
+                                          <td
+                                            rowSpan={rows.length}
+                                            className="border-r border-zinc-100 bg-white px-4 py-4 align-middle font-mono font-semibold xl:px-6"
+                                          >
+                                            <Link
+                                              href={`/batches/${encodeURIComponent(kode_batch)}?from=beranda`}
+                                              className="text-[#155E3E] hover:underline"
+                                            >
+                                              {kode_batch}
+                                            </Link>
+                                          </td>
+                                        )}
+                                        <td className="px-4 py-4 text-zinc-700">
+                                          {b.nama_produk}
+                                        </td>
+                                        <td className="px-4 py-4 text-right tabular-nums text-zinc-500">
+                                          {b.jumlah_diproduksi}
+                                        </td>
+                                        <td className="px-4 py-4 text-right tabular-nums text-zinc-500">
+                                          {b.jumlah_keluar}
+                                        </td>
+                                        <td className="px-4 py-4 text-right font-bold tabular-nums text-zinc-900">
+                                          {b.sisa}
+                                        </td>
+                                        <td className="px-4 py-4 text-sm tabular-nums text-zinc-600">
+                                          {formatDateId(b.tanggal_expired)}
+                                        </td>
+                                        <td className="px-4 py-4 xl:px-6">
+                                          <StatusBadge status={b.status} />
+                                        </td>
+                                      </tr>
+                                    );
+                                  })}
+                                </Fragment>
+                              ))}
                           </tbody>
                         </table>
                       </div>
                       <ShowMoreControl
                         shownCount={Math.min(
                           tabVisible,
-                          data.produkBatch.length,
+                          groupedProdukBatches.length,
                         )}
-                        totalCount={data.produkBatch.length}
+                        totalCount={groupedProdukBatches.length}
                         pageSize={DASHBOARD_PAGE_SIZE}
                         itemLabel="batch"
                         onShowMore={() =>
@@ -1386,7 +1460,7 @@ function DashboardContent({
                   ) : (
                     <>
                       {/* Mobile */}
-                      <ul className="divide-y divide-zinc-100 md:hidden">
+                      <ul className="divide-y divide-zinc-100 lg:hidden">
                         {filteredPerlengkapan.slice(0, tabVisible).map((item) => (
                           <li
                             key={item.kode_perlengkapan}
@@ -1412,11 +1486,11 @@ function DashboardContent({
                       </ul>
 
                       {/* Desktop */}
-                      <div className="hidden overflow-x-auto md:block">
+                      <div className="hidden overflow-x-auto lg:block">
                         <table className="w-full text-left text-base">
                           <thead className="border-b border-zinc-200/80 bg-[#F7FAF8] text-xs uppercase tracking-wider text-zinc-500">
                             <tr>
-                              <th className="px-6 py-4 font-semibold">
+                              <th className="px-4 py-4 font-semibold xl:px-6">
                                 Perlengkapan
                               </th>
                               <th className="px-4 py-4 font-semibold">
@@ -1431,7 +1505,7 @@ function DashboardContent({
                               <th className="px-4 py-4 font-semibold">
                                 Satuan
                               </th>
-                              <th className="px-6 py-4 font-semibold">
+                              <th className="px-4 py-4 font-semibold xl:px-6">
                                 Status
                               </th>
                             </tr>
@@ -1442,7 +1516,7 @@ function DashboardContent({
                                 key={item.kode_perlengkapan}
                                 className="transition hover:bg-emerald-50/35"
                               >
-                                <td className="px-6 py-4 font-medium text-zinc-900">
+                                <td className="px-4 py-4 font-medium text-zinc-900 xl:px-6">
                                   {item.nama_perlengkapan}
                                 </td>
                                 <td className="px-4 py-4 text-sm text-zinc-600">
@@ -1462,7 +1536,7 @@ function DashboardContent({
                                 <td className="px-4 py-4 text-sm text-zinc-500">
                                   {item.satuan}
                                 </td>
-                                <td className="px-6 py-4">
+                                <td className="px-4 py-4 xl:px-6">
                                   <StatusBadge status={item.status} />
                                 </td>
                               </tr>

@@ -272,7 +272,9 @@ export function formatSignedNumberId(value: number, unit?: string): string {
 
 export function formatDateId(isoDate?: string | null): string {
   if (!isoDate || isoDate === '-') return '—';
-  const d = new Date(`${isoDate}T00:00:00`);
+  const trimmed = isoDate.trim();
+  const datePart = trimmed.includes('T') ? trimmed.slice(0, 10) : trimmed;
+  const d = new Date(`${datePart}T00:00:00`);
   if (Number.isNaN(d.getTime())) return isoDate;
   return new Intl.DateTimeFormat('id-ID', {
     day: '2-digit',

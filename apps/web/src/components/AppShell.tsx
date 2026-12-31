@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
+import { useQuery } from '@tanstack/react-query';
 import { PERAN_LABELS, type PeranType } from '@cookies/shared';
 import {
   ArrowUpRight,
@@ -186,12 +187,27 @@ function AppShellContent({
   const [searchQuery, setSearchQuery] = useState('');
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
-  const [notifications, setNotifications] = useState<InAppNotification[]>([]);
   const [readNotifIds, setReadNotifIds] = useState<string[]>([]);
-  const [notifLoading, setNotifLoading] = useState(false);
-  const [notifError, setNotifError] = useState<string | null>(null);
   const popoverRef = useRef<HTMLDivElement>(null);
   const mobileSearchInputRef = useRef<HTMLInputElement>(null);
+
+  const {
+    data: notifData,
+    isLoading: notifLoading,
+    error: notifQueryError,
+    refetch: refetchNotifications,
+  } = useQuery({
+    queryKey: ['dashboard', 'notifications'],
+    queryFn: fetchNotifications,
+    enabled: Boolean(user),
+    staleTime: 60_000,
+  });
+  const notifications = useMemo(() => notifData?.items ?? [], [notifData]);
+  const notifError = notifQueryError
+    ? notifQueryError instanceof Error
+      ? notifQueryError.message
+      : 'Gagal memuat notifikasi.'
+    : null;
 
   const readNotifStorageKey = user
     ? `${READ_NOTIF_STORAGE_KEY}_${user.id}`
@@ -283,25 +299,6 @@ function AppShellContent({
     [visibleNavItems],
   );
 
-  const loadNotifications = async () => {
-    setNotifLoading(true);
-    setNotifError(null);
-    try {
-      const res = await fetchNotifications();
-      setNotifications(res.items);
-    } catch (err) {
-      setNotifError(
-        err instanceof Error ? err.message : 'Gagal memuat notifikasi.',
-      );
-    } finally {
-      setNotifLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    void loadNotifications();
-  }, [pathname]);
-
   useEffect(() => {
     setSidebarOpen(false);
     setMobileSearchOpen(false);
@@ -348,7 +345,7 @@ function AppShellContent({
     }
     const upper = q.toUpperCase();
     const lower = q.toLowerCase();
-    if (upper.startsWith('CKJ-')) {
+    if (upper.startsWith('CKJ-') || /^[A-Z0-9]{2,}-\d{6}-\d{2,}$/.test(upper)) {
       router.push(`/batches/${encodeURIComponent(upper)}`);
       return;
     }
@@ -557,11 +554,7 @@ function AppShellContent({
 
               <form
                 onSubmit={handleSearchSubmit}
-                className={`relative hidden min-w-0 flex-1 max-w-sm sm:block ${
-                  ['/bahan-baku', '/kemasan-label'].includes(pathname)
-                    ? 'lg:hidden'
-                    : ''
-                }`}
+                className="relative hidden min-w-0 flex-1 max-w-sm sm:block"
               >
                 <Search
                   className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400"
@@ -615,7 +608,7 @@ function AppShellContent({
                     const next = !notifOpen;
                     if (next) setMobileSearchOpen(false);
                     setNotifOpen(next);
-                    if (next) void loadNotifications();
+                    if (next) void refetchNotifications();
                   }}
                   aria-expanded={notifOpen}
                   aria-label={
@@ -673,7 +666,7 @@ function AppShellContent({
                         <p>{notifError}</p>
                         <button
                           type="button"
-                          onClick={() => void loadNotifications()}
+                          onClick={() => void refetchNotifications()}
                           className="mt-2 min-h-[44px] font-semibold text-emerald-800 underline"
                         >
                           Coba lagi

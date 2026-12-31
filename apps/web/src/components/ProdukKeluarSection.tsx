@@ -19,7 +19,7 @@ import { getTodayJakartaIso } from '@/lib/utils';
 const PAGE_SIZE = 10;
 
 const field =
-  'min-h-[48px] w-full rounded-xl border border-zinc-300 bg-white px-4 text-base text-zinc-900 focus:border-emerald-600 focus:outline-none';
+  'h-[48px] w-full rounded-xl border border-zinc-300 bg-white px-4 py-0 text-base leading-normal text-zinc-900 focus:border-emerald-600 focus:outline-none';
 
 export function ProdukKeluarSection() {
   const { data: user } = useSessionQuery();
@@ -31,6 +31,7 @@ export function ProdukKeluarSection() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [kode, setKode] = useState('');
+  const [idHasilKemasan, setIdHasilKemasan] = useState('');
   const [jumlah, setJumlah] = useState('');
   const [tujuan, setTujuan] = useState<string>('penjualan');
   const [tanggal, setTanggal] = useState(getTodayJakartaIso);
@@ -78,10 +79,32 @@ export function ProdukKeluarSection() {
   }, [load]);
 
   const terpilih = batches.find((b) => b.kode_batch === kode && b.sisa > 0);
+  const varianList = terpilih?.hasil_kemasan ?? [];
+  const hasMultiVarian = varianList.length > 0;
+  const selectedVarian = hasMultiVarian
+    ? varianList.find((v) => String(v.id) === idHasilKemasan && v.sisa > 0)
+    : undefined;
+  const maxJumlah = selectedVarian
+    ? selectedVarian.sisa
+    : terpilih && terpilih.sisa > 0
+      ? terpilih.sisa
+      : undefined;
   const isBatchExpired = Boolean(
     terpilih &&
       (terpilih.status === 'Expired' || tanggal > terpilih.tanggal_expired),
   );
+
+  useEffect(() => {
+    if (!terpilih || !terpilih.hasil_kemasan?.length) {
+      setIdHasilKemasan('');
+      return;
+    }
+    const available = terpilih.hasil_kemasan.filter((v) => v.sisa > 0);
+    setIdHasilKemasan((cur) => {
+      if (cur && available.some((v) => String(v.id) === cur)) return cur;
+      return available[0] ? String(available[0].id) : '';
+    });
+  }, [terpilih]);
 
   useEffect(() => {
     if (isBatchExpired && tujuan !== 'rusak') {
@@ -90,11 +113,20 @@ export function ProdukKeluarSection() {
   }, [isBatchExpired, tujuan]);
 
   const namaVarian = new Map(batches.map((b) => [b.kode_batch, b.nama_produk]));
-  const tersaring = riwayat.filter(
-    (r) =>
+  const semuaNamaVarian = [
+    ...new Set([
+      ...namaVarian.values(),
+      ...batches.flatMap((b) => (b.hasil_kemasan ?? []).map((h) => h.nama_produk)),
+      ...riwayat.map((r) => r.nama_varian).filter((v): v is string => Boolean(v)),
+    ]),
+  ];
+  const tersaring = riwayat.filter((r) => {
+    const varianLabel = r.nama_varian ?? namaVarian.get(r.kode_batch);
+    return (
       (!filterBatch || r.kode_batch === filterBatch) &&
-      (!filterVarian || namaVarian.get(r.kode_batch) === filterVarian),
-  );
+      (!filterVarian || varianLabel === filterVarian)
+    );
+  });
   const totalPerTujuan = TUJUAN_KELUAR.map((t) => ({
     tujuan: t,
     jumlah: tersaring.filter((r) => r.tujuan === t).reduce((a, r) => a + r.jumlah, 0),
@@ -114,7 +146,10 @@ export function ProdukKeluarSection() {
         : 'Simpan produk keluar?',
       rincian: [
         ['Batch', kode],
-        ['Jumlah', `${Number(jumlah)} pcs`],
+        ...(selectedVarian
+          ? [['Varian kemasan', selectedVarian.nama_produk] as [string, string]]
+          : []),
+        ['Jumlah', `${Number(jumlah)} ${selectedVarian ? 'kemasan' : 'pcs'}`],
         ['Tujuan', isBatchExpired ? 'rusak (pemusnahan)' : tujuan],
         ['Tanggal', formatDateId(tanggal)],
         ...(keteranganFinal.trim() ? [['Keterangan', keteranganFinal.trim()] as [string, string]] : []),
@@ -129,6 +164,7 @@ export function ProdukKeluarSection() {
         jumlah: Number(jumlah),
         tujuan: isBatchExpired ? 'rusak' : tujuan,
         keterangan: keteranganFinal,
+        id_hasil_kemasan: selectedVarian ? selectedVarian.id : undefined,
       });
       setOk('Produk keluar tersimpan.');
       setJumlah('');
@@ -177,12 +213,39 @@ export function ProdukKeluarSection() {
               .filter((b) => b.sisa > 0)
               .map((b) => (
                 <option key={b.kode_batch} value={b.kode_batch}>
-                  {b.kode_batch} · sisa {b.sisa} pcs · tanggal kedaluwarsa {formatDateId(b.tanggal_expired)}
+                  {b.kode_batch} ·{' '}
+                  {b.hasil_kemasan && b.hasil_kemasan.length > 1
+                    ? `${b.hasil_kemasan.length} varian · `
+                    : ''}
+                  sisa {b.sisa} {b.hasil_kemasan?.length ? 'kemasan' : 'pcs'} · tanggal kedaluwarsa {formatDateId(b.tanggal_expired)}
                   {b.status === 'Expired' ? ' · KEDALUWARSA' : ''}
                 </option>
               ))}
           </select>
         </label>
+
+        {hasMultiVarian && (
+          <label className="block space-y-1.5 text-base font-semibold text-zinc-800">
+            <span>Varian kemasan</span>
+            <select
+              className={field}
+              value={idHasilKemasan}
+              onChange={(e) => setIdHasilKemasan(e.target.value)}
+              required
+            >
+              <option value="" disabled>
+                Pilih varian kemasan
+              </option>
+              {varianList
+                .filter((v) => v.sisa > 0)
+                .map((v) => (
+                  <option key={v.id} value={String(v.id)}>
+                    {v.nama_produk} · sisa {v.sisa} kemasan
+                  </option>
+                ))}
+            </select>
+          </label>
+        )}
 
         {isBatchExpired && (
           <div
@@ -199,12 +262,12 @@ export function ProdukKeluarSection() {
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <label className="block space-y-1.5 text-base font-semibold text-zinc-800">
-            <span>Jumlah (pcs)</span>
+            <span>Jumlah ({selectedVarian ? 'kemasan' : 'pcs'})</span>
             <input
               className={field}
               type="number"
               min={1}
-              max={terpilih && terpilih.sisa > 0 ? terpilih.sisa : undefined}
+              max={maxJumlah}
               value={jumlah}
               onChange={(e) => setJumlah(e.target.value)}
               placeholder="Contoh: 10"
@@ -330,7 +393,7 @@ export function ProdukKeluarSection() {
               }}
             >
               <option value="">Semua varian produk</option>
-              {[...new Set(namaVarian.values())].map((n) => (
+              {semuaNamaVarian.map((n) => (
                 <option key={n} value={n}>{n}</option>
               ))}
             </select>
@@ -345,7 +408,12 @@ export function ProdukKeluarSection() {
             >
               <option value="">Semua batch</option>
               {batches
-                .filter((b) => !filterVarian || b.nama_produk === filterVarian)
+                .filter(
+                  (b) =>
+                    !filterVarian ||
+                    b.nama_produk === filterVarian ||
+                    (b.hasil_kemasan ?? []).some((h) => h.nama_produk === filterVarian),
+                )
                 .map((b) => (
                   <option key={b.kode_batch} value={b.kode_batch}>{b.kode_batch}</option>
                 ))}
@@ -358,14 +426,14 @@ export function ProdukKeluarSection() {
 
         <div className="overflow-x-auto">
           <table className="w-full min-w-[720px] text-left text-base">
-            <thead className="border-b border-zinc-200/80 bg-[#F7FAF8] text-sm uppercase tracking-wider text-zinc-600">
+            <thead className="border-b border-zinc-200/80 bg-[#F7FAF8] text-xs font-semibold uppercase tracking-wider text-zinc-600">
               <tr>
-                <th className="px-6 py-4 font-semibold">Tanggal</th>
-                <th className="px-4 py-4 font-semibold">Batch</th>
-                <th className="px-4 py-4 font-semibold">Varian</th>
-                <th className="px-4 py-4 text-right font-semibold">Jumlah</th>
-                <th className="px-4 py-4 font-semibold">Tujuan</th>
-                <th className="px-6 py-4 font-semibold">Keterangan</th>
+                <th className="px-6 py-4 text-center">Tanggal</th>
+                <th className="px-4 py-4 text-center">Batch</th>
+                <th className="px-4 py-4 text-center">Varian</th>
+                <th className="px-4 py-4 text-center">Jumlah</th>
+                <th className="px-4 py-4 text-center">Tujuan</th>
+                <th className="px-6 py-4 text-center">Keterangan</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-zinc-100">
@@ -378,7 +446,7 @@ export function ProdukKeluarSection() {
                     {bolehJejak ? (
                       <Link
                         className="inline-flex min-h-[44px] items-center text-[#155E3E] hover:underline"
-                        href={`/batch/${encodeURIComponent(r.kode_batch)}`}
+                        href={`/batch/${encodeURIComponent(r.kode_batch)}?from=produk-keluar`}
                       >
                         {r.kode_batch}
                       </Link>
@@ -387,7 +455,7 @@ export function ProdukKeluarSection() {
                     )}
                   </td>
                   <td className="px-4 py-4 text-zinc-700">
-                    {namaVarian.get(r.kode_batch) ?? '—'}
+                    {r.nama_varian ?? namaVarian.get(r.kode_batch) ?? '—'}
                   </td>
                   <td className="px-4 py-4 text-right font-bold tabular-nums text-zinc-900">
                     {r.jumlah}

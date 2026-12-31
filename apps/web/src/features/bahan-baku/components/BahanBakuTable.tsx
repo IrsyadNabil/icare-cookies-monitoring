@@ -229,7 +229,7 @@ export function BahanBakuTable({
       {/* Tabel Bahan Baku */}
       <div className="overflow-hidden rounded-3xl border border-zinc-200/80 bg-white">
         {/* Mobile card list to avoid horizontal clipping on narrow screens */}
-        <div className="divide-y divide-[#E1E8E4] md:hidden">
+        <div className="divide-y divide-[#E1E8E4] lg:hidden">
           {rowsTampil.length === 0 ? (
             <p className="px-6 py-10 text-center text-base text-[#556B65]">
               Tidak ada bahan baku yang cocok.
@@ -341,7 +341,7 @@ export function BahanBakuTable({
           )}
         </div>
 
-        <div className="hidden overflow-auto md:block">
+        <div className="hidden overflow-auto lg:block">
           <table className="w-full min-w-[850px] border-collapse">
             <thead className="sticky top-0 z-10">
               <tr className="border-b border-[#E1E8E4] bg-[#F5F7F5] text-sm font-bold uppercase tracking-wider text-[#556B65]">

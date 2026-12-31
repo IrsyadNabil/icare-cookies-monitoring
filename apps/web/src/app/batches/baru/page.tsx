@@ -280,16 +280,37 @@ export default function NewBatchPage() {
 
     for (const [i, v] of varian.entries()) {
       const h = hasil[i];
-      const nama = `Varian ${i + 1}`;
+      const nama = varian.length > 1 ? `Resep ${i + 1}` : 'Resep';
       const total = Number(v.total);
       const reject = Number(v.reject || 0);
+      const filledRows = h.kemasan.filter((r) => r.kode && r.jumlahNum > 0);
+      const anyHalfFilled = h.kemasan.some(
+        (r) =>
+          (r.kode && (!Number.isInteger(r.jumlahNum) || r.jumlahNum <= 0 || r.pcs === null)) ||
+          (!r.kode && r.jumlahNum > 0),
+      );
+      const seenKeys = new Set<string>();
+      let duplicateKemasan = false;
+      for (const r of filledRows) {
+        const key = `${r.kodeProduk}:${r.suffix ?? r.kode}`;
+        if (seenKeys.has(key)) duplicateKemasan = true;
+        seenKeys.add(key);
+      }
+
       let pesan = '';
-      if (!v.kodeProduk) pesan = 'pilih varian produk.';
+      if (!v.kodeProduk) pesan = 'pilih resep / varian acuan.';
       else if (!(Number(v.resep) > 0)) pesan = 'jumlah resep harus lebih dari 0.';
-      else if (!Number.isInteger(total) || !Number.isInteger(reject) || reject < 0) pesan = 'cookies dan reject harus angka bulat.';
+      else if (!Number.isInteger(total) || !Number.isInteger(reject) || reject < 0)
+        pesan = 'cookies dan reject harus angka bulat.';
       else if (h.bagus <= 0) pesan = 'reject harus lebih kecil dari estimasi cookies.';
-      else if (h.kemasan.some((r) => r.kode && (r.pcs === null || !Number.isInteger(r.jumlahNum) || r.jumlahNum <= 0)))
-        pesan = 'isi jumlah kemasan, dan pastikan berat kemasan sudah diisi.';
+      else if (filledRows.length === 0)
+        pesan = 'isi minimal satu ukuran kemasan dan jumlahnya.';
+      else if (anyHalfFilled)
+        pesan = 'lengkapi ukuran & jumlah kemasan (bilangan bulat > 0), dan pastikan berat kemasan sudah diisi.';
+      else if (filledRows.some((r) => !r.kodeProduk))
+        pesan = 'pilih varian produk jadi pada setiap baris kemasan.';
+      else if (duplicateKemasan)
+        pesan = 'ukuran kemasan & varian produk yang sama tidak boleh ganda — gabungkan jumlahnya ke satu baris.';
       else if (h.sisa < 0) pesan = `cookies kurang ${-h.sisa} pcs untuk kemasan yang dipilih.`;
       if (pesan) {
         setError(`${nama}: ${pesan}`);
@@ -297,19 +318,24 @@ export default function NewBatchPage() {
       }
     }
 
-    // Stok kemasan & label dicek dari total semua varian
-    const perVarian = hasil.map((h) => {
-      const butuh = new Map<string, number>();
-      for (const r of h.kemasan.filter((x) => x.kode)) {
-        for (const kunci of [`kemasan:${r.kode}`, ...(r.label ? [`label:${r.label}`] : [])]) {
-          butuh.set(kunci, (butuh.get(kunci) ?? 0) + r.jumlahNum);
+    // Stok kemasan & label dicek dari total semua baris
+    const butuhKemasanTotal = new Map<string, number>();
+    for (const h of hasil) {
+      for (const r of h.kemasan.filter((x) => x.kode && x.jumlahNum > 0)) {
+        butuhKemasanTotal.set(
+          `kemasan:${r.kode}`,
+          (butuhKemasanTotal.get(`kemasan:${r.kode}`) ?? 0) + r.jumlahNum,
+        );
+        if (r.label) {
+          butuhKemasanTotal.set(
+            `label:${r.label}`,
+            (butuhKemasanTotal.get(`label:${r.label}`) ?? 0) + r.jumlahNum,
+          );
         }
       }
-      return butuh;
-    });
+    }
     for (const item of stok) {
-      const kunci = `${item.jenis}:${item.kode}`;
-      const total = perVarian.reduce((t, m) => t + (m.get(kunci) ?? 0), 0);
+      const total = butuhKemasanTotal.get(`${item.jenis}:${item.kode}`) ?? 0;
       if (total > item.sisa) {
         setError(`Stok ${item.nama} tidak cukup: butuh ${total}, sisa ${item.sisa}.`);
         return;
@@ -361,19 +387,58 @@ export default function NewBatchPage() {
     }
 
     const payloads: CreateBatchPayload[] = [];
+    const konfirmasiRincian: [string, string][] = [];
+
     for (const [i, v] of varian.entries()) {
+      const h = hasil[i];
+      const filledRows = h.kemasan.filter((r) => r.kode && r.jumlahNum > 0);
+      const totalKemasan = filledRows.reduce((sum, r) => sum + r.jumlahNum, 0);
+
+      const kemasanAgg = new Map<string, number>();
+      const labelAgg = new Map<string, number>();
+      for (const r of filledRows) {
+        kemasanAgg.set(r.kode, (kemasanAgg.get(r.kode) ?? 0) + r.jumlahNum);
+        if (r.label) {
+          labelAgg.set(r.label, (labelAgg.get(r.label) ?? 0) + r.jumlahNum);
+        }
+      }
+
+      const ringkasanResep = `[${v.resep} resep · ${v.total} pcs · reject ${v.reject || 0} pcs]`;
+      const catatanGabung = [ringkasanResep, catatan.trim()]
+        .filter(Boolean)
+        .join(' ')
+        .slice(0, 500);
+
       const material = [
-        ...hasil[i].bahan.map((m) => ({ jenis: m.jenis as JenisMaterial, kode_material: m.kode, jumlah_terpakai: m.jumlah, jumlah_rusak: 0 })),
-        ...[...perVarian[i]].map(([kunci, jumlah]) => {
-          const [jenis, kode] = kunci.split(':');
-          return { jenis: jenis as JenisMaterial, kode_material: kode, jumlah_terpakai: jumlah, jumlah_rusak: 0 };
-        }),
-        // Perlengkapan & material tambahan dicatat sekali, di batch pertama
+        ...h.bahan.map((m) => ({
+          jenis: m.jenis as JenisMaterial,
+          kode_material: m.kode,
+          jumlah_terpakai: m.jumlah,
+          jumlah_rusak: 0,
+        })),
+        ...[...kemasanAgg].map(([kode, jumlah]) => ({
+          jenis: 'kemasan' as JenisMaterial,
+          kode_material: kode,
+          jumlah_terpakai: jumlah,
+          jumlah_rusak: 0,
+        })),
+        ...[...labelAgg].map(([kode, jumlah]) => ({
+          jenis: 'label' as JenisMaterial,
+          kode_material: kode,
+          jumlah_terpakai: jumlah,
+          jumlah_rusak: 0,
+        })),
+        // Perlengkapan & material tambahan dicatat sekali pada batch pertama
         ...(i === 0
           ? [
               ...otomatis.baris
                 .filter((m) => m.jenis === 'perlengkapan')
-                .map((m) => ({ jenis: m.jenis as JenisMaterial, kode_material: m.kode, jumlah_terpakai: m.jumlah, jumlah_rusak: 0 })),
+                .map((m) => ({
+                  jenis: m.jenis as JenisMaterial,
+                  kode_material: m.kode,
+                  jumlah_terpakai: m.jumlah,
+                  jumlah_rusak: 0,
+                })),
               ...materials
                 .filter((m) => m.kode_material.trim() !== '')
                 .map((m) => ({
@@ -386,22 +451,40 @@ export default function NewBatchPage() {
           : []),
       ].map((m) => ({
         ...m,
-        id_bahan_masuk: m.jenis === 'bahan' && lot[m.kode_material] ? Number(lot[m.kode_material]) : null,
+        id_bahan_masuk:
+          m.jenis === 'bahan' && lot[m.kode_material]
+            ? Number(lot[m.kode_material])
+            : null,
       }));
+
       const cek = createBatchSchema.shape.material.safeParse(material);
       if (!cek.success) {
-        setError(`Varian ${i + 1}: ${cek.error.issues[0].message}`);
+        setError(`Resep ${i + 1}: ${cek.error.issues[0].message}`);
         return;
       }
+
       payloads.push({
         tanggal_produksi: tanggalProduksi,
-        kode_produk: v.kodeProduk,
-        jumlah_diproduksi: hasil[i].bagus,
-        jumlah_reject: Number(v.reject || 0),
+        kode_produk: filledRows[0].kodeProduk || v.kodeProduk,
+        jumlah_diproduksi: totalKemasan,
+        jumlah_reject: 0,
         pelaksana: pelaksana.trim(),
-        catatan: catatan.trim() || null,
+        catatan: catatanGabung || null,
+        satuan_hasil: 'kemasan',
+        hasil_kemasan: filledRows.map((r) => ({
+          kode_produk: r.kodeProduk,
+          kode_kemasan: r.kode,
+          jumlah_kemasan: r.jumlahNum,
+        })),
         material,
       });
+
+      for (const r of filledRows) {
+        konfirmasiRincian.push([
+          r.matchedProduk?.nama_produk ?? r.kodeProduk,
+          `${r.jumlahNum} kemasan (${r.totalPcs} pcs)`,
+        ]);
+      }
     }
 
     const bahanDipakaiAdaExpired = bahanDipakai.some((kode) => {
@@ -423,9 +506,7 @@ export default function NewBatchPage() {
       judul: 'Simpan batch baru?',
       rincian: [
         ['Tanggal produksi', formatTanggalID(`${tanggalProduksi}T00:00:00Z`)],
-        ...hasil.map(
-          (h, i) => [`Varian ${i + 1}`, `${h.produk?.nama_produk}: ${h.bagus} pcs, sisa ${h.sisa} pcs`] as [string, string],
-        ),
+        ...konfirmasiRincian,
         ['Pelaksana', pelaksana.trim()],
       ],
       catatan: catatanKonfirmasi || undefined,
@@ -594,19 +675,21 @@ export default function NewBatchPage() {
 
           <section className="space-y-5 p-5 sm:p-8">
             <div>
-              <h2 className="text-lg font-semibold text-zinc-900">2. Hasil Produksi</h2>
-              <p className="text-sm text-zinc-500">1 resep sekitar 70 pcs (1 pcs = 10 g). Tiap varian jadi 1 kode batch.</p>
+              <h2 className="text-lg font-semibold text-zinc-900">2. Hasil Produksi &amp; Pengemasan</h2>
+              <p className="text-sm text-zinc-500">1 resep sekitar 70 pcs (1 pcs = 10 g). Satu batch bebas dibagi ke beberapa ukuran kemasan (mis. 250 g dan 500 g) di dalam kode batch yang sama.</p>
             </div>
             {varian.map((v, i) => (
               <VarianCard
                 key={v.id}
                 nomor={i + 1}
+                banyakKartu={varian.length}
                 varian={v}
                 hasil={hasil[i]}
                 produkOptions={produkOptions}
                 terpakai={varian.filter((x) => x.id !== v.id).map((x) => x.kodeProduk)}
                 stok={stok}
                 tanggal={tanggalProduksi}
+                estimasiKodeBatch={estimasiKodeBatch}
                 onChange={(ubahan) => setVarian((prev) => prev.map((x) => (x.id === v.id ? { ...x, ...ubahan } : x)))}
                 onHapus={varian.length > 1 ? () => setVarian((prev) => prev.filter((x) => x.id !== v.id)) : undefined}
               />
@@ -623,9 +706,9 @@ export default function NewBatchPage() {
                     ),
                   ])
                 }
-                className="min-h-[44px] w-full rounded-full border border-emerald-600 px-6 font-semibold text-[#155E3E]"
+                className="min-h-[44px] w-full cursor-pointer rounded-full border border-emerald-600 px-6 font-semibold text-[#155E3E] transition hover:bg-emerald-50"
               >
-                + Tambah varian
+                + Tambah resep acuan lain
               </button>
             )}
           </section>

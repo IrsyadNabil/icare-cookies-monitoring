@@ -30,6 +30,18 @@ export interface PemakaianMaterialBatch {
   jumlah_rusak: string | number;
 }
 
+export interface HasilKemasanBatch {
+  id: number;
+  kode_batch: string;
+  kode_produk: string;
+  kode_kemasan: string | null;
+  jumlah_kemasan: number;
+  jumlah_keluar: number;
+  sisa_kemasan: number;
+  nama_produk: string;
+  produk?: { nama_produk: string };
+}
+
 export interface ProdukKeluar {
   id: number;
   tanggal: string;
@@ -38,6 +50,12 @@ export interface ProdukKeluar {
   tujuan: string;
   keterangan: string | null;
   dicatat_oleh: number;
+  id_hasil_kemasan?: number | null;
+  hasilKemasan?: {
+    id: number;
+    kode_produk: string;
+    produk?: { nama_produk: string };
+  } | null;
 }
 
 export interface BatchProduksi {
@@ -56,6 +74,7 @@ export interface BatchProduksi {
   sisa_hari: number;
   material?: PemakaianMaterialBatch[];
   keluar?: ProdukKeluar[];
+  hasil_kemasan?: HasilKemasanBatch[];
 }
 
 export interface CreateBatchMaterialPayload {
@@ -73,6 +92,13 @@ export interface CreateBatchPayload {
   jumlah_reject: number;
   pelaksana: string;
   catatan?: string | null;
+  satuan_hasil?: 'pcs' | 'kemasan';
+  suffix_kemasan?: string;
+  hasil_kemasan?: Array<{
+    kode_produk: string;
+    kode_kemasan?: string | null;
+    jumlah_kemasan: number;
+  }>;
   material?: CreateBatchMaterialPayload[];
 }
 
@@ -184,10 +210,14 @@ export function createBatch(
 
 export function createBatches(
   batches: CreateBatchPayload[],
+  options?: { satuBatchInduk?: boolean },
 ): Promise<BatchProduksi[]> {
   return apiFetch<BatchProduksi[]>('/batches/banyak', {
     method: 'POST',
-    body: JSON.stringify({ batches }),
+    body: JSON.stringify({
+      batches,
+      satu_batch_induk: options?.satuBatchInduk ?? false,
+    }),
   });
 }
 

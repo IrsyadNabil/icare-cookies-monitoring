@@ -44,6 +44,14 @@ export interface BatchSummaryRow {
   sisa_hari: number;
   status: BatchStatus;
   pelaksana: string;
+  hasil_kemasan?: Array<{
+    id: number;
+    kode_produk: string;
+    nama_produk: string;
+    jumlah_kemasan: number;
+    jumlah_keluar: number;
+    sisa: number;
+  }>;
 }
 
 export interface BahanExpiryWarning {
@@ -771,7 +779,18 @@ export class DashboardService {
 
     const batches = await this.prisma.batchProduksi.findMany({
       where: { deleted_at: null },
-      include: { produk: true, keluar: { where: { deleted_at: null } } },
+      include: {
+        produk: true,
+        keluar: { where: { deleted_at: null } },
+        hasil_kemasan: {
+          where: { deleted_at: null },
+          include: {
+            produk: true,
+            keluar: { where: { deleted_at: null }, select: { jumlah: true } },
+          },
+          orderBy: { id: 'asc' },
+        },
+      },
     });
 
     const mapped = batches.map((b) => {
@@ -797,6 +816,17 @@ export class DashboardService {
         sisa_hari: sisaHari,
         status,
         pelaksana: b.pelaksana,
+        hasil_kemasan: (b.hasil_kemasan ?? []).map((h) => {
+          const keluarVarian = (h.keluar ?? []).reduce((a, k) => a + k.jumlah, 0);
+          return {
+            id: h.id,
+            kode_produk: h.kode_produk,
+            nama_produk: h.produk?.nama_produk ?? h.kode_produk,
+            jumlah_kemasan: h.jumlah_kemasan,
+            jumlah_keluar: keluarVarian,
+            sisa: Math.max(0, h.jumlah_kemasan - keluarVarian),
+          };
+        }),
       };
     });
 

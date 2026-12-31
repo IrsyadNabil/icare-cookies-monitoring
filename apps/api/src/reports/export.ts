@@ -25,6 +25,7 @@ export function toPdf(r: Report): Promise<Buffer> {
     pageOrientation: 'landscape',
     defaultStyle: { font: 'Helvetica', fontSize: 9 },
     content: [
+      { text: 'MAIZSTOCK — ICARE Pasuruan · Koperasi Jagung Jaya Abadi', fontSize: 8, color: '#52525b', margin: [0, 0, 0, 2] },
       { text: r.judul, fontSize: 14, bold: true, margin: [0, 0, 0, 8] },
       {
         table: {
