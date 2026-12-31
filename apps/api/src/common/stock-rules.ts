@@ -1,3 +1,4 @@
+import { hariIniWib } from './tanggal';
 export type StockStatus = 'Aman' | 'Stok menipis' | 'Habis';
 export type BatchStatus = 'Habis' | 'Expired' | 'Mendekati expired' | 'Aman';
 
@@ -86,7 +87,7 @@ export function calculateExpiryDate(
  */
 export function calculateDaysRemaining(
   expiryDate: Date | string,
-  referenceDate: Date | string = new Date(),
+  referenceDate: Date | string = hariIniWib(),
 ): number {
   const exp = toUtcDateOnly(expiryDate).getTime();
   const ref = toUtcDateOnly(referenceDate).getTime();
@@ -105,14 +106,14 @@ export function calculateBatchStatus(
   sisa: number,
   expiryDate: Date | string,
   warningDays = 10,
-  referenceDate: Date | string = new Date(),
+  referenceDate: Date | string = hariIniWib(),
 ): { status: BatchStatus; sisaHari: number } {
   const sisaHari = calculateDaysRemaining(expiryDate, referenceDate);
 
   if (sisa <= 0) {
     return { status: 'Habis', sisaHari };
   }
-  if (sisaHari < 0) {
+  if (sisaHari <= 0) {
     return { status: 'Expired', sisaHari };
   }
   if (sisaHari <= warningDays) {

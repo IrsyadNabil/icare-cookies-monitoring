@@ -60,6 +60,36 @@ export function BahanBakuTable({
   const [filterTerbuka, setFilterTerbuka] = useState(false);
   const [visibleCount, setVisibleCount] = useState(BARIS_AWAL);
 
+  // Sync search input when navigated from AppShell global search (?search=...)
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const initial = new URLSearchParams(window.location.search)
+      .get('search')
+      ?.trim();
+    if (initial) {
+      setSearchQuery(initial);
+      setActiveFilter('semua');
+      setKedaluwarsa('semua');
+      setRentang('semua');
+      window.history.replaceState({}, '', '/bahan-baku');
+    }
+  }, []);
+
+  useEffect(() => {
+    const handleGlobalSearch = (event: Event) => {
+      const detail = (event as CustomEvent<{ search?: string }>).detail;
+      if (detail?.search) {
+        setSearchQuery(detail.search);
+        setActiveFilter('semua');
+        setKedaluwarsa('semua');
+        setRentang('semua');
+      }
+    };
+    window.addEventListener('icare:bahan-baku-search', handleGlobalSearch);
+    return () =>
+      window.removeEventListener('icare:bahan-baku-search', handleGlobalSearch);
+  }, []);
+
   const filteredRows = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     const batasWaktu =

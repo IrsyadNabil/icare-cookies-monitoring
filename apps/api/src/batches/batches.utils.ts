@@ -1,3 +1,4 @@
+import { hariIniWib } from '../common/tanggal';
 export const DEFAULT_BATAS_PERINGATAN_HARI = 10;
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
@@ -27,7 +28,7 @@ export function calculateExpiredDate(
  */
 export function calculateRemainingDays(
   tanggalExpired: Date,
-  referenceDate: Date = new Date(),
+  referenceDate: Date = new Date(hariIniWib()),
 ): number {
   const expired = toUtcDateOnly(tanggalExpired).getTime();
   const ref = toUtcDateOnly(referenceDate).getTime();
@@ -42,13 +43,13 @@ export function calculateBatchStatus(
   sisaStok: number,
   tanggalExpired: Date,
   batasPeringatanHari: number = DEFAULT_BATAS_PERINGATAN_HARI,
-  referenceDate: Date = new Date(),
+  referenceDate: Date = new Date(hariIniWib()),
 ): StatusBatch {
   if (sisaStok <= 0) {
     return 'Habis';
   }
   const sisaHari = calculateRemainingDays(tanggalExpired, referenceDate);
-  if (sisaHari < 0) {
+  if (sisaHari <= 0) {
     return 'Expired';
   }
   if (sisaHari <= batasPeringatanHari) {

@@ -116,7 +116,7 @@ export function ProdukJadiSection() {
           const status: StatusBatch =
             h.sisa_kemasan <= 0
               ? 'Habis'
-              : batch.sisa_hari < 0
+              : batch.sisa_hari <= 0
                 ? 'Expired'
                 : batch.sisa_hari <= 10
                   ? 'Mendekati expired'
@@ -488,9 +488,11 @@ export function ProdukJadiSection() {
                             <div className="flex items-center justify-between text-sm text-zinc-600">
                               <span>Tanggal kedaluwarsa {formatTanggalID(row.tanggal_expired)}</span>
                               <span className="font-medium text-zinc-800">
-                                {row.sisa_hari < 0
-                                  ? `Lewat ${Math.abs(row.sisa_hari)} hari`
-                                  : `${row.sisa_hari} hari lagi`}
+                                {row.sisa_hari === 0
+                                  ? 'Kedaluwarsa hari ini'
+                                  : row.sisa_hari < 0
+                                    ? `Lewat ${Math.abs(row.sisa_hari)} hari`
+                                    : `${row.sisa_hari} hari lagi`}
                               </span>
                             </div>
 
@@ -596,9 +598,11 @@ export function ProdukJadiSection() {
                                   {formatTanggalID(row.tanggal_expired)}
                                 </div>
                                 <div className="text-sm text-zinc-500">
-                                  {row.sisa_hari < 0
-                                    ? `Lewat ${Math.abs(row.sisa_hari)} hari`
-                                    : `${row.sisa_hari} hari lagi`}
+                                  {row.sisa_hari === 0
+                                    ? 'Kedaluwarsa hari ini'
+                                    : row.sisa_hari < 0
+                                      ? `Lewat ${Math.abs(row.sisa_hari)} hari`
+                                      : `${row.sisa_hari} hari lagi`}
                                 </div>
                               </td>
                               <td className="px-4 py-4">

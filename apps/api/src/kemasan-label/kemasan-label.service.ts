@@ -10,6 +10,7 @@ import type { AuthUser } from '@cookies/shared';
 import { ulangiJikaBentrok } from '../common/ulangi-jika-bentrok';
 import { PrismaService } from '../prisma/prisma.service';
 import { getStockStatus } from '../common/stock-rules';
+import { hariIniWib } from '../common/tanggal';
 
 export type UserRole = 'ADMIN' | 'PENGURUS' | 'OPERATOR' | 'PEMBINA';
 export type ItemType = 'kemasan' | 'label';
@@ -507,7 +508,7 @@ export class KemasanLabelService {
     await this.cariBarang(dto.jenis, dto.kode);
 
     const data = {
-      tanggal: dto.tanggal ? new Date(dto.tanggal) : new Date(),
+      tanggal: dto.tanggal ? new Date(dto.tanggal) : new Date(hariIniWib()),
       jumlah,
       catatan: dto.catatan || null,
       dicatat_oleh: user.id,
@@ -542,7 +543,7 @@ export class KemasanLabelService {
       throw new BadRequestException('Alasan penyesuaian wajib diisi (Aturan R-10).');
     }
 
-    const tanggal = dto.tanggal ? new Date(dto.tanggal) : new Date();
+    const tanggal = dto.tanggal ? new Date(dto.tanggal) : new Date(hariIniWib());
     const dicatatOleh = user.id;
 
     return ulangiJikaBentrok(() => this.prisma.$transaction(

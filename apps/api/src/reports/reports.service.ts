@@ -11,6 +11,7 @@ import {
   sortBatchesFefo,
 } from '../common/stock-rules';
 import { PrismaService } from '../prisma/prisma.service';
+import { hariIniWib } from '../common/tanggal';
 
 type Jenis = 'bahan' | 'kemasan' | 'label' | 'perlengkapan';
 const day = (d: Date | string) => (typeof d === 'string' ? d : d.toISOString()).slice(0, 10);
@@ -284,7 +285,7 @@ export class ReportsService {
     }
 
     if (jenis === 'stok-expired') {
-      const refDate = f.tanggal_acuan ?? day(new Date());
+      const refDate = f.tanggal_acuan ?? hariIniWib();
       const rows: Report['baris'] = [];
       for (const b of sortBatchesFefo(s.batches as BatchRow[])) {
         if (b.hasil_kemasan.length > 0) {
@@ -355,7 +356,7 @@ export class ReportsService {
     }
 
     if (jenis === 'kedaluwarsa-pemusnahan') {
-      const refDate = f.tanggal_acuan ?? day(new Date());
+      const refDate = f.tanggal_acuan ?? hariIniWib();
       const round2 = (v: number) => Math.round(v * 100) / 100;
       const rowsWithOrder: Array<{
         row: Report['baris'][number];
